@@ -281,6 +281,8 @@
   function render() {
     var v = S.view;
     $title.textContent = TITLES[v] || 'LeadBook';
+    // the top bar always shows the brand; the page name sits under it (not on Home or a customer: they have their own header)
+    document.getElementById('pageHead').hidden = ['home', 'detail', 'wizard'].indexOf(v) !== -1;
     $back.hidden = TOP_LEVEL.indexOf(v) !== -1 || v === 'wizard';
     $tabbar.hidden = v === 'wizard';
     updateChrome();
@@ -356,7 +358,7 @@
     var bHtml = bdays(d.birthdaysToday, 'Today') + bdays(d.birthdaysTomorrow, 'Tomorrow');
 
     $app.innerHTML = '<div id="home">' +
-      '<div class="muted small" style="margin:2px 4px 8px">Hello' + (S.settings.profile_name ? ', ' + esc(S.settings.profile_name) : '') + ' · ' + L.fmtDMY(today()) + '</div>' +
+      '<div class="greet"><div class="greet-hi">Hello' + (S.settings.profile_name ? ', ' + esc(S.settings.profile_name) : '') + '</div><div class="greet-date">' + L.fmtDMY(today()) + '</div></div>' +
       queueButton(d.due) +
       '<div class="section-title" style="margin-top:0">Follow Up Today (' + d.due.length + ')</div>' +
       '<div class="card" id="hDue">' + dueHtml + '</div>' +

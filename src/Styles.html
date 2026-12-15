@@ -1,13 +1,19 @@
 <style>
   :root {
-    --green: #1f4d3a;
-    --green-2: #2d6a51;
-    --beige: #f4efe6;
-    --card: #ffffff;
-    --ink: #2f3437;
-    --muted: #6b7175;
-    --line: #e3ddd1;
-    --orange: #e8822a;
+    /* LeadBook: black, gold, cream (from the logo). --green / --orange keep their old names: primary / accent */
+    --black: #151412;
+    --green: #1c1a17;       /* primary: near-black */
+    --green-2: #b08a45;     /* focus ring */
+    --gold: #d6b06a;        /* gold on black */
+    --gold-2: #a37a2e;      /* gold text on cream (readable) */
+    --gold-soft: #f3e7cc;   /* gold tint background */
+    --beige: #f6f1e7;       /* page: cream */
+    --card: #fffdf8;
+    --ink: #1f1d1a;
+    --muted: #726b5e;
+    --line: #e7dec9;
+    --orange: #c99a48;      /* accent: gold */
+    --font-display: "Playfair Display", "Noto Serif", "Noto Serif SC", "Source Han Serif SC", Georgia, "Times New Roman", serif;
     --red: #c0392b;
     --ok: #2d8a57;
     --radius: 14px;
@@ -15,7 +21,7 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--beige); color: var(--ink);
-    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Noto Sans SC", sans-serif; }
+    font: 15.5px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Noto Sans SC", sans-serif; }
   body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   [hidden] { display: none !important; }
 
@@ -269,4 +275,89 @@
   .card.cust .inq { color: var(--muted); font-size: 14px; margin: 2px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
   .co { font-size: 13px; font-weight: 700; color: var(--orange); text-transform: uppercase; letter-spacing: .03em; text-align: left; }
   .doc-save { float: right; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
+
+  /* ================= v3 theme: black / gold / cream + type scale ================= */
+  /* Type scale: display (serif) for brand, page titles, customer name, big numbers;
+     sans for everything you read or tap. 26 / 22 / 17 / 15.5 / 13 / 11.5 */
+  #topbar { background: var(--black); color: var(--gold); border-bottom: 1px solid #2a2722; gap: 6px; }
+  #topbar .icon-btn { color: var(--gold); }
+  .brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+  .brand-logo { width: 34px; height: 34px; border-radius: 9px; flex: none; }
+  .brand span { font-family: var(--font-display); font-size: 21px; font-weight: 700; letter-spacing: .02em;
+    background: linear-gradient(180deg, #f3dca6, #c99a48); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .icon-btn.top-right.active { background: rgba(214,176,106,.18); }
+  .page-head { max-width: 720px; margin: 0 auto; padding: 16px 18px 0; }
+  .page-head h1 { margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 1.2; font-weight: 700; color: var(--ink); }
+  .page-head + main { padding-top: 10px; }
+
+  #tabbar { background: var(--black); border-top: 1px solid #2a2722; }
+  #tabbar button { color: #8f877a; font-size: 11.5px; letter-spacing: .02em; }
+  #tabbar button.active { color: var(--gold); }
+  #tabbar button.active .ico { transform: translateY(-1px); }
+  #fab { background: var(--black); color: var(--gold); border: 1.5px solid var(--gold); box-shadow: 0 6px 16px rgba(21,20,18,.35); }
+
+  .card { border: 1px solid #efe7d6; box-shadow: 0 1px 2px rgba(60,45,20,.05); }
+  .section-title { font-size: 11.5px; letter-spacing: .14em; color: var(--gold-2); font-weight: 700; margin: 22px 4px 8px; }
+  .small { font-size: 13.5px; }
+  .hint { font-size: 13px; }
+
+  .btn { border-radius: 12px; font-size: 15.5px; }
+  .btn.primary { background: var(--black); border-color: var(--black); color: #f6e7c6; }
+  .btn.accent { background: var(--gold); border-color: var(--gold); color: var(--black); }
+  .seg { background: #ece4d2; }
+  .seg button.on { color: var(--ink); }
+  .quick-days button.on { background: var(--black); border-color: var(--black); color: var(--gold); }
+  label.f > span { font-size: 13px; color: var(--muted); letter-spacing: .01em; }
+  input[type=text], input[type=tel], input[type=date], input[type=search], input[type=number], input[type=month], select, textarea { background: #fffefb; }
+  .linked { background: var(--gold-soft); }
+  .check input { accent-color: var(--black); }
+
+  /* list + pills */
+  .cust .name { font-size: 17px; }
+  .pill { background: #efe8da; }
+  .pill.stage { background: var(--gold-soft); color: #7a5716; }
+  .pill.final { background: #ebe8e2; color: var(--muted); }
+  .co { color: var(--gold-2); font-size: 12px; letter-spacing: .08em; }
+  .count { font-size: 12.5px; }
+
+  /* customer page */
+  .hero .name { font-family: var(--font-display); font-size: 24px; line-height: 1.2; }
+  .hero .phone, a.phone { color: var(--ink); font-size: 16px; font-weight: 600; letter-spacing: .01em; }
+  .glance > div > span { font-size: 11px; letter-spacing: .1em; color: var(--gold-2); font-weight: 700; }
+  .glance b { font-size: 15.5px; }
+  .act i { color: var(--ink); background: #fffdf8; border-color: var(--line); }
+  .act.log i { background: var(--black); border-color: var(--black); color: var(--gold); }
+  .act span { font-size: 11px; }
+  .dtabs button { background: #ece4d2; }
+  .dtabs button.on { background: var(--black); color: var(--gold); }
+  .dtabs button.on .cnt { background: rgba(214,176,106,.22); }
+  .kv { font-size: 15px; }
+  .kv dt { font-size: 13.5px; }
+
+  /* timeline */
+  .timeline li::before { background: var(--black); }
+  .tl-kind { background: #ebe5d8; color: var(--ink); font-size: 10.5px; letter-spacing: .08em; }
+  .timeline li.tl-note::before { background: var(--gold); }
+  li.tl-note .tl-kind { background: var(--gold-soft); color: #7a5716; }
+  .timeline li.tl-deal::before { background: var(--gold-2); box-shadow: 0 0 0 3px var(--gold-soft); }
+  li.tl-deal .tl-kind { background: var(--black); color: var(--gold); }
+  .tl-text { font-size: 15.5px; }
+  .tl-date { font-size: 12.5px; }
+
+  /* numbers */
+  .tile b, .deal-sum b { font-family: var(--font-display); color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+  .tile b { font-size: 24px; line-height: 1.25; }
+  .tiles-2 .tile b { font-size: 21px; }
+  .tile span { font-size: 11.5px; letter-spacing: .04em; }
+  .deal-result { background: #faf4e6; }
+  .q-progress div { background: var(--gold); }
+  .spinner { border-top-color: var(--gold-2); }
+  .sheet-title { font-family: var(--font-display); font-size: 20px; }
+  .wizard h2 { font-family: var(--font-display); color: var(--ink); }
+  .cust.picked { outline-color: var(--gold-2); }
+  .pick-box { border-color: var(--black); }
+  .cust.picked .pick-box { background: var(--black); color: var(--gold); }
+  .greet { margin: 6px 4px 4px; }
+  .greet-hi { font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.2; }
+  .greet-date { font-size: 12.5px; color: var(--muted); letter-spacing: .06em; margin-top: 2px; }
 </style>
