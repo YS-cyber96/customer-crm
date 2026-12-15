@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612151456">
-  <link rel="icon" href="icon-192.png?v=202612151456">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612151456">
+  <link rel="manifest" href="manifest.webmanifest?v=202612151459">
+  <link rel="icon" href="icon-192.png?v=202612151459">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612151459">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -123,7 +123,7 @@
   .linked button { margin-left: auto; border: 0; background: none; font-size: 20px; cursor: pointer; min-width: 36px; min-height: 36px; }
 
   /* Customer list */
-  .searchbar { position: sticky; top: 56px; z-index: 5; background: var(--beige); padding: 4px 0 8px; }
+  .searchbar { position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 5; background: var(--beige); padding: 4px 0 8px; }
   .filters { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
   .filters select { width: auto; min-width: 120px; min-height: 40px; font-size: 14px; padding: 6px 10px; flex: none; }
   .chip-check { display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; font-size: 14px;
@@ -223,7 +223,7 @@
   li.tl-added .tl-kind, li.tl-stage .tl-kind { background: #eee; color: var(--muted); }
   .tl-del { float: right; background: none; border: 0; color: var(--muted); font-size: 12px; cursor: pointer; padding: 2px 0 2px 8px; }
   /* customer page: Details | Timeline, swipe sideways */
-  .dtabs { position: sticky; top: 56px; z-index: 5; display: flex; gap: 4px; margin: 14px -14px 10px; padding: 6px 14px;
+  .dtabs { position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 5; display: flex; gap: 4px; margin: 14px -14px 10px; padding: 6px 14px;
     background: var(--beige); }
   .dtabs button { flex: 1; border: 0; background: #e6dfd2; color: var(--muted); font-size: 15px; font-weight: 600;
     min-height: 40px; border-radius: 999px; cursor: pointer; }
@@ -374,12 +374,12 @@
   .greet { margin: 6px 4px 4px; }
   .greet-hi { font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.2; }
   .greet-date { font-size: 12.5px; color: var(--muted); letter-spacing: .06em; margin-top: 2px; }
-  /* page change by swipe */
-  @keyframes slideL { from { transform: translateX(28px); opacity: .35; } to { transform: none; opacity: 1; } }
-  @keyframes slideR { from { transform: translateX(-28px); opacity: .35; } to { transform: none; opacity: 1; } }
-  main.slide-l { animation: slideL .22s ease-out; }
-  main.slide-r { animation: slideR .22s ease-out; }
-  @media (prefers-reduced-motion: reduce) { main.slide-l, main.slide-r { animation: none; } }
+  /* page change by swipe: driven from App.html; keep the sideways move from showing a scrollbar */
+  html, body { overflow-x: hidden; }
+  /* status bar area: black like the top bar (phones that draw the page under the status bar) */
+  html { background: var(--black); }
+  body { min-height: 100vh; background: var(--beige); }
+  #topbar { padding-top: calc(10px + env(safe-area-inset-top)); }
   /* standalone app only */
   #offlineBar { background: #fff3cd; color: #6b4e00; font-size: 13px; padding: 8px 14px; text-align: center; }
   #connectScreen { position: fixed; inset: 0; z-index: 60; background: var(--beige); overflow-y: auto; }
@@ -1559,41 +1559,64 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   }
   $back.addEventListener('click', goBack);
 
-  // Swipe sideways to change page:
+  // Swipe sideways to change page. The page follows your finger, then slides out and the next one slides in.
   //  Home / Customers / Stats -> next or previous tab;  other pages -> swipe right = back.
   //  Forms are left out (a stray swipe would throw away what you typed), and so are places
   //  that scroll sideways themselves (customer Details/Timeline, filter chips, tables) and pop-ups.
   var SWIPE_TABS = ['home', 'list', 'stats'], NO_SWIPE = ['add', 'edit', 'template', 'set', 'wizard'];
-  var sw = null;
+  var $pageHead = document.getElementById('pageHead');
+  var sw = null, swBusy = false;
+  function swipeTarget(dir) { // dir -1 = finger moves left (next), +1 = right (previous / back)
+    if (NO_SWIPE.indexOf(S.view) !== -1) return null;
+    var i = SWIPE_TABS.indexOf(S.view);
+    if (i !== -1) { var j = i - dir; return j >= 0 && j < SWIPE_TABS.length ? function () { go(SWIPE_TABS[j]); } : null; }
+    return dir > 0 ? goBack : null;
+  }
+  function moveTo(x, ms, fade) {
+    [$app, $pageHead].forEach(function (el) {
+      el.style.transition = ms ? 'transform ' + ms + 'ms cubic-bezier(.2,.7,.3,1), opacity ' + ms + 'ms' : 'none';
+      el.style.transform = x ? 'translate3d(' + x + 'px,0,0)' : '';
+      el.style.opacity = fade == null ? '' : String(fade);
+    });
+  }
   document.addEventListener('touchstart', function (e) {
     sw = null;
-    if (e.touches.length !== 1) return;
-    var t = e.target;
-    if (t.closest('input, textarea, select, .panes, .filters, .modal, .bd, #tabbar, #topbar')) return;
-    sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+    if (swBusy || e.touches.length !== 1 || !S.settings || document.querySelector('.modal')) return;
+    if (e.target.closest('input, textarea, select, .panes, .filters, .modal, .bd, #tabbar, #topbar, #fab')) return;
+    sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), lock: null, dx: 0 };
   }, { passive: true });
-  document.addEventListener('touchend', function (e) {
-    if (!sw || !S.settings || document.querySelector('.modal')) return;
-    var p = e.changedTouches[0], dx = p.clientX - sw.x, dy = p.clientY - sw.y, ms = Date.now() - sw.t;
-    sw = null;
-    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6 || ms > 700) return; // not a clear sideways swipe
-    if (NO_SWIPE.indexOf(S.view) !== -1) return;
-    var i = SWIPE_TABS.indexOf(S.view);
-    if (i !== -1) {
-      var j = i + (dx < 0 ? 1 : -1);
-      if (j < 0 || j >= SWIPE_TABS.length) return;
-      go(SWIPE_TABS[j]);
-      slideIn(dx < 0 ? 'l' : 'r');
-    } else if (dx > 0) {
-      goBack();
-      slideIn('r');
+  document.addEventListener('touchmove', function (e) {
+    if (!sw) return;
+    var dx = e.touches[0].clientX - sw.x, dy = e.touches[0].clientY - sw.y;
+    if (!sw.lock) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      sw.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+      sw.go = sw.lock === 'x' ? swipeTarget(dx < 0 ? -1 : 1) : null;
+      if (sw.lock === 'x' && !sw.go && SWIPE_TABS.indexOf(S.view) === -1 && dx < 0) sw.lock = 'y'; // nothing to the right of a sub-page
     }
+    if (sw.lock !== 'x') return;
+    e.preventDefault(); // keep the page from scrolling up/down while swiping sideways
+    if ((dx < 0 ? -1 : 1) !== sw.dir) { sw.dir = dx < 0 ? -1 : 1; sw.go = swipeTarget(sw.dir); }
+    sw.dx = dx;
+    moveTo(sw.go ? dx : dx * 0.25, 0, sw.go ? 1 - Math.min(Math.abs(dx) / window.innerWidth, 1) * 0.5 : null); // nowhere to go: stretch a little
+  }, { passive: false });
+  document.addEventListener('touchend', function () {
+    if (!sw || sw.lock !== 'x') { sw = null; return; }
+    var dx = sw.dx, speed = Math.abs(dx) / Math.max(Date.now() - sw.t, 1), go_ = sw.go, w = window.innerWidth;
+    sw = null;
+    if (!go_ || (Math.abs(dx) < w * 0.25 && speed < 0.45)) { moveTo(0, 220); return; } // not far or fast enough: spring back
+    var dir = dx < 0 ? -1 : 1;
+    swBusy = true;
+    moveTo(dir * w, 160, 0);
+    setTimeout(function () {
+      go_();
+      moveTo(-dir * w * 0.35, 0, 0);
+      void $app.offsetWidth;
+      moveTo(0, 240, 1);
+      setTimeout(function () { moveTo(0, 0); swBusy = false; }, 260);
+    }, 160);
   }, { passive: true });
-  function slideIn(dir) {
-    $app.classList.remove('slide-l', 'slide-r');
-    void $app.offsetWidth; // restart the animation
-    $app.classList.add('slide-' + dir);
-  }
+  document.addEventListener('touchcancel', function () { if (sw && sw.lock === 'x') moveTo(0, 220); sw = null; }, { passive: true });
   var $setBtn = document.getElementById('setBtn'), $fab = document.getElementById('fab');
   $setBtn.addEventListener('click', function () { if (S.view !== 'settings') go('settings'); });
   $fab.addEventListener('click', function () { go('add'); });
