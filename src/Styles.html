@@ -361,7 +361,7 @@
   .greet-hi { font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.2; }
   .greet-date { font-size: 12.5px; color: var(--muted); letter-spacing: .06em; margin-top: 2px; }
   /* page change by swipe: driven from App.html; keep the sideways move from showing a scrollbar */
-  html, body { overflow-x: hidden; }
+  html, body { overflow-x: clip; } /* clip, not hidden: hidden would turn body into its own scroll box and break the sticky bars */
   /* status bar area: black like the top bar (phones that draw the page under the status bar) */
   html { background: var(--black); }
   body { min-height: 100vh; background: var(--beige); }
@@ -370,4 +370,6 @@
      typing fields still work normally */
   body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  /* anything scrolled into view clears the floating Save bar + bottom tabs */
+  .card .hint, label.f { scroll-margin-bottom: calc(230px + env(safe-area-inset-bottom)); scroll-margin-top: 80px; }
 </style>

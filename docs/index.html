@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612151506">
-  <link rel="icon" href="icon-192.png?v=202612151506">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612151506">
+  <link rel="manifest" href="manifest.webmanifest?v=202612151520">
+  <link rel="icon" href="icon-192.png?v=202612151520">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612151520">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -375,7 +375,7 @@
   .greet-hi { font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.2; }
   .greet-date { font-size: 12.5px; color: var(--muted); letter-spacing: .06em; margin-top: 2px; }
   /* page change by swipe: driven from App.html; keep the sideways move from showing a scrollbar */
-  html, body { overflow-x: hidden; }
+  html, body { overflow-x: clip; } /* clip, not hidden: hidden would turn body into its own scroll box and break the sticky bars */
   /* status bar area: black like the top bar (phones that draw the page under the status bar) */
   html { background: var(--black); }
   body { min-height: 100vh; background: var(--beige); }
@@ -384,6 +384,8 @@
      typing fields still work normally */
   body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  /* anything scrolled into view clears the floating Save bar + bottom tabs */
+  .card .hint, label.f { scroll-margin-bottom: calc(230px + env(safe-area-inset-bottom)); scroll-margin-top: 80px; }
   /* standalone app only */
   #offlineBar { background: #fff3cd; color: #6b4e00; font-size: 13px; padding: 8px 14px; text-align: center; }
   #connectScreen { position: fixed; inset: 0; z-index: 60; background: var(--beige); overflow-y: auto; }
@@ -2724,7 +2726,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       var fin = st ? isFinal(st.value) : false;
       fu.hidden = fin;
       if (!hint) return;
-      hint.className = 'hint';
+      hint.className = fin ? 'hint warn' : 'hint';
       hint.textContent = fin ? 'Final stage: follow-up reminders will stop.' : '';
     }
 
@@ -2754,7 +2756,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     }
     f('income_type').addEventListener('change', function () { drawCompany(true); });
     drawCompany(false);
-    if (f('stage')) f('stage').addEventListener('change', checkStage);
+    if (f('stage')) f('stage').addEventListener('change', function () {
+      checkStage();
+      // the Save bar floats over the bottom of the screen: bring the warning up above it
+      var hint = el.querySelector('#stHint');
+      if (hint && hint.textContent) setTimeout(function () { hint.closest('label').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 50);
+    });
     el.querySelector('.quick-days').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-days]');
       if (b) f('next_followup_date').value = L.addDays(today(), +b.getAttribute('data-days'));

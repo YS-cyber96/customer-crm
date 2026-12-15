@@ -1425,7 +1425,7 @@
       var fin = st ? isFinal(st.value) : false;
       fu.hidden = fin;
       if (!hint) return;
-      hint.className = 'hint';
+      hint.className = fin ? 'hint warn' : 'hint';
       hint.textContent = fin ? 'Final stage: follow-up reminders will stop.' : '';
     }
 
@@ -1455,7 +1455,12 @@
     }
     f('income_type').addEventListener('change', function () { drawCompany(true); });
     drawCompany(false);
-    if (f('stage')) f('stage').addEventListener('change', checkStage);
+    if (f('stage')) f('stage').addEventListener('change', function () {
+      checkStage();
+      // the Save bar floats over the bottom of the screen: bring the warning up above it
+      var hint = el.querySelector('#stHint');
+      if (hint && hint.textContent) setTimeout(function () { hint.closest('label').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 50);
+    });
     el.querySelector('.quick-days').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-days]');
       if (b) f('next_followup_date').value = L.addDays(today(), +b.getAttribute('data-days'));
