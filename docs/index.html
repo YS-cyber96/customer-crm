@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612151451">
-  <link rel="icon" href="icon-192.png?v=202612151451">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612151451">
+  <link rel="manifest" href="manifest.webmanifest?v=202612151456">
+  <link rel="icon" href="icon-192.png?v=202612151456">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612151456">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -374,6 +374,12 @@
   .greet { margin: 6px 4px 4px; }
   .greet-hi { font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.2; }
   .greet-date { font-size: 12.5px; color: var(--muted); letter-spacing: .06em; margin-top: 2px; }
+  /* page change by swipe */
+  @keyframes slideL { from { transform: translateX(28px); opacity: .35; } to { transform: none; opacity: 1; } }
+  @keyframes slideR { from { transform: translateX(-28px); opacity: .35; } to { transform: none; opacity: 1; } }
+  main.slide-l { animation: slideL .22s ease-out; }
+  main.slide-r { animation: slideR .22s ease-out; }
+  @media (prefers-reduced-motion: reduce) { main.slide-l, main.slide-r { animation: none; } }
   /* standalone app only */
   #offlineBar { background: #fff3cd; color: #6b4e00; font-size: 13px; padding: 8px 14px; text-align: center; }
   #connectScreen { position: fixed; inset: 0; z-index: 60; background: var(--beige); overflow-y: auto; }
@@ -1552,6 +1558,42 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     window.scrollTo(0, 0);
   }
   $back.addEventListener('click', goBack);
+
+  // Swipe sideways to change page:
+  //  Home / Customers / Stats -> next or previous tab;  other pages -> swipe right = back.
+  //  Forms are left out (a stray swipe would throw away what you typed), and so are places
+  //  that scroll sideways themselves (customer Details/Timeline, filter chips, tables) and pop-ups.
+  var SWIPE_TABS = ['home', 'list', 'stats'], NO_SWIPE = ['add', 'edit', 'template', 'set', 'wizard'];
+  var sw = null;
+  document.addEventListener('touchstart', function (e) {
+    sw = null;
+    if (e.touches.length !== 1) return;
+    var t = e.target;
+    if (t.closest('input, textarea, select, .panes, .filters, .modal, .bd, #tabbar, #topbar')) return;
+    sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+  }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (!sw || !S.settings || document.querySelector('.modal')) return;
+    var p = e.changedTouches[0], dx = p.clientX - sw.x, dy = p.clientY - sw.y, ms = Date.now() - sw.t;
+    sw = null;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6 || ms > 700) return; // not a clear sideways swipe
+    if (NO_SWIPE.indexOf(S.view) !== -1) return;
+    var i = SWIPE_TABS.indexOf(S.view);
+    if (i !== -1) {
+      var j = i + (dx < 0 ? 1 : -1);
+      if (j < 0 || j >= SWIPE_TABS.length) return;
+      go(SWIPE_TABS[j]);
+      slideIn(dx < 0 ? 'l' : 'r');
+    } else if (dx > 0) {
+      goBack();
+      slideIn('r');
+    }
+  }, { passive: true });
+  function slideIn(dir) {
+    $app.classList.remove('slide-l', 'slide-r');
+    void $app.offsetWidth; // restart the animation
+    $app.classList.add('slide-' + dir);
+  }
   var $setBtn = document.getElementById('setBtn'), $fab = document.getElementById('fab');
   $setBtn.addEventListener('click', function () { if (S.view !== 'settings') go('settings'); });
   $fab.addEventListener('click', function () { go('add'); });
