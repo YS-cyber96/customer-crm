@@ -366,4 +366,8 @@
   html { background: var(--black); }
   body { min-height: 100vh; background: var(--beige); }
   #topbar { padding-top: calc(10px + env(safe-area-inset-top)); }
+  /* app feel on phones: tapping text does not select it (and does not open Google "Touch to Search");
+     typing fields still work normally */
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 </style>
