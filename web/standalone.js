@@ -19,7 +19,10 @@
   }
   function decodeCode(code) {
     try {
-      var s = decodeURIComponent(code).replace(/-/g, '+').replace(/_/g, '/');
+      code = String(code || '').replace(/\s+/g, ''); // copied cells may contain line breaks
+      var inLink = code.match(/connect=([^&#\s]+)/);   // a whole pasted link works too
+      if (inLink) code = inLink[1];
+      var s = decodeURIComponent(code).replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/');
       while (s.length % 4) s += '=';
       var j = JSON.parse(atob(s));
       return j && j.u && j.k ? { u: j.u, k: j.k } : null;
@@ -27,10 +30,10 @@
   }
   function validUrl(u) { return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u); }
 
-  // A link from the Sheet's Connect tab: <app>#connect=<code>. Read it, then remove it from the address bar.
-  var m = location.hash.match(/connect=([^&]+)/);
+  // A link from the Sheet's Connect tab: <app>?connect=<code> (older: #connect=). Read it, then remove it from the address bar.
+  var m = location.search.match(/[?&]connect=([^&]+)/) || location.hash.match(/connect=([^&]+)/);
   var fromLink = m ? decodeCode(m[1]) : null;
-  if (m) history.replaceState(null, '', location.pathname + location.search);
+  if (m) history.replaceState(null, '', location.pathname);
   if (fromLink) { // a new link always wins (e.g. after "Reset connection key")
     var had = readConn();
     if (had && had.u !== fromLink.u) localStorage.removeItem(LS_CACHE);
@@ -137,7 +140,8 @@
       (msg ? '<div class="cs-err">' + msg + '</div>' : '') +
       '<p><b>Easiest:</b> open your Customer CRM Google Sheet on this device, go to the <b>Connect</b> tab and tap the link.</p>' +
       '<p class="cs-muted">On a phone, use the Google Sheets app. No Connect tab yet? On a computer, open the Sheet → menu <b>Customer CRM → Connect the app</b>.</p>' +
-      '<details' + (preset ? ' open' : '') + '><summary>Or enter it by hand</summary>' +
+      '<label>Connect code<textarea id="csCode" rows="3" placeholder="Paste the code (or the whole link) from the Connect tab" autocomplete="off" spellcheck="false"></textarea></label>' +
+      '<details' + (preset ? ' open' : '') + '><summary>Or enter URL and key by hand</summary>' +
       '<label>Web app URL<input id="csUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>' +
       '<label>Connection key<input id="csKey" autocomplete="off"></label></details>' +
       '<button id="csGo" class="btn primary block">Connect</button>' +
@@ -146,9 +150,15 @@
     document.body.appendChild(el);
     var $u = el.querySelector('#csUrl'), $k = el.querySelector('#csKey'), $out = el.querySelector('#csOut'), $go = el.querySelector('#csGo');
     if (preset) { $u.value = preset.u; $k.value = preset.k; }
+    var $code = el.querySelector('#csCode');
+    $code.addEventListener('input', function () {
+      var d = decodeCode($code.value);
+      if (d) { $u.value = d.u; $k.value = d.k; }
+    });
     function tryConnect() {
+      if ($code.value.trim() && !decodeCode($code.value)) { $out.textContent = 'That code is not complete. Copy the whole code from the Connect tab and paste it again.'; return; }
       var c = { u: $u.value.trim(), k: $k.value.trim() };
-      if (!validUrl(c.u) || !c.k) { $out.textContent = 'Open the link from the Connect tab, or enter the Web app URL (ends with /exec) and the key.'; el.querySelector('details').open = true; return; }
+      if (!validUrl(c.u) || !c.k) { $out.textContent = 'Paste the connect code from your Sheet\'s Connect tab first.'; return; }
       $go.disabled = true; $go.textContent = 'Connecting…'; $out.textContent = '';
       post(c, 'ping').then(function (res) {
         if (res.apiError) throw new Error(res.apiError === 'auth' ? 'Wrong or old key. Use the latest link from the Connect tab.' : res.message);

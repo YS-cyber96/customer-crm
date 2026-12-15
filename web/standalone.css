@@ -10,3 +10,4 @@
   #connectScreen summary { cursor: pointer; color: var(--green); font-weight: 600; padding: 6px 0; }
   #connectScreen label { display: block; margin-top: 10px; font-size: 14px; }
   #connectScreen input { margin-top: 4px; width: 100%; box-sizing: border-box; }
+  #connectScreen textarea { margin-top: 4px; width: 100%; box-sizing: border-box; font-family: monospace; font-size: 13px; min-height: 70px; }

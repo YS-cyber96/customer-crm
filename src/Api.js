@@ -78,6 +78,7 @@ function showConnect() {
   var props = PropertiesService.getScriptProperties();
   getOrCreateKey_();
   var url = props.getProperty('API_URL') || '';
+  if (url) writeConnectSheet_(connectLink_(url)); // refresh the tab (older versions wrote a different link)
   var t = HtmlService.createTemplateFromFile('Connect');
   t.apiUrl = url;
   t.link = url ? connectLink_(url) : '';
@@ -107,9 +108,12 @@ function resetConnectKey() {
   ui.alert('Done. All devices are disconnected. Use the Connect tab to connect them again.');
 }
 
+function connectCode_(url) {
+  return Utilities.base64EncodeWebSafe(JSON.stringify({ u: url, k: getOrCreateKey_() })).replace(/=+$/, '');
+}
+/** Uses ?connect= (not #): the Google Sheets phone app opens links through a redirect that drops the # part. */
 function connectLink_(url) {
-  var code = Utilities.base64EncodeWebSafe(JSON.stringify({ u: url, k: getOrCreateKey_() }));
-  return APP_URL_ + '#connect=' + code;
+  return APP_URL_ + '?connect=' + connectCode_(url);
 }
 
 /** A "Connect" tab, so the phone's Google Sheets app can open the link with one tap. */
@@ -119,7 +123,9 @@ function writeConnectSheet_(link) {
   sh.clear();
   sh.getRange('A1').setValue('Open this link on each phone or computer you want to use. It connects that device to this Sheet.');
   sh.getRange('A3').setFormula('=HYPERLINK("' + link.replace(/"/g, '""') + '", "▶ Open Customer CRM on this device")');
-  sh.getRange('A5').setValue('Keep this tab private: the link works like a password. Lost a phone? Menu Customer CRM → Reset connection key.');
+  sh.getRange('A5').setValue('Link not working? Copy the connect code below (tap the cell → Copy), open ' + APP_URL_ + ' and paste it into "Connect code".');
+  sh.getRange('A6').setValue(link.split('?connect=')[1]).setWrap(true).setFontFamily('Roboto Mono');
+  sh.getRange('A8').setValue('Keep this tab private: the link and the code work like a password. Lost a phone? Menu Customer CRM → Reset connection key.');
   sh.getRange('A3').setFontSize(14).setFontWeight('bold');
   sh.setColumnWidth(1, 640);
 }
