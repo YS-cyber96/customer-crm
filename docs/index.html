@@ -36,7 +36,7 @@
   /* Top bar */
   #topbar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 8px;
     background: var(--green); color: #fff; padding: 10px 14px; min-height: 56px; }
-  #topbar h1 { font-size: 19px; margin: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #topbar h1 { flex: 1; font-size: 19px; margin: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .icon-btn { background: none; border: 0; color: inherit; font-size: 32px; line-height: 1;
     min-width: var(--tap); min-height: 40px; cursor: pointer; padding: 0 6px 4px 0; text-align: left; }
 
@@ -50,8 +50,15 @@
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; }
   #tabbar button .ico { font-size: 22px; line-height: 1; }
   #tabbar button.active { color: var(--green); font-weight: 600; }
-  #tabbar button.add .ico { background: var(--orange); color: #fff; width: 40px; height: 40px; border-radius: 50%;
-    display: flex; align-items: center; justify-content: center; font-size: 28px; margin-top: -4px; }
+  /* Settings (top right) and Add (round floating button) */
+  .icon-btn.top-right { display: flex; align-items: center; justify-content: center; padding: 0; min-width: 44px; min-height: 44px;
+    border-radius: 50%; opacity: .9; }
+  .icon-btn.top-right.active { background: rgba(255,255,255,.18); opacity: 1; }
+  #fab { position: fixed; right: max(16px, calc(50vw - 360px + 16px)); bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 11;
+    width: 58px; height: 58px; border-radius: 50%; border: 0; background: var(--orange); color: #fff;
+    font-size: 34px; line-height: 1; padding: 0 0 3px; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,.22); }
+  #fab:active { transform: scale(.95); }
+  body { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
 
   /* Cards & sections */
   .card { background: var(--card); border-radius: var(--radius); padding: 14px; margin-bottom: 12px;
@@ -254,6 +261,7 @@
   <header id="topbar">
     <button id="backBtn" class="icon-btn" aria-label="Back" hidden>&#8249;</button>
     <h1 id="title">Customer CRM</h1>
+    <button id="setBtn" class="icon-btn top-right" aria-label="Settings" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94a7.07 7.07 0 0 0 .06-.94 7.07 7.07 0 0 0-.06-.94l2.03-1.58a.48.48 0 0 0 .12-.61l-1.92-3.32a.48.48 0 0 0-.58-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54a7.03 7.03 0 0 0-1.62.94l-2.39-.96a.48.48 0 0 0-.58.22L2.71 8.87a.47.47 0 0 0 .12.61l2.03 1.58a7.4 7.4 0 0 0 0 1.88l-2.03 1.58a.48.48 0 0 0-.12.61l1.92 3.32c.12.22.37.29.58.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.05.24.25.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54a7.03 7.03 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .58-.22l1.92-3.32a.48.48 0 0 0-.12-.61l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg></button>
   </header>
 
   <main id="app"><div class="loading">Loading…</div></main>
@@ -261,10 +269,9 @@
   <nav id="tabbar" hidden>
     <button data-view="home"><span class="ico">&#8962;</span>Home</button>
     <button data-view="list"><span class="ico">&#9776;</span>Customers</button>
-    <button data-view="add" class="add"><span class="ico">+</span>Add</button>
     <button data-view="stats"><span class="ico">&#9636;</span>Stats</button>
-    <button data-view="settings"><span class="ico">&#9881;</span>Settings</button>
   </nav>
+  <button id="fab" aria-label="Add customer" hidden>+</button>
 
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="busy" hidden><div class="spinner"></div></div>
@@ -1362,7 +1369,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   var TITLES = { home: 'Home', list: 'Customers', add: 'Add Customer', detail: 'Customer', edit: 'Edit Customer', stats: 'Stats', settings: 'Settings', wizard: 'Welcome',
     queue: 'Follow-up Queue', templates: 'WhatsApp Templates', template: 'Edit Template',
     set: 'Settings', csv: 'Import Google Contacts', backup: 'Backup & Restore' };
-  var TOP_LEVEL = ['home', 'list', 'add', 'stats', 'settings'];
+  var TOP_LEVEL = ['home', 'list', 'stats']; // the bottom bar; Settings (top right) and Add (round button) get a back button
 
   // The app keeps its own page stack: history.back() inside the Apps Script
   // iframe often does nothing on phones (home-screen app, after a reload).
@@ -1395,7 +1402,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     if (view === 'edit' && params.id && byId(params.id)) return { view: 'detail', params: { id: params.id } };
     if (view === 'template') return { view: 'templates', params: {} };
     if (['templates', 'set', 'csv', 'backup'].indexOf(view) !== -1) return { view: 'settings', params: {} };
-    if (view === 'queue') return { view: 'home', params: {} };
+    if (view === 'queue' || view === 'settings' || view === 'add') return { view: 'home', params: {} };
     return { view: 'list', params: {} };
   }
   function goBack() {
@@ -1410,6 +1417,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     window.scrollTo(0, 0);
   }
   $back.addEventListener('click', goBack);
+  var $setBtn = document.getElementById('setBtn'), $fab = document.getElementById('fab');
+  $setBtn.addEventListener('click', function () { if (S.view !== 'settings') go('settings'); });
+  $fab.addEventListener('click', function () { go('add'); });
+  var SETTINGS_VIEWS = ['settings', 'set', 'templates', 'template', 'csv', 'backup'];
+  function updateChrome() {
+    var v = S.view;
+    $setBtn.hidden = v === 'wizard';
+    $setBtn.classList.toggle('active', SETTINGS_VIEWS.indexOf(v) !== -1);
+    $fab.hidden = TOP_LEVEL.indexOf(v) === -1 || (v === 'list' && !!S.picking);
+  }
   $tabbar.addEventListener('click', function (e) {
     var b = e.target.closest('button[data-view]');
     if (b) go(b.getAttribute('data-view'));
@@ -1420,6 +1437,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     $title.textContent = TITLES[v] || 'Customer CRM';
     $back.hidden = TOP_LEVEL.indexOf(v) !== -1 || v === 'wizard';
     $tabbar.hidden = v === 'wizard';
+    updateChrome();
     Array.prototype.forEach.call($tabbar.querySelectorAll('button'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-view') === v);
     });
@@ -2363,7 +2381,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       if (i === -1) S.picking.push(id); else S.picking.splice(i, 1);
       draw();
     });
-    document.getElementById('lPick').onclick = function () { S.picking = S.picking ? null : []; viewList(); };
+    document.getElementById('lPick').onclick = function () { S.picking = S.picking ? null : []; viewList(); updateChrome(); };
     if (S.picking) {
       document.getElementById('pickAll').onclick = function () {
         filteredCustomers().forEach(function (c) { if (S.picking.indexOf(c.id) === -1) S.picking.push(c.id); });

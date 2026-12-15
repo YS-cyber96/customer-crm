@@ -215,7 +215,7 @@
   var TITLES = { home: 'Home', list: 'Customers', add: 'Add Customer', detail: 'Customer', edit: 'Edit Customer', stats: 'Stats', settings: 'Settings', wizard: 'Welcome',
     queue: 'Follow-up Queue', templates: 'WhatsApp Templates', template: 'Edit Template',
     set: 'Settings', csv: 'Import Google Contacts', backup: 'Backup & Restore' };
-  var TOP_LEVEL = ['home', 'list', 'add', 'stats', 'settings'];
+  var TOP_LEVEL = ['home', 'list', 'stats']; // the bottom bar; Settings (top right) and Add (round button) get a back button
 
   // The app keeps its own page stack: history.back() inside the Apps Script
   // iframe often does nothing on phones (home-screen app, after a reload).
@@ -248,7 +248,7 @@
     if (view === 'edit' && params.id && byId(params.id)) return { view: 'detail', params: { id: params.id } };
     if (view === 'template') return { view: 'templates', params: {} };
     if (['templates', 'set', 'csv', 'backup'].indexOf(view) !== -1) return { view: 'settings', params: {} };
-    if (view === 'queue') return { view: 'home', params: {} };
+    if (view === 'queue' || view === 'settings' || view === 'add') return { view: 'home', params: {} };
     return { view: 'list', params: {} };
   }
   function goBack() {
@@ -263,6 +263,16 @@
     window.scrollTo(0, 0);
   }
   $back.addEventListener('click', goBack);
+  var $setBtn = document.getElementById('setBtn'), $fab = document.getElementById('fab');
+  $setBtn.addEventListener('click', function () { if (S.view !== 'settings') go('settings'); });
+  $fab.addEventListener('click', function () { go('add'); });
+  var SETTINGS_VIEWS = ['settings', 'set', 'templates', 'template', 'csv', 'backup'];
+  function updateChrome() {
+    var v = S.view;
+    $setBtn.hidden = v === 'wizard';
+    $setBtn.classList.toggle('active', SETTINGS_VIEWS.indexOf(v) !== -1);
+    $fab.hidden = TOP_LEVEL.indexOf(v) === -1 || (v === 'list' && !!S.picking);
+  }
   $tabbar.addEventListener('click', function (e) {
     var b = e.target.closest('button[data-view]');
     if (b) go(b.getAttribute('data-view'));
@@ -273,6 +283,7 @@
     $title.textContent = TITLES[v] || 'Customer CRM';
     $back.hidden = TOP_LEVEL.indexOf(v) !== -1 || v === 'wizard';
     $tabbar.hidden = v === 'wizard';
+    updateChrome();
     Array.prototype.forEach.call($tabbar.querySelectorAll('button'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-view') === v);
     });
@@ -1216,7 +1227,7 @@
       if (i === -1) S.picking.push(id); else S.picking.splice(i, 1);
       draw();
     });
-    document.getElementById('lPick').onclick = function () { S.picking = S.picking ? null : []; viewList(); };
+    document.getElementById('lPick').onclick = function () { S.picking = S.picking ? null : []; viewList(); updateChrome(); };
     if (S.picking) {
       document.getElementById('pickAll').onclick = function () {
         filteredCustomers().forEach(function (c) { if (S.picking.indexOf(c.id) === -1) S.picking.push(c.id); });
