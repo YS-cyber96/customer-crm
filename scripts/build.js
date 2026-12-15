@@ -33,14 +33,15 @@ let page = fs.readFileSync(path.join(src, 'Index.html'), 'utf8')
   .replace('<base target="_top">',
     '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n' +
     '  <title>LeadBook</title>\n' +
-    '  <link rel="manifest" href="manifest.webmanifest">\n' +
-    '  <link rel="icon" href="icon-192.png">\n' +
-    '  <link rel="apple-touch-icon" href="icon-192.png">\n' +
+    '  <link rel="manifest" href="manifest.webmanifest?v=' + stamp + '">\n' +
+    '  <link rel="icon" href="icon-192.png?v=' + stamp + '">\n' +
+    '  <link rel="apple-touch-icon" href="icon-192.png?v=' + stamp + '">\n' +
     '  <meta name="apple-mobile-web-app-title" content="LeadBook">\n' +
     '  <meta name="referrer" content="no-referrer">');
 if (/<\?/.test(page)) throw new Error('Unresolved template tag in docs/index.html');
 fs.writeFileSync(path.join(docs, 'index.html'), page, 'utf8');
-fs.copyFileSync(path.join(web, 'manifest.webmanifest'), path.join(docs, 'manifest.webmanifest'));
+// new URLs on every build, so phones never install from a stale cached manifest/icon (GitHub Pages caches 10 min)
+fs.writeFileSync(path.join(docs, 'manifest.webmanifest'), fs.readFileSync(path.join(web, 'manifest.webmanifest'), 'utf8').replace(/"(icon-\d+\.png)"/g, '"$1?v=' + stamp + '"'));
 fs.writeFileSync(path.join(docs, 'sw.js'), fs.readFileSync(path.join(web, 'sw.js'), 'utf8').replace('__BUILD__', stamp));
 fs.writeFileSync(path.join(docs, '.nojekyll'), '');
 require('./icons')(docs);

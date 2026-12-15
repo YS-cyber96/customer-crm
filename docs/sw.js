@@ -1,6 +1,6 @@
 // Service worker: lets the app open without internet (the screens only).
 // Customer data is never cached here; it goes straight to the Google Sheet.
-var CACHE = 'crm-shell-202612151349';
+var CACHE = 'crm-shell-202612151351';
 var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
@@ -17,7 +17,8 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  e.respondWith(fetch(req).then(function (res) {
+  // "no-cache": always ask GitHub if there is a newer version (cheap 304 when not)
+  e.respondWith(fetch(req, { cache: 'no-cache' }).then(function (res) {
     var copy = res.clone();
     caches.open(CACHE).then(function (c) { c.put(req, copy); });
     return res;
