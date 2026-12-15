@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612151520">
-  <link rel="icon" href="icon-192.png?v=202612151520">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612151520">
+  <link rel="manifest" href="manifest.webmanifest?v=202612151533">
+  <link rel="icon" href="icon-192.png?v=202612151533">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612151533">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -2507,6 +2507,32 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   }
 
   // ------------------------------------------------------------ customer list
+  // Filter menus are shorter than the settings lists:
+  //  stages: active stages + Closed; the other final stages (Not Eligible, Rejected, ...) are one "Inactive" option
+  //  income: the company income types (SME Enterprise, SME Sdn Bhd) are one option, e.g. "SME"
+  var FINAL_GROUP = '__inactive', COMPANY_GROUP = '__company';
+  function option(value, label, selected) {
+    return '<option value="' + esc(value) + '"' + (value === selected ? ' selected' : '') + '>' + esc(label) + '</option>';
+  }
+  function stageFilterOpts(s, sel) {
+    var shown = s.stages.filter(function (x) { return !L.isFinalStage(x, s) || x === s.closed_stage; });
+    var hidden = s.stages.length - shown.length;
+    return option('', 'All stages', sel) + shown.map(function (x) { return option(x, x, sel); }).join('') +
+      (hidden ? option(FINAL_GROUP, 'Inactive (' + hidden + ' final stages)', sel) : '');
+  }
+  function companyGroupLabel(s) {
+    var co = s.company_income_types || [], first = co.length ? co[0].split(' ')[0] : '';
+    return first && co.every(function (x) { return x.split(' ')[0] === first; }) ? first : 'Company';
+  }
+  function incomeFilterOpts(s, sel) {
+    var co = s.company_income_types || [], html = option('', 'All income', sel), groupDone = false;
+    s.income_types.forEach(function (x) {
+      if (co.indexOf(x) === -1) html += option(x, x, sel);
+      else if (!groupDone) { groupDone = true; html += option(COMPANY_GROUP, companyGroupLabel(s), sel); }
+    });
+    return html;
+  }
+
   function filteredCustomers() {
     var f = S.filters, q = f.q.trim().toLowerCase(), qDigits = q.replace(/\D/g, '');
     return S.customers.filter(function (c) {
@@ -2516,9 +2542,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
           ('0' + c.phone.slice(2)).indexOf(qDigits) !== -1);
         if (hay.indexOf(q) === -1 && !phoneHit) return false;
       }
-      if (f.stage && c.stage !== f.stage) return false;
+      if (f.stage === FINAL_GROUP) { if (!isFinal(c.stage) || c.stage === S.settings.closed_stage) return false; }
+      else if (f.stage && c.stage !== f.stage) return false;
       if (f.product && c.product !== f.product) return false;
-      if (f.income_type && c.income_type !== f.income_type) return false;
+      if (f.income_type === COMPANY_GROUP) { if (!L.hasCompany(c, S.settings)) return false; }
+      else if (f.income_type && c.income_type !== f.income_type) return false;
       if (f.lead_source && c.lead_source !== f.lead_source) return false;
       if (f.platform && c.platform !== f.platform) return false;
       if (f.missing && L.missingInfo(c, S.settings).count === 0) return false;
@@ -2562,9 +2590,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       '<div class="row" style="flex-wrap:nowrap"><input type="search" id="q" placeholder="Search name, company or phone" value="' + esc(f.q) + '">' +
       '<button class="btn small-btn' + (S.picking ? ' primary' : '') + '" id="lPick">' + (S.picking ? 'Done' : 'Select') + '</button></div>' +
       '<div class="filters" style="margin-top:8px">' +
-      '<select data-f="stage">' + opts(s.stages, f.stage, 'All stages') + '</select>' +
+      '<select data-f="stage">' + stageFilterOpts(s, f.stage) + '</select>' +
       '<select data-f="product">' + opts(s.products, f.product, 'All products') + '</select>' +
-      '<select data-f="income_type">' + opts(s.income_types, f.income_type, 'All income') + '</select>' +
+      '<select data-f="income_type">' + incomeFilterOpts(s, f.income_type) + '</select>' +
       '<select data-f="lead_source">' + opts(s.lead_sources, f.lead_source, 'All lead sources') + '</select>' +
       '<select data-f="platform">' + opts(s.platforms, f.platform, 'All platforms') + '</select>' +
       '<label class="chip-check"><input type="checkbox" id="fMissing"' + (f.missing ? ' checked' : '') + '>Has missing info</label>' +
