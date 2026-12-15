@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612151412">
-  <link rel="icon" href="icon-192.png?v=202612151412">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612151412">
+  <link rel="manifest" href="manifest.webmanifest?v=202612151421">
+  <link rel="icon" href="icon-192.png?v=202612151421">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612151421">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -202,6 +202,21 @@
   .timeline li.tl-added::before, .timeline li.tl-stage::before { background: #bbb; }
   li.tl-added .tl-kind, li.tl-stage .tl-kind { background: #eee; color: var(--muted); }
   .tl-del { float: right; background: none; border: 0; color: var(--muted); font-size: 12px; cursor: pointer; padding: 2px 0 2px 8px; }
+  /* customer page: Details | Timeline, swipe sideways */
+  .dtabs { position: sticky; top: 56px; z-index: 5; display: flex; gap: 4px; margin: 14px -14px 10px; padding: 6px 14px;
+    background: var(--beige); }
+  .dtabs button { flex: 1; border: 0; background: #e6dfd2; color: var(--muted); font-size: 15px; font-weight: 600;
+    min-height: 40px; border-radius: 999px; cursor: pointer; }
+  .dtabs button.on { background: var(--green); color: #fff; }
+  .dtabs .cnt { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px;
+    font-size: 12px; line-height: 20px; background: rgba(0,0,0,.12); }
+  .dtabs button.on .cnt { background: rgba(255,255,255,.25); }
+  .panes { position: relative; display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; overflow-y: hidden;
+    scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+    transition: height .2s; }
+  .panes::-webkit-scrollbar { display: none; }
+  .pane { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+  .pane > .section-title:first-child { margin-top: 0; }
   .note-add { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 14px; }
   .note-add textarea { flex: 1; min-height: 44px; }
   .note-add .btn { flex: none; }
@@ -2722,6 +2737,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     if (!c) { go('list', {}, true); return; }
     var s = S.settings, t = today();
     $title.textContent = c.nickname || c.full_name || 'Customer';
+    // Two panes, swipe between them: 0 = details, 1 = timeline. Remembered while on this customer.
+    if (S.detailTabFor !== c.id) { S.detailTabFor = c.id; S.detailPane = 0; }
+    var nTl = S.followups.filter(function (x) { return x.customer_id === c.id; }).length + (c.notes ? 1 : 0);
 
     var miss = L.missingInfo(c, s);
     var checklist = s.doc_checklists[c.income_type] || [];
@@ -2764,6 +2782,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       '<button class="btn" id="dEdit">Edit</button></div>' +
       '<label class="f" style="margin:12px 0 0"><span>Change stage</span><select id="dStage">' + opts(s.stages, c.stage) + '</select></label>' +
       '</div>' +
+
+      '<div class="dtabs" id="dTabs"><button data-pane="0">Details</button>' +
+      '<button data-pane="1">Timeline' + (nTl ? ' <span class="cnt">' + nTl + '</span>' : '') + '</button></div>' +
+      '<div class="panes" id="dPanes"><section class="pane">' +
 
       // Missing
       (miss.count
@@ -2812,11 +2834,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
           }).join('') + '</div>'
         : '') +
 
-      '<div class="section-title">Timeline</div>' + historyHtml(c) +
       '<div class="card danger-zone"><div class="hint" style="margin:0 0 10px">Customer not going anywhere? Change the stage to ' +
       esc(s.final_stages.filter(function (x) { return x !== s.closed_stage; }).slice(0, 2).join(' or ') || 'a final stage') +
       ' instead. That keeps the history and the lead source numbers. Delete is for typos, duplicates and test data.</div>' +
-      '<button class="btn danger block" id="dDelete">Delete customer</button></div>';
+      '<button class="btn danger block" id="dDelete">Delete customer</button></div>' +
+      '</section><section class="pane">' + historyHtml(c) + '</section></div>';
+    setupPanes();
 
     document.getElementById('dEdit').onclick = function () { go('edit', { id: c.id }); };
     document.getElementById('dDelete').onclick = function () { deleteCustomerFlow(c); };
@@ -2908,6 +2931,37 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       queueDocs(c, prev);
       redrawDetail(); // refresh the Missing section
     });
+  }
+
+  // Details / Timeline: a sideways scroller that snaps; the tabs jump to a pane.
+  function setupPanes() {
+    var panes = document.getElementById('dPanes'), tabs = document.getElementById('dTabs');
+    var list = panes.children, timer = null;
+    function current() {
+      var x = panes.scrollLeft, best = 0;
+      for (var i = 0; i < list.length; i++) if (Math.abs(list[i].offsetLeft - x) < Math.abs(list[best].offsetLeft - x)) best = i;
+      return best;
+    }
+    function fit() {
+      var i = current();
+      S.detailPane = i;
+      panes.style.height = list[i].offsetHeight + 'px'; // the page is as tall as the pane you look at
+      Array.prototype.forEach.call(tabs.children, function (b, j) { b.classList.toggle('on', j === i); });
+    }
+    panes.scrollLeft = list[S.detailPane || 0].offsetLeft;
+    fit();
+    panes.addEventListener('scroll', function () { clearTimeout(timer); timer = setTimeout(fit, 60); });
+    tabs.onclick = function (e) {
+      var b = e.target.closest('[data-pane]');
+      if (!b) return;
+      var i = Number(b.getAttribute('data-pane'));
+      panes.scrollTo({ left: list[i].offsetLeft, behavior: 'smooth' });
+      if (window.scrollY > panes.offsetTop) window.scrollTo({ top: tabs.offsetTop - 64, behavior: 'smooth' });
+    };
+    if (window.ResizeObserver) {
+      var ro = new ResizeObserver(function () { if (document.body.contains(panes)) fit(); else ro.disconnect(); });
+      Array.prototype.forEach.call(list, function (p) { ro.observe(p); });
+    }
   }
 
   function redrawDetail() {

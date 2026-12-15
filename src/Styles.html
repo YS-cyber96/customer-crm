@@ -188,6 +188,21 @@
   .timeline li.tl-added::before, .timeline li.tl-stage::before { background: #bbb; }
   li.tl-added .tl-kind, li.tl-stage .tl-kind { background: #eee; color: var(--muted); }
   .tl-del { float: right; background: none; border: 0; color: var(--muted); font-size: 12px; cursor: pointer; padding: 2px 0 2px 8px; }
+  /* customer page: Details | Timeline, swipe sideways */
+  .dtabs { position: sticky; top: 56px; z-index: 5; display: flex; gap: 4px; margin: 14px -14px 10px; padding: 6px 14px;
+    background: var(--beige); }
+  .dtabs button { flex: 1; border: 0; background: #e6dfd2; color: var(--muted); font-size: 15px; font-weight: 600;
+    min-height: 40px; border-radius: 999px; cursor: pointer; }
+  .dtabs button.on { background: var(--green); color: #fff; }
+  .dtabs .cnt { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px;
+    font-size: 12px; line-height: 20px; background: rgba(0,0,0,.12); }
+  .dtabs button.on .cnt { background: rgba(255,255,255,.25); }
+  .panes { position: relative; display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; overflow-y: hidden;
+    scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+    transition: height .2s; }
+  .panes::-webkit-scrollbar { display: none; }
+  .pane { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+  .pane > .section-title:first-child { margin-top: 0; }
   .note-add { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 14px; }
   .note-add textarea { flex: 1; min-height: 44px; }
   .note-add .btn { flex: none; }
