@@ -1,4 +1,4 @@
-# Customer CRM (Google Apps Script)
+# LeadBook — Customer CRM (Google Sheet + standalone app)
 
 A phone-first CRM for loan consultants. The app runs inside your own Google account:
 a Google Sheet is the database, and an Apps Script web app is the screen you use on your phone.

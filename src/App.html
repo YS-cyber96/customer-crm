@@ -280,7 +280,7 @@
 
   function render() {
     var v = S.view;
-    $title.textContent = TITLES[v] || 'Customer CRM';
+    $title.textContent = TITLES[v] || 'LeadBook';
     $back.hidden = TOP_LEVEL.indexOf(v) !== -1 || v === 'wizard';
     $tabbar.hidden = v === 'wizard';
     updateChrome();

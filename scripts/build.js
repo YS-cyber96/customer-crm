@@ -32,11 +32,11 @@ let page = fs.readFileSync(path.join(src, 'Index.html'), 'utf8')
   })
   .replace('<base target="_top">',
     '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n' +
-    '  <title>Customer CRM</title>\n' +
+    '  <title>LeadBook</title>\n' +
     '  <link rel="manifest" href="manifest.webmanifest">\n' +
     '  <link rel="icon" href="icon-192.png">\n' +
     '  <link rel="apple-touch-icon" href="icon-192.png">\n' +
-    '  <meta name="apple-mobile-web-app-title" content="CRM">\n' +
+    '  <meta name="apple-mobile-web-app-title" content="LeadBook">\n' +
     '  <meta name="referrer" content="no-referrer">');
 if (/<\?/.test(page)) throw new Error('Unresolved template tag in docs/index.html');
 fs.writeFileSync(path.join(docs, 'index.html'), page, 'utf8');
