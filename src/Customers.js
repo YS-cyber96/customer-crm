@@ -152,3 +152,24 @@ function deleteCustomer(id, opts) {
     return { ok: true, followups: fus.length - keepFu.length, deals: mine.length, referred: referred };
   });
 }
+
+/**
+ * Fast path for the document checklist: writes only docs_status + updated_at
+ * of one row (no full-table read). docsJson: {"Payslip 6 months": true, ...}
+ */
+function saveDocs(id, docsJson) {
+  var docs = Logic.parseJSON(docsJson, null);
+  if (!docs || typeof docs !== 'object' || Array.isArray(docs)) return { ok: false, error: 'Invalid document checklist.' };
+  var clean = {};
+  Object.keys(docs).forEach(function (k) { if (docs[k] === true) clean[String(k).slice(0, 200)] = true; });
+  var value = JSON.stringify(clean), stamp = nowStamp_();
+  return withLock_(function () {
+    var row = findRow_('Customers', id);
+    if (row === -1) return { ok: false, error: 'Customer not found. Reload the app.' };
+    var sh = getSheet_('Customers');
+    [['docs_status', value], ['updated_at', stamp]].forEach(function (p) {
+      sh.getRange(row, SCHEMA_.Customers.indexOf(p[0]) + 1).setNumberFormat('@').setValue(safeCell_(p[1]));
+    });
+    return { ok: true, docs_status: value, updated_at: stamp };
+  });
+}

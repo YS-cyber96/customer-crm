@@ -19,6 +19,7 @@ function apiFunctions_() {
     runSetup: runSetup,
     saveCustomer: saveCustomer,
     deleteCustomer: deleteCustomer,
+    saveDocs: saveDocs,
     logFollowUp: logFollowUp,
     saveTemplate: saveTemplate,
     deleteTemplate: deleteTemplate,

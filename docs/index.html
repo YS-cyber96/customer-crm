@@ -234,6 +234,7 @@
   .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .card.cust .inq { color: var(--muted); font-size: 14px; margin: 2px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
   .co { font-size: 13px; font-weight: 700; color: var(--orange); text-transform: uppercase; letter-spacing: .03em; text-align: left; }
+  .doc-save { float: right; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
   /* standalone app only */
   #offlineBar { background: #fff3cd; color: #6b4e00; font-size: 13px; padding: 8px 14px; text-align: center; }
   #connectScreen { position: fixed; inset: 0; z-index: 60; background: var(--beige); overflow-y: auto; }
@@ -282,7 +283,7 @@
  */
 (function () {
   var LS_CONN = 'crm_conn', LS_CACHE = 'crm_cache';
-  var FNS = ['ping', 'getBootstrap', 'runSetup', 'saveCustomer', 'deleteCustomer', 'logFollowUp', 'saveTemplate', 'deleteTemplate',
+  var FNS = ['ping', 'getBootstrap', 'runSetup', 'saveCustomer', 'saveDocs', 'deleteCustomer', 'logFollowUp', 'saveTemplate', 'deleteTemplate',
     'saveDeal', 'deleteDeal', 'saveSettings', 'importContacts', 'exportData', 'importData'];
 
   function readConn() {
@@ -2732,7 +2733,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
         : '<div class="section-title">Missing</div><div class="card hint ok" style="margin-top:0">Nothing missing.</div>') +
 
       // Documents checklist
-      '<div class="section-title">Documents' + (c.income_type ? ' — ' + esc(c.income_type) : '') + '</div>' +
+      '<div class="section-title">Documents' + (c.income_type ? ' — ' + esc(c.income_type) : '') +
+      ' <span id="docSave" class="doc-save">' + (DOCSAVE[c.id] ? 'Saving…' : '') + '</span></div>' +
       '<div class="card" id="docs">' +
       (checklist.length
         ? checklist.map(function (doc) {
@@ -2826,18 +2828,61 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       });
     };
 
+    // Ticks update the screen at once; saving runs in the background (see queueDocs).
     document.getElementById('docs').addEventListener('change', function (e) {
       var box = e.target;
       if (!box.matches('input[data-doc]')) return;
-      var next = L.parseJSON(c.docs_status, {});
-      next[box.getAttribute('data-doc')] = box.checked;
-      box.disabled = true;
-      call('saveCustomer', { id: c.id, docs_status: JSON.stringify(next) }).then(function (res) {
-        box.disabled = false;
-        if (!res.ok) { box.checked = !box.checked; toast(res.error, true); return; }
-        upsertLocal(res.customer);
-        viewDetail(); // refresh the Missing section
-      }).catch(function (err) { box.disabled = false; box.checked = !box.checked; fail(err); });
+      var prev = c.docs_status, next = L.parseJSON(prev, {});
+      if (box.checked) next[box.getAttribute('data-doc')] = true;
+      else delete next[box.getAttribute('data-doc')];
+      c.docs_status = JSON.stringify(next);
+      queueDocs(c, prev);
+      redrawDetail(); // refresh the Missing section
+    });
+  }
+
+  function redrawDetail() {
+    var y = window.scrollY;
+    viewDetail();
+    window.scrollTo(0, y);
+  }
+
+  // ---- document checklist: background saving
+  // Quick ticks are bundled into one save. If a save fails, the ticks go back
+  // to the last saved state, so the screen never shows something unsaved.
+  var DOCSAVE = {}; // customer id -> { timer, busy, dirty, confirmed }
+  function docSaveLabel(id, text) {
+    var el = document.getElementById('docSave');
+    if (el && S.view === 'detail' && S.params.id === id) el.textContent = text;
+  }
+  function queueDocs(c, prev) {
+    // "confirmed" = what the Sheet has; set from the state before the first unsaved tick
+    var st = DOCSAVE[c.id] || (DOCSAVE[c.id] = { timer: null, busy: false, dirty: false, confirmed: prev });
+    st.dirty = true;
+    clearTimeout(st.timer);
+    st.timer = setTimeout(function () { flushDocs(c.id); }, 500);
+  }
+  function flushDocs(id) {
+    var st = DOCSAVE[id];
+    if (!st || st.busy || !st.dirty) return;
+    var c = byId(id);
+    if (!c) { delete DOCSAVE[id]; return; }
+    st.busy = true; st.dirty = false;
+    call('saveDocs', id, c.docs_status).then(function (res) {
+      st.busy = false;
+      if (!res.ok) throw new Error(res.error);
+      st.confirmed = res.docs_status;
+      if (st.dirty) { flushDocs(id); return; }
+      delete DOCSAVE[id];
+      c.updated_at = res.updated_at;
+      docSaveLabel(id, 'Saved ✓');
+    }).catch(function (err) {
+      clearTimeout(st.timer);
+      delete DOCSAVE[id];
+      var cc = byId(id);
+      if (cc) cc.docs_status = st.confirmed;
+      toast('Documents not saved: ' + ((err && err.message) || err), true);
+      if (S.view === 'detail' && S.params.id === id) redrawDetail();
     });
   }
 })();

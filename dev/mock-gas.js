@@ -118,6 +118,15 @@
       db.templates = p.tables.Templates || []; db.settings = r.settings; db.setupDone = true; save();
       return { ok: true, counts: { customers: db.customers.length, followups: db.followups.length, deals: db.deals.length, templates: db.templates.length } };
     },
+    saveDocs: function (cid, docsJson) {
+      if (window.__mockFailDocs) throw new Error('Could not reach your Google Sheet. Check the internet and try again.');
+      var c = db.customers.filter(function (x) { return x.id === cid; })[0];
+      if (!c) return { ok: false, error: 'Customer not found. Reload the app.' };
+      var d = JSON.parse(docsJson), clean = {};
+      Object.keys(d).forEach(function (k) { if (d[k] === true) clean[k] = true; });
+      c.docs_status = JSON.stringify(clean); c.updated_at = new Date().toISOString(); save();
+      return { ok: true, docs_status: c.docs_status, updated_at: c.updated_at };
+    },
     deleteCustomer: function (cid, opts) {
       var mine = db.deals.filter(function (d) { return d.customer_id === cid; });
       if (mine.length && !(opts && opts.withDeals)) return { ok: false, needsDealConfirm: true, error: 'Has deals.' };
