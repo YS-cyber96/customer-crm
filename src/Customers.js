@@ -104,7 +104,15 @@ function saveCustomer(input) {
     }
     c.updated_at = nowStamp_();
 
+    // A new customer's notes become the first timeline note
+    var note = null;
+    if (isNew && String(c.notes || '').trim()) {
+      note = noteRecord_(c, c.notes);
+      c.notes = '';
+    }
+
     upsertRecord_('Customers', c);
+    if (note) appendRecord_('FollowUps', note);
 
     // Stage changes show up in the follow-up history
     var followup = null;
@@ -115,7 +123,37 @@ function saveCustomer(input) {
       };
       appendRecord_('FollowUps', followup);
     }
-    return { ok: true, customer: c, warnings: warnings, followup: followup };
+    return { ok: true, customer: c, warnings: warnings, followup: followup, note: note };
+  });
+}
+
+function noteRecord_(c, text) {
+  return {
+    id: newId_(), customer_id: c.id, date: nowStamp_(), note: String(text).trim().slice(0, 5000),
+    stage_before: c.stage, stage_after: c.stage, next_followup_date: '', kind: 'note'
+  };
+}
+
+/** Adds a note to the customer's timeline. Does not change stage, dates or "last contact". */
+function addNote(customerId, text) {
+  if (!String(text || '').trim()) return { ok: false, error: 'Note is empty.' };
+  return withLock_(function () {
+    var c = readTable_('Customers').filter(function (x) { return x.id === String(customerId); })[0];
+    if (!c) return { ok: false, error: 'Customer not found. Reload the app.' };
+    var note = noteRecord_(c, text);
+    appendRecord_('FollowUps', note);
+    return { ok: true, note: note };
+  });
+}
+
+/** Deletes a note (only plain notes; follow-ups stay as a record). */
+function deleteNote(id) {
+  return withLock_(function () {
+    var fus = readTable_('FollowUps');
+    var keep = fus.filter(function (x) { return !(x.id === String(id) && x.kind === 'note'); });
+    if (keep.length === fus.length) return { ok: false, error: 'Note not found. Reload the app.' };
+    replaceRows_('FollowUps', keep);
+    return { ok: true, id: String(id) };
   });
 }
 

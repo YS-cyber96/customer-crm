@@ -1281,7 +1281,8 @@
       '<label class="f" id="platBox"><span>Platform</span><select name="platform">' + opts(s.platforms, c.platform, '—') + '</select></label>' +
       '<div id="refBox"></div>' +
       '<label class="f"><span>Inquiry</span><textarea name="inquiry" rows="3">' + esc(c.inquiry) + '</textarea></label>' +
-      '<label class="f"><span>Notes</span><textarea name="notes" rows="3">' + esc(c.notes) + '</textarea></label>' +
+      (o.isNew ? '<label class="f"><span>Note</span><textarea name="notes" rows="3"></textarea><div class="hint">Goes into the customer\'s timeline. Add more notes there later.</div></label>'
+        : c.notes ? '<label class="f"><span>Old notes</span><textarea name="notes" rows="3">' + esc(c.notes) + '</textarea><div class="hint">New notes go into the timeline on the customer page.</div></label>' : '') +
       (showStage ? '<label class="f"><span>Stage</span><select name="stage">' + opts(s.stages.filter(function (x) { return x !== s.closed_stage || c.stage === x; }), c.stage) + '</select>' +
         '<div class="hint" id="stHint"></div>' + (c.stage !== s.closed_stage ? '<div class="hint">To close a deal, use "Change stage → ' + esc(s.closed_stage) + '" on the customer page.</div>' : '') + '</label>' : '') +
       '<label class="f" id="fuBox"><span>Next follow-up</span><input type="date" name="next_followup_date" value="' + esc(c.next_followup_date) + '">' +
@@ -1393,7 +1394,7 @@
         full_name: f('full_name').value, nickname: f('nickname').value, phone: f('phone').value,
         ic_number: f('ic_number').value, product: f('product').value, income_type: f('income_type').value,
         lead_source: f('lead_source').value, platform: f('platform').value, referrer_id: ref.id, referrer_name: ref.name,
-        inquiry: f('inquiry').value, notes: f('notes').value,
+        inquiry: f('inquiry').value, notes: f('notes') ? f('notes').value : (c.notes || ''),
         next_followup_date: f('next_followup_date').value
       };
       if (f('stage')) data.stage = f('stage').value;
@@ -1413,6 +1414,8 @@
           return;
         }
         upsertLocal(res.customer);
+        if (res.followup) S.followups.push(res.followup);
+        if (res.note) S.followups.push(res.note);
         toast(res.warnings && res.warnings.length ? 'Saved. ' + res.warnings.join(' ') : 'Saved', !!(res.warnings && res.warnings.length));
         o.onSaved(res.customer);
       }).catch(fail);
@@ -1487,21 +1490,31 @@
   }
 
   // ------------------------------------------------------------ detail
+  // One timeline: notes, follow-ups, stage changes and deals, newest first.
   function historyHtml(c) {
-    // newest first; same timestamp -> the one saved later first
     var list = S.followups.map(function (x, i) { return { x: x, i: i }; })
       .filter(function (o) { return o.x.customer_id === c.id; })
       .sort(function (a, b) { return a.x.date < b.x.date ? 1 : a.x.date > b.x.date ? -1 : b.i - a.i; })
       .map(function (o) { return o.x; });
-    if (!list.length) return '<div class="card muted small">No follow-ups yet. Tap "Log Follow-up" after you contact this customer.</div>';
-    return '<div class="card"><ol class="timeline">' + list.map(function (x) {
-      var stage = x.stage_before !== x.stage_after
+    var items = list.map(function (x) {
+      var isNote = x.kind === 'note';
+      var stage = !isNote && x.stage_before !== x.stage_after
         ? '<span class="pill">' + esc(x.stage_before) + '</span> → <span class="pill stage">' + esc(x.stage_after) + '</span>' : '';
-      return '<li><div class="tl-date">' + esc(fmtStamp(x.date)) + '</div>' +
-        (x.note ? '<div class="tl-note">' + esc(x.note) + '</div>' : '') +
+      var kind = isNote ? 'Note' : /^Deal closed/.test(x.note) ? 'Deal' : (!x.note && stage) ? 'Stage' : 'Follow-up';
+      return '<li class="tl-' + kind.toLowerCase() + '"><div class="tl-date"><span class="tl-kind">' + kind + '</span> ' + esc(fmtStamp(x.date)) +
+        (isNote ? '<button class="tl-del" data-del-note="' + esc(x.id) + '" aria-label="Delete note">Delete</button>' : '') + '</div>' +
+        (x.note ? '<div class="tl-text">' + esc(x.note) + '</div>' : '') +
         (stage ? '<div class="tl-stage">' + stage + '</div>' : '') +
-        (x.next_followup_date ? '<div class="muted small">Next: ' + esc(L.fmtDMY(x.next_followup_date)) + '</div>' : '') + '</li>';
-    }).join('') + '</ol></div>';
+        (!isNote && x.next_followup_date ? '<div class="muted small">Next: ' + esc(L.fmtDMY(x.next_followup_date)) + '</div>' : '') + '</li>';
+    });
+    // notes typed in the profile before v2.2, and when the customer was added
+    var created = c.created_at || '';
+    if (c.notes) items.push('<li class="tl-note"><div class="tl-date"><span class="tl-kind">Note</span> ' + esc(created ? fmtStamp(created) : '') +
+      ' <span class="muted small">(change it in Edit)</span></div><div class="tl-text">' + esc(c.notes) + '</div></li>');
+    if (created) items.push('<li class="tl-added"><div class="tl-date"><span class="tl-kind">Added</span> ' + esc(fmtStamp(created)) + '</div></li>');
+    return '<div class="card"><div class="note-add"><textarea id="noteText" rows="2" placeholder="Add a note…"></textarea>' +
+      '<button class="btn primary" id="noteAdd">Add</button></div>' +
+      (items.length ? '<ol class="timeline" id="timeline">' + items.join('') + '</ol>' : '') + '</div>';
   }
 
   function deleteCustomerFlow(c) {
@@ -1509,7 +1522,7 @@
     var deals = S.deals.filter(function (d) { return d.customer_id === c.id; });
     var nRef = S.customers.filter(function (x) { return x.referrer_id === c.id; }).length;
     var com = deals.reduce(function (a, d) { return a + (Number(d.commission_amount) || 0); }, 0);
-    var msg = 'Delete ' + displayName(c) + '?\n\nThis also deletes ' + nFu + ' follow-up record' + (nFu === 1 ? '' : 's') + '.' +
+    var msg = 'Delete ' + displayName(c) + '?\n\nThis also deletes ' + nFu + ' timeline entr' + (nFu === 1 ? 'y' : 'ies') + '.' +
       (nRef ? '\n' + nRef + ' customer' + (nRef === 1 ? '' : 's') + ' they referred ' + (nRef === 1 ? 'keeps' : 'keep') + ' the name, but the link is removed.' : '') +
       '\n\nThis cannot be undone. If you might need it later, download a backup first (Settings → Backup & restore).';
     ask(msg, 'Delete').then(function (yes) {
@@ -1557,7 +1570,7 @@
       fuText = L.fmtDMY(c.next_followup_date) + (od > 0 ? ' — <span style="color:var(--red);font-weight:700">' + od + ' day' + (od > 1 ? 's' : '') + ' overdue</span>' : od === 0 ? ' (today)' : '');
     }
 
-    var lastFu = S.followups.filter(function (x) { return x.customer_id === c.id; })
+    var lastFu = S.followups.filter(function (x) { return x.customer_id === c.id && x.note; })
       .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })[0];
 
     function kv(label, value, raw) {
@@ -1620,7 +1633,6 @@
         ? kv('Referred by', referrer ? '<a href="#" id="dRef">' + esc(displayName(referrer)) + ' ›</a>' : esc(c.referrer_name || '—'), true)
         : '') +
       kv('Inquiry', c.inquiry) +
-      kv('Notes', c.notes) +
       kv('Created', L.fmtDMY((c.created_at || '').slice(0, 10))) +
       '</dl></div>' +
 
@@ -1634,7 +1646,7 @@
           }).join('') + '</div>'
         : '') +
 
-      '<div class="section-title">Follow-up history</div>' + historyHtml(c) +
+      '<div class="section-title">Timeline</div>' + historyHtml(c) +
       '<div class="card danger-zone"><div class="hint" style="margin:0 0 10px">Customer not going anywhere? Change the stage to ' +
       esc(s.final_stages.filter(function (x) { return x !== s.closed_stage; }).slice(0, 2).join(' or ') || 'a final stage') +
       ' instead. That keeps the history and the lead source numbers. Delete is for typos, duplicates and test data.</div>' +
@@ -1643,6 +1655,34 @@
     document.getElementById('dEdit').onclick = function () { go('edit', { id: c.id }); };
     document.getElementById('dDelete').onclick = function () { deleteCustomerFlow(c); };
     document.getElementById('dLog').onclick = function () { openLogFollowUp(c); };
+    document.getElementById('noteAdd').onclick = function () {
+      var box = document.getElementById('noteText'), text = box.value.trim();
+      if (!text) { box.focus(); return; }
+      busy(true);
+      call('addNote', c.id, text).then(function (res) {
+        busy(false);
+        if (!res.ok) { toast(res.error, true); return; }
+        S.followups.push(res.note);
+        toast('Note added');
+        redrawDetail();
+      }).catch(fail);
+    };
+    var tl = document.getElementById('timeline');
+    if (tl) tl.onclick = function (e) {
+      var b = e.target.closest('[data-del-note]');
+      if (!b) return;
+      var nid = b.getAttribute('data-del-note');
+      ask('Delete this note?', 'Delete').then(function (yes) {
+        if (!yes) return;
+        busy(true);
+        call('deleteNote', nid).then(function (res) {
+          busy(false);
+          if (!res.ok) { toast(res.error, true); return; }
+          S.followups = S.followups.filter(function (x) { return x.id !== nid; });
+          redrawDetail();
+        }).catch(fail);
+      });
+    };
     var rq = document.getElementById('dReqDocs');
     if (rq) rq.onclick = function () {
       openMessage(c, {
@@ -1652,7 +1692,7 @@
     };
     document.getElementById('dWa').onclick = function () {
       openMessage(c, {
-        template: 'Follow-up', title: 'WhatsApp',
+        template: '', title: 'WhatsApp', // blank by default; a template can still be picked
         afterSent: function (text, name) { openLogFollowUp(c, { note: 'WhatsApp' + (name ? ' (' + name + ')' : '') }); }
       });
     };

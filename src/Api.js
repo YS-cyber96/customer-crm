@@ -20,6 +20,8 @@ function apiFunctions_() {
     saveCustomer: saveCustomer,
     deleteCustomer: deleteCustomer,
     saveDocs: saveDocs,
+    addNote: addNote,
+    deleteNote: deleteNote,
     logFollowUp: logFollowUp,
     saveTemplate: saveTemplate,
     deleteTemplate: deleteTemplate,

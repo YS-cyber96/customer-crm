@@ -79,13 +79,16 @@ function migrate_() {
   var col = hdr.indexOf('source') + 1;
   if (col >= 1) migrateSourceColumn_(sh, col);
   migratePlatformOwner_(sh);
-  addMissingColumns_(sh);
+  addMissingColumns_(sh, 'Customers');
+  var fsh = SpreadsheetApp.getActive().getSheetByName('FollowUps');
+  if (fsh && fsh.getLastColumn() >= 1) addMissingColumns_(fsh, 'FollowUps');
 }
 
-/** v2.1+: new Customers columns are added at the end; write any missing header. */
-function addMissingColumns_(sh) {
-  var hdr = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), SCHEMA_.Customers.length)).getValues()[0].map(String);
-  SCHEMA_.Customers.forEach(function (h, i) {
+/** v2.1+: new columns are added at the end of a tab; write any missing header. */
+function addMissingColumns_(sh, name) {
+  var cols = SCHEMA_[name];
+  var hdr = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), cols.length)).getValues()[0].map(String);
+  cols.forEach(function (h, i) {
     if (hdr.indexOf(h) !== -1 || (hdr[i] && hdr[i] !== '')) return;
     withLock_(function () {
       sh.getRange(1, i + 1).setValue(h).setFontWeight('bold');

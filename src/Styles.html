@@ -177,8 +177,20 @@
   .timeline li:last-child { padding-bottom: 0; }
   .timeline li::before { content: ''; position: absolute; left: -6px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
   .tl-date { font-size: 13px; color: var(--muted); }
-  .tl-note { white-space: pre-wrap; margin-top: 2px; }
   .tl-stage { margin-top: 4px; font-size: 13px; }
+  .tl-text { white-space: pre-wrap; margin-top: 2px; }
+  .tl-kind { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+    padding: 1px 7px; border-radius: 999px; background: #e3efe8; color: var(--green); margin-right: 4px; }
+  .timeline li.tl-note::before { background: var(--orange); }
+  li.tl-note .tl-kind { background: #fbe8d6; color: #a85a14; }
+  .timeline li.tl-deal::before { background: #c9a227; }
+  li.tl-deal .tl-kind { background: #f6edc9; color: #7a5f00; }
+  .timeline li.tl-added::before, .timeline li.tl-stage::before { background: #bbb; }
+  li.tl-added .tl-kind, li.tl-stage .tl-kind { background: #eee; color: var(--muted); }
+  .tl-del { float: right; background: none; border: 0; color: var(--muted); font-size: 12px; cursor: pointer; padding: 2px 0 2px 8px; }
+  .note-add { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 14px; }
+  .note-add textarea { flex: 1; min-height: 44px; }
+  .note-add .btn { flex: none; }
   /* Phase 3: queue, templates, multi-select */
   .q-progress { height: 6px; background: #e3ddd1; border-radius: 3px; overflow: hidden; }
   .q-progress div { height: 100%; background: var(--orange); }

@@ -45,9 +45,11 @@
       if (ex && ex.stage !== c.stage) { fu = { id: id(), customer_id: c.id, date: stamp(), note: '', stage_before: ex.stage, stage_after: c.stage, next_followup_date: c.next_followup_date }; db.followups.push(fu); }
       c.updated_at = new Date().toISOString();
       if (ex) db.customers[db.customers.indexOf(ex)] = c; else db.customers.push(c);
+      var note = null;
+      if (isNew && String(c.notes || '').trim()) { note = { id: id(), customer_id: c.id, date: stamp(), note: c.notes.trim(), stage_before: c.stage, stage_after: c.stage, next_followup_date: '', kind: 'note' }; c.notes = ''; db.followups.push(note); }
       save();
       if (!ic.ok) warnings.push('IC looks invalid. Birthday left blank.');
-      return { ok: true, customer: c, warnings: warnings, followup: fu };
+      return { ok: true, customer: c, warnings: warnings, followup: fu, note: note };
     },
     saveTemplate: function (input) {
       var name = String(input.name || '').trim();
@@ -138,6 +140,19 @@
       db.customers = db.customers.filter(function (c) { return c.id !== cid; });
       save();
       return { ok: true, followups: nf - db.followups.length, deals: mine.length, referred: referred };
+    },
+    addNote: function (cid, text) {
+      var c = db.customers.filter(function (x) { return x.id === cid; })[0];
+      if (!c) return { ok: false, error: 'Customer not found.' };
+      if (!String(text || '').trim()) return { ok: false, error: 'Note is empty.' };
+      var n = { id: id(), customer_id: cid, date: stamp(), note: String(text).trim(), stage_before: c.stage, stage_after: c.stage, next_followup_date: '', kind: 'note' };
+      db.followups.push(n); save(); return { ok: true, note: n };
+    },
+    deleteNote: function (nid) {
+      var n = db.followups.length;
+      db.followups = db.followups.filter(function (x) { return !(x.id === nid && x.kind === 'note'); });
+      if (n === db.followups.length) return { ok: false, error: 'Note not found.' };
+      save(); return { ok: true, id: nid };
     },
     logFollowUp: function (input) {
       var s = db.settings, c = db.customers.filter(function (x) { return x.id === input.customer_id; })[0];

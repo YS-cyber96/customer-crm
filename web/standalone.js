@@ -11,7 +11,7 @@
  */
 (function () {
   var LS_CONN = 'crm_conn', LS_CACHE = 'crm_cache';
-  var FNS = ['ping', 'getBootstrap', 'runSetup', 'saveCustomer', 'saveDocs', 'deleteCustomer', 'logFollowUp', 'saveTemplate', 'deleteTemplate',
+  var FNS = ['ping', 'getBootstrap', 'runSetup', 'saveCustomer', 'saveDocs', 'addNote', 'deleteNote', 'deleteCustomer', 'logFollowUp', 'saveTemplate', 'deleteTemplate',
     'saveDeal', 'deleteDeal', 'saveSettings', 'importContacts', 'exportData', 'importData'];
 
   function readConn() {

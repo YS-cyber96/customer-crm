@@ -11,7 +11,9 @@ var SCHEMA_ = {
     'stage', 'next_followup_date', 'last_contact_date', 'docs_status', 'updated_at',
     'company_name' // v2.1, added at the end so older sheets only need one new column
   ],
-  FollowUps: ['id', 'customer_id', 'date', 'note', 'stage_before', 'stage_after', 'next_followup_date'],
+  FollowUps: ['id', 'customer_id', 'date', 'note', 'stage_before', 'stage_after', 'next_followup_date',
+    'kind' // v2.2: '' = follow-up / stage change / deal, 'note' = a plain note (does not count as contact)
+  ],
   Deals: [
     'id', 'customer_id', 'closed_date', 'product', 'loan_amount', 'total_rate', 'base_rate',
     'costing_rate', 'fee_amount', 'commission_amount', 'breakdown'
