@@ -85,3 +85,17 @@ test('normalizeSettings: stages, final stages, numbers, commission rules', () =>
   s4.closed_stage = 'Approved'; // closed stage is always made final
   assert.ok(L.normalizeSettings(s4).settings.final_stages.includes('Approved'));
 });
+
+test('company name: only for business income types, counted as missing, settings checked', () => {
+  const S = L.defaultSettings();
+  const sme = { income_type: 'SME Sdn Bhd', ic_number: '1', product: 'SME', lead_source: 'Normal Lead', docs_status: '{}' };
+  assert.equal(L.hasCompany(sme, S), true);
+  assert.equal(L.hasCompany({ income_type: 'Salary' }, S), false);
+  assert.ok(L.missingInfo(sme, S).fields.includes('Company name'));
+  assert.ok(!L.missingInfo(Object.assign({}, sme, { company_name: 'ABC Sdn Bhd' }), S).fields.includes('Company name'));
+  assert.ok(!L.missingInfo({ income_type: 'Salary', ic_number: '1', product: 'PL' }, S).fields.includes('Company name'));
+  const bad = L.normalizeSettings(Object.assign({}, S, { company_income_types: ['SME Bhd'] }));
+  assert.equal(bad.ok, false);
+  assert.match(bad.errors.join(' '), /SME Bhd/);
+  assert.equal(L.normalizeSettings(Object.assign({}, S, { profile_name: 'A', company_income_types: [] })).ok, true);
+});

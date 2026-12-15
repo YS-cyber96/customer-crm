@@ -25,6 +25,7 @@ var Logic = (function () {
       // Platform only applies to this lead source (hidden and cleared for the others)
       platform_for: 'Normal Lead',
       income_types: ['Salary', 'Comm', 'SME Enterprise', 'SME Sdn Bhd'],
+      company_income_types: ['SME Enterprise', 'SME Sdn Bhd'], // these show a Company name field
       stages: [
         'New Lead', 'Follow Up', 'Pending Document', 'Pending Checking',
         'Not Eligible', 'Customer Handling Themself', 'Pending Submission',
@@ -235,11 +236,17 @@ var Logic = (function () {
   }
 
   /** What is still missing for this customer: fields + unchecked documents. */
+  /** Does this customer's income type use a company name (SME etc.)? */
+  function hasCompany(c, settings) {
+    return !!c && (settings.company_income_types || []).indexOf(c.income_type) !== -1;
+  }
+
   function missingInfo(c, settings) {
     var fields = [];
     if (!trim(c.ic_number)) fields.push('IC');
     if (!trim(c.income_type)) fields.push('Income type');
     if (!trim(c.product)) fields.push('Product');
+    if (hasCompany(c, settings) && !trim(c.company_name)) fields.push('Company name');
     if (c.lead_source === (settings.referral_source || 'Referral') && !trim(c.referrer_id) && !trim(c.referrer_name)) {
       fields.push('Referrer');
     }
@@ -591,6 +598,10 @@ var Logic = (function () {
     s.platform_for = trim(s.platform_for);
     if (s.platform_for && leadSources.indexOf(s.platform_for) === -1) errors.push('"Platform is for" must be one of the lead sources.');
     var incomes = list('income_types', 'Income types', true);
+    s.company_income_types = (Array.isArray(s.company_income_types) ? s.company_income_types : []).map(trim).filter(Boolean);
+    s.company_income_types.forEach(function (x) {
+      if (incomes.indexOf(x) === -1) errors.push('"' + x + '" (has company name) is not in the income type list.');
+    });
     var stages = list('stages', 'Stages', true);
 
     s.final_stages = (Array.isArray(s.final_stages) ? s.final_stages : []).map(trim).filter(Boolean);
@@ -668,7 +679,8 @@ var Logic = (function () {
     parseIC: parseIC,
     parseQuickAdd: parseQuickAdd,
     isFinalStage: isFinalStage,
-    missingInfo: missingInfo
+    missingInfo: missingInfo,
+    hasCompany: hasCompany
   };
 })();
 

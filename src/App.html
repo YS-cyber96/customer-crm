@@ -672,7 +672,8 @@
       '<label class="f"><span>Platform is for</span><select id="lPlatFor">' + opts(s.lead_sources, s.platform_for, '(every lead source)') + '</select></label></div></div>' +
       '<div class="card">' + ta('lPlat', 'Platforms', s.platforms.join('\n'), 'One per line.', 4) +
       ta('lPlatKw', 'Platform keywords', kwLines(s.platform_keywords), kw, 3) + '</div>' +
-      '<div class="card">' + ta('lInc', 'Income types', s.income_types.join('\n'), 'One per line. Each has its own document checklist.', 4) + '</div>' +
+      '<div class="card">' + ta('lInc', 'Income types', s.income_types.join('\n'), 'One per line. Each has its own document checklist.', 4) +
+      ta('lCo', 'Income types with a company name', (s.company_income_types || []).join('\n'), 'One per line, from the list above. These customers get a Company name field.', 2) + '</div>' +
       saveBar();
     document.getElementById('setSave').onclick = function () {
       saveSettingsPart({
@@ -680,7 +681,7 @@
         lead_sources: linesOf(val('lSrc')), lead_source_keywords: kwParse(val('lSrcKw')),
         referral_source: val('lRef'), platform_for: val('lPlatFor'),
         platforms: linesOf(val('lPlat')), platform_keywords: kwParse(val('lPlatKw')),
-        income_types: linesOf(val('lInc'))
+        income_types: linesOf(val('lInc')), company_income_types: linesOf(val('lCo'))
       });
     };
   }
@@ -1126,7 +1127,7 @@
     var f = S.filters, q = f.q.trim().toLowerCase(), qDigits = q.replace(/\D/g, '');
     return S.customers.filter(function (c) {
       if (q) {
-        var hay = (c.full_name + ' ' + c.nickname).toLowerCase();
+        var hay = (c.full_name + ' ' + c.nickname + ' ' + (c.company_name || '')).toLowerCase();
         var phoneHit = qDigits.length >= 3 && (c.phone.indexOf(qDigits) !== -1 || c.phone.indexOf(L.normalizePhone(qDigits) || '#') !== -1 ||
           ('0' + c.phone.slice(2)).indexOf(qDigits) !== -1);
         if (hay.indexOf(q) === -1 && !phoneHit) return false;
@@ -1159,6 +1160,7 @@
     }
     return '<button class="card cust' + (S.picking ? ' pickable' : '') + (picked ? ' picked' : '') + '" data-id="' + esc(c.id) + '">' +
       (S.picking ? '<span class="pick-box">' + (picked ? '✓' : '') + '</span>' : '') +
+      (c.company_name ? '<div class="co">' + esc(c.company_name) + '</div>' : '') +
       '<div class="name">' + esc(displayName(c)) + '</div>' +
       (c.inquiry ? '<div class="inq">' + esc(c.inquiry) + '</div>' : '') +
       '<div class="meta">' +
@@ -1173,7 +1175,7 @@
     var s = S.settings, f = S.filters;
     $app.innerHTML =
       '<div class="searchbar">' +
-      '<div class="row" style="flex-wrap:nowrap"><input type="search" id="q" placeholder="Search name, nickname or phone" value="' + esc(f.q) + '">' +
+      '<div class="row" style="flex-wrap:nowrap"><input type="search" id="q" placeholder="Search name, company or phone" value="' + esc(f.q) + '">' +
       '<button class="btn small-btn' + (S.picking ? ' primary' : '') + '" id="lPick">' + (S.picking ? 'Done' : 'Select') + '</button></div>' +
       '<div class="filters" style="margin-top:8px">' +
       '<select data-f="stage">' + opts(s.stages, f.stage, 'All stages') + '</select>' +
@@ -1257,12 +1259,13 @@
     el.innerHTML =
       '<div class="card">' +
       '<label class="f"><span>Phone</span><input type="tel" name="phone" inputmode="tel" value="' + esc(c.phone ? (L.normalizePhone(c.phone) ? '0' + L.normalizePhone(c.phone).slice(2) : c.phone) : '') + '" placeholder="012-345 6789"><div class="hint" id="phHint"></div></label>' +
+      '<label class="f" id="coBox"><span>Company name</span><input type="text" name="company_name" value="' + esc(c.company_name) + '" placeholder="e.g. ABC Trading Sdn Bhd"></label>' +
       '<label class="f"><span>Full name</span><input type="text" name="full_name" value="' + esc(c.full_name) + '"></label>' +
       '<label class="f"><span>Nickname</span><input type="text" name="nickname" value="' + esc(c.nickname) + '"></label>' +
       '<label class="f"><span>IC number</span><input type="text" name="ic_number" inputmode="numeric" value="' + esc(c.ic_number) + '" placeholder="YYMMDD-PB-####"><div class="hint" id="icHint"></div></label>' +
       '<div class="two">' +
       '<label class="f"><span>Product</span><select name="product">' + opts(s.products, c.product, '—') + '</select></label>' +
-      '<label class="f"><span>Income type</span><select name="income_type">' + opts(s.income_types, c.income_type, '—') + '</select></label>' +
+      '<label class="f"><span>Income type</span><select name="income_type">' + opts(s.income_types, c.income_type, '—') + '</select><div class="hint ok" id="coHint" hidden>Company name added above ↑</div></label>' +
       '</div>' +
       '<label class="f"><span>Lead source</span><select name="lead_source">' + opts(s.lead_sources, c.lead_source, '—') + '</select></label>' +
       '<label class="f" id="platBox"><span>Platform</span><select name="platform">' + opts(s.platforms, c.platform, '—') + '</select></label>' +
@@ -1359,6 +1362,14 @@
     }
     f('lead_source').addEventListener('change', function () { drawRef(); drawPlatform(); });
     drawPlatform();
+    // Company name only for business income types (Settings → company_income_types)
+    function drawCompany(changed) {
+      var show = L.hasCompany({ income_type: f('income_type').value }, s);
+      el.querySelector('#coBox').hidden = !show;
+      el.querySelector('#coHint').hidden = !(show && changed && !f('company_name').value.trim());
+    }
+    f('income_type').addEventListener('change', function () { drawCompany(true); });
+    drawCompany(false);
     if (f('stage')) f('stage').addEventListener('change', checkStage);
     el.querySelector('.quick-days').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-days]');
@@ -1368,6 +1379,7 @@
 
     el.querySelector('#saveBtn').onclick = function () {
       var data = {
+        company_name: L.hasCompany({ income_type: f('income_type').value }, s) ? f('company_name').value : (c.company_name || ''),
         full_name: f('full_name').value, nickname: f('nickname').value, phone: f('phone').value,
         ic_number: f('ic_number').value, product: f('product').value, income_type: f('income_type').value,
         lead_source: f('lead_source').value, platform: f('platform').value, referrer_id: ref.id, referrer_name: ref.name,
@@ -1544,6 +1556,7 @@
 
     $app.innerHTML =
       '<div class="card hero">' +
+      (c.company_name ? '<div class="co">' + esc(c.company_name) + '</div>' : '') +
       '<div class="name">' + esc(c.full_name || c.nickname) + '</div>' +
       (c.full_name && c.nickname ? '<div class="muted">"' + esc(c.nickname) + '"</div>' : '') +
       (c.phone ? '<a class="phone" href="tel:+' + esc(c.phone) + '" target="_blank" rel="noopener">' + esc(L.formatPhone(c.phone)) + '</a>' : '<div class="phone muted">No phone</div>') +

@@ -8,7 +8,8 @@ var SCHEMA_ = {
   Customers: [
     'id', 'created_at', 'full_name', 'nickname', 'phone', 'ic_number', 'birthday',
     'lead_source', 'platform', 'referrer_id', 'referrer_name', 'product', 'income_type', 'inquiry', 'notes',
-    'stage', 'next_followup_date', 'last_contact_date', 'docs_status', 'updated_at'
+    'stage', 'next_followup_date', 'last_contact_date', 'docs_status', 'updated_at',
+    'company_name' // v2.1, added at the end so older sheets only need one new column
   ],
   FollowUps: ['id', 'customer_id', 'date', 'note', 'stage_before', 'stage_after', 'next_followup_date'],
   Deals: [

@@ -79,6 +79,19 @@ function migrate_() {
   var col = hdr.indexOf('source') + 1;
   if (col >= 1) migrateSourceColumn_(sh, col);
   migratePlatformOwner_(sh);
+  addMissingColumns_(sh);
+}
+
+/** v2.1+: new Customers columns are added at the end; write any missing header. */
+function addMissingColumns_(sh) {
+  var hdr = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), SCHEMA_.Customers.length)).getValues()[0].map(String);
+  SCHEMA_.Customers.forEach(function (h, i) {
+    if (hdr.indexOf(h) !== -1 || (hdr[i] && hdr[i] !== '')) return;
+    withLock_(function () {
+      sh.getRange(1, i + 1).setValue(h).setFontWeight('bold');
+      sh.getRange(1, i + 1, sh.getMaxRows(), 1).setNumberFormat('@');
+    });
+  });
 }
 
 function migrateSourceColumn_(sh, col) {

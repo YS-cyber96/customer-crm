@@ -233,6 +233,7 @@
   .glance b { font-weight: 600; font-size: 15px; }
   .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .card.cust .inq { color: var(--muted); font-size: 14px; margin: 2px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+  .co { font-size: 13px; font-weight: 700; color: var(--orange); text-transform: uppercase; letter-spacing: .03em; text-align: left; }
   /* standalone app only */
   #offlineBar { background: #fff3cd; color: #6b4e00; font-size: 13px; padding: 8px 14px; text-align: center; }
   #connectScreen { position: fixed; inset: 0; z-index: 60; background: var(--beige); overflow-y: auto; }
@@ -480,6 +481,7 @@ var Logic = (function () {
       // Platform only applies to this lead source (hidden and cleared for the others)
       platform_for: 'Normal Lead',
       income_types: ['Salary', 'Comm', 'SME Enterprise', 'SME Sdn Bhd'],
+      company_income_types: ['SME Enterprise', 'SME Sdn Bhd'], // these show a Company name field
       stages: [
         'New Lead', 'Follow Up', 'Pending Document', 'Pending Checking',
         'Not Eligible', 'Customer Handling Themself', 'Pending Submission',
@@ -690,11 +692,17 @@ var Logic = (function () {
   }
 
   /** What is still missing for this customer: fields + unchecked documents. */
+  /** Does this customer's income type use a company name (SME etc.)? */
+  function hasCompany(c, settings) {
+    return !!c && (settings.company_income_types || []).indexOf(c.income_type) !== -1;
+  }
+
   function missingInfo(c, settings) {
     var fields = [];
     if (!trim(c.ic_number)) fields.push('IC');
     if (!trim(c.income_type)) fields.push('Income type');
     if (!trim(c.product)) fields.push('Product');
+    if (hasCompany(c, settings) && !trim(c.company_name)) fields.push('Company name');
     if (c.lead_source === (settings.referral_source || 'Referral') && !trim(c.referrer_id) && !trim(c.referrer_name)) {
       fields.push('Referrer');
     }
@@ -1046,6 +1054,10 @@ var Logic = (function () {
     s.platform_for = trim(s.platform_for);
     if (s.platform_for && leadSources.indexOf(s.platform_for) === -1) errors.push('"Platform is for" must be one of the lead sources.');
     var incomes = list('income_types', 'Income types', true);
+    s.company_income_types = (Array.isArray(s.company_income_types) ? s.company_income_types : []).map(trim).filter(Boolean);
+    s.company_income_types.forEach(function (x) {
+      if (incomes.indexOf(x) === -1) errors.push('"' + x + '" (has company name) is not in the income type list.');
+    });
     var stages = list('stages', 'Stages', true);
 
     s.final_stages = (Array.isArray(s.final_stages) ? s.final_stages : []).map(trim).filter(Boolean);
@@ -1123,7 +1135,8 @@ var Logic = (function () {
     parseIC: parseIC,
     parseQuickAdd: parseQuickAdd,
     isFinalStage: isFinalStage,
-    missingInfo: missingInfo
+    missingInfo: missingInfo,
+    hasCompany: hasCompany
   };
 })();
 
@@ -1805,7 +1818,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       '<label class="f"><span>Platform is for</span><select id="lPlatFor">' + opts(s.lead_sources, s.platform_for, '(every lead source)') + '</select></label></div></div>' +
       '<div class="card">' + ta('lPlat', 'Platforms', s.platforms.join('\n'), 'One per line.', 4) +
       ta('lPlatKw', 'Platform keywords', kwLines(s.platform_keywords), kw, 3) + '</div>' +
-      '<div class="card">' + ta('lInc', 'Income types', s.income_types.join('\n'), 'One per line. Each has its own document checklist.', 4) + '</div>' +
+      '<div class="card">' + ta('lInc', 'Income types', s.income_types.join('\n'), 'One per line. Each has its own document checklist.', 4) +
+      ta('lCo', 'Income types with a company name', (s.company_income_types || []).join('\n'), 'One per line, from the list above. These customers get a Company name field.', 2) + '</div>' +
       saveBar();
     document.getElementById('setSave').onclick = function () {
       saveSettingsPart({
@@ -1813,7 +1827,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
         lead_sources: linesOf(val('lSrc')), lead_source_keywords: kwParse(val('lSrcKw')),
         referral_source: val('lRef'), platform_for: val('lPlatFor'),
         platforms: linesOf(val('lPlat')), platform_keywords: kwParse(val('lPlatKw')),
-        income_types: linesOf(val('lInc'))
+        income_types: linesOf(val('lInc')), company_income_types: linesOf(val('lCo'))
       });
     };
   }
@@ -2259,7 +2273,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     var f = S.filters, q = f.q.trim().toLowerCase(), qDigits = q.replace(/\D/g, '');
     return S.customers.filter(function (c) {
       if (q) {
-        var hay = (c.full_name + ' ' + c.nickname).toLowerCase();
+        var hay = (c.full_name + ' ' + c.nickname + ' ' + (c.company_name || '')).toLowerCase();
         var phoneHit = qDigits.length >= 3 && (c.phone.indexOf(qDigits) !== -1 || c.phone.indexOf(L.normalizePhone(qDigits) || '#') !== -1 ||
           ('0' + c.phone.slice(2)).indexOf(qDigits) !== -1);
         if (hay.indexOf(q) === -1 && !phoneHit) return false;
@@ -2292,6 +2306,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     }
     return '<button class="card cust' + (S.picking ? ' pickable' : '') + (picked ? ' picked' : '') + '" data-id="' + esc(c.id) + '">' +
       (S.picking ? '<span class="pick-box">' + (picked ? '✓' : '') + '</span>' : '') +
+      (c.company_name ? '<div class="co">' + esc(c.company_name) + '</div>' : '') +
       '<div class="name">' + esc(displayName(c)) + '</div>' +
       (c.inquiry ? '<div class="inq">' + esc(c.inquiry) + '</div>' : '') +
       '<div class="meta">' +
@@ -2306,7 +2321,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     var s = S.settings, f = S.filters;
     $app.innerHTML =
       '<div class="searchbar">' +
-      '<div class="row" style="flex-wrap:nowrap"><input type="search" id="q" placeholder="Search name, nickname or phone" value="' + esc(f.q) + '">' +
+      '<div class="row" style="flex-wrap:nowrap"><input type="search" id="q" placeholder="Search name, company or phone" value="' + esc(f.q) + '">' +
       '<button class="btn small-btn' + (S.picking ? ' primary' : '') + '" id="lPick">' + (S.picking ? 'Done' : 'Select') + '</button></div>' +
       '<div class="filters" style="margin-top:8px">' +
       '<select data-f="stage">' + opts(s.stages, f.stage, 'All stages') + '</select>' +
@@ -2390,12 +2405,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     el.innerHTML =
       '<div class="card">' +
       '<label class="f"><span>Phone</span><input type="tel" name="phone" inputmode="tel" value="' + esc(c.phone ? (L.normalizePhone(c.phone) ? '0' + L.normalizePhone(c.phone).slice(2) : c.phone) : '') + '" placeholder="012-345 6789"><div class="hint" id="phHint"></div></label>' +
+      '<label class="f" id="coBox"><span>Company name</span><input type="text" name="company_name" value="' + esc(c.company_name) + '" placeholder="e.g. ABC Trading Sdn Bhd"></label>' +
       '<label class="f"><span>Full name</span><input type="text" name="full_name" value="' + esc(c.full_name) + '"></label>' +
       '<label class="f"><span>Nickname</span><input type="text" name="nickname" value="' + esc(c.nickname) + '"></label>' +
       '<label class="f"><span>IC number</span><input type="text" name="ic_number" inputmode="numeric" value="' + esc(c.ic_number) + '" placeholder="YYMMDD-PB-####"><div class="hint" id="icHint"></div></label>' +
       '<div class="two">' +
       '<label class="f"><span>Product</span><select name="product">' + opts(s.products, c.product, '—') + '</select></label>' +
-      '<label class="f"><span>Income type</span><select name="income_type">' + opts(s.income_types, c.income_type, '—') + '</select></label>' +
+      '<label class="f"><span>Income type</span><select name="income_type">' + opts(s.income_types, c.income_type, '—') + '</select><div class="hint ok" id="coHint" hidden>Company name added above ↑</div></label>' +
       '</div>' +
       '<label class="f"><span>Lead source</span><select name="lead_source">' + opts(s.lead_sources, c.lead_source, '—') + '</select></label>' +
       '<label class="f" id="platBox"><span>Platform</span><select name="platform">' + opts(s.platforms, c.platform, '—') + '</select></label>' +
@@ -2492,6 +2508,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     }
     f('lead_source').addEventListener('change', function () { drawRef(); drawPlatform(); });
     drawPlatform();
+    // Company name only for business income types (Settings → company_income_types)
+    function drawCompany(changed) {
+      var show = L.hasCompany({ income_type: f('income_type').value }, s);
+      el.querySelector('#coBox').hidden = !show;
+      el.querySelector('#coHint').hidden = !(show && changed && !f('company_name').value.trim());
+    }
+    f('income_type').addEventListener('change', function () { drawCompany(true); });
+    drawCompany(false);
     if (f('stage')) f('stage').addEventListener('change', checkStage);
     el.querySelector('.quick-days').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-days]');
@@ -2501,6 +2525,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
 
     el.querySelector('#saveBtn').onclick = function () {
       var data = {
+        company_name: L.hasCompany({ income_type: f('income_type').value }, s) ? f('company_name').value : (c.company_name || ''),
         full_name: f('full_name').value, nickname: f('nickname').value, phone: f('phone').value,
         ic_number: f('ic_number').value, product: f('product').value, income_type: f('income_type').value,
         lead_source: f('lead_source').value, platform: f('platform').value, referrer_id: ref.id, referrer_name: ref.name,
@@ -2677,6 +2702,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
 
     $app.innerHTML =
       '<div class="card hero">' +
+      (c.company_name ? '<div class="co">' + esc(c.company_name) + '</div>' : '') +
       '<div class="name">' + esc(c.full_name || c.nickname) + '</div>' +
       (c.full_name && c.nickname ? '<div class="muted">"' + esc(c.nickname) + '"</div>' : '') +
       (c.phone ? '<a class="phone" href="tel:+' + esc(c.phone) + '" target="_blank" rel="noopener">' + esc(L.formatPhone(c.phone)) + '</a>' : '<div class="phone muted">No phone</div>') +
