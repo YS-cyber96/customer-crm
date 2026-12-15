@@ -371,7 +371,7 @@
           d.noDate.slice(0, 5).map(function (c) { return row(c) + '<button class="btn small-btn" data-log="' + esc(c.id) + '">Log</button></div>'; }).join('') +
           (d.noDate.length > 5 ? '<div class="muted small" style="padding-top:8px">and ' + (d.noDate.length - 5) + ' more. Use Customers → Has missing info to work through them.</div>' : '') + '</div>'
         : '') +
-      '<div class="btn-row" style="margin-top:12px"><button class="btn accent" id="hAdd">+ Add customer</button><button class="btn" id="hList">All customers</button></div></div>';
+      '<button class="btn block" id="hList" style="margin-top:12px">All customers</button></div>';
 
     var qb = document.getElementById('hQueue');
     if (qb) qb.onclick = function () {
@@ -379,7 +379,6 @@
       var tpl = templateByName('Follow-up');
       startQueue(d.due.map(function (x) { return x.customer.id; }), tpl ? tpl.id : '', "Today's follow-ups");
     };
-    document.getElementById('hAdd').onclick = function () { go('add'); };
     document.getElementById('hList').onclick = function () { go('list'); };
     document.getElementById('home').addEventListener('click', function (e) {
       var lg = e.target.closest('[data-log]'), bd = e.target.closest('[data-bday]'), r = e.target.closest('.due-row[data-id]');
