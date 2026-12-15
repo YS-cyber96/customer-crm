@@ -1,0 +1,175 @@
+// Run: npm test   (uses Node's built-in test runner, no dependencies)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const L = require('../src/Logic.js');
+
+const S = L.defaultSettings();
+const TODAY = '2026-12-15';
+
+test('normalizePhone accepts common Malaysian formats', () => {
+  assert.equal(L.normalizePhone('012-345 6789'), '60123456789');
+  assert.equal(L.normalizePhone('+6012-345 6789'), '60123456789');
+  assert.equal(L.normalizePhone('6012 3456789'), '60123456789');
+  assert.equal(L.normalizePhone('0123456789'), '60123456789');
+  assert.equal(L.normalizePhone('011-1234 5678'), '601112345678');
+  assert.equal(L.normalizePhone('123456789'), '60123456789');
+  assert.equal(L.normalizePhone('0060123456789'), '60123456789');
+  assert.equal(L.normalizePhone('09-512 3456'), '6095123456');   // Kuantan landline
+  assert.equal(L.normalizePhone('03-1234 5678'), '60312345678');
+});
+
+test('normalizePhone rejects bad input', () => {
+  assert.equal(L.normalizePhone(''), '');
+  assert.equal(L.normalizePhone('12345'), '');
+  assert.equal(L.normalizePhone('+65 9123 4567'), '');
+  assert.equal(L.normalizePhone('0123'), '');
+});
+
+test('formatPhone', () => {
+  assert.equal(L.formatPhone('60123456789'), '+60 12-345 6789');
+  assert.equal(L.formatPhone('601112345678'), '+60 11-1234 5678');
+});
+
+test('parseIC derives birthday with the century rule', () => {
+  assert.deepEqual(L.parseIC('900312-06-5123', TODAY), { ok: true, ic: '900312-06-5123', birthday: '1990-03-12' });
+  assert.equal(L.parseIC('010203065123', TODAY).birthday, '2001-02-03');
+  assert.equal(L.parseIC('260101-06-5123', TODAY).birthday, '2026-01-01');  // YY == current -> 20YY
+  assert.equal(L.parseIC('270101-06-5123', TODAY).birthday, '1927-01-01');  // YY > current -> 19YY
+  assert.equal(L.parseIC('', TODAY).ok, true);
+});
+
+test('parseIC flags invalid IC and leaves birthday blank', () => {
+  const bad = L.parseIC('901332-06-5123', TODAY);   // day 32
+  assert.equal(bad.ok, false);
+  assert.equal(bad.birthday, '');
+  assert.equal(L.parseIC('12345', TODAY).ok, false);
+  assert.equal(L.parseIC('010229-06-5123', TODAY).ok, false); // 2001 not a leap year
+});
+
+test('Quick Add: full example from the spec', () => {
+  const p = L.parseQuickAdd('0123456789 / Tan Ah Kow / Ah Kow / FB / PL / wants to clear credit cards, salary 4k', S);
+  assert.equal(p.phone, '60123456789');
+  assert.equal(p.full_name, 'Tan Ah Kow');
+  assert.equal(p.nickname, 'Ah Kow');
+  assert.equal(p.platform, 'Facebook');
+  assert.equal(p.lead_source, 'Normal Lead'); // platform alone implies Normal Lead
+  assert.equal(p.product, 'PL');
+  assert.equal(p.inquiry, 'wants to clear credit cards, salary 4k');
+});
+
+test('Quick Add: case-insensitive keywords, AKPK -> CCS, Ref:Name', () => {
+  const p = L.parseQuickAdd('012-888 1234 / Lim / ref:Ah Kow / akpk / 3 cards maxed', S);
+  assert.equal(p.lead_source, 'Referral');
+  assert.equal(p.platform, '');
+  assert.equal(p.referrer_name, 'Ah Kow');
+  assert.equal(p.product, 'CCS');
+  assert.equal(p.full_name, 'Lim');
+  assert.equal(p.nickname, '');
+  assert.equal(p.inquiry, '3 cards maxed');
+});
+
+test('Quick Add: missing parts stay blank, long text goes to inquiry', () => {
+  const p = L.parseQuickAdd('0123456789 / Tan Ah Kow / wants to clear his credit cards', S);
+  assert.equal(p.full_name, 'Tan Ah Kow');
+  assert.equal(p.nickname, '');
+  assert.equal(p.lead_source, '');
+  assert.equal(p.platform, '');
+  assert.equal(p.product, '');
+  assert.equal(p.inquiry, 'wants to clear his credit cards');
+});
+
+test('Quick Add: Chinese names and inquiry, full-width slash, combined tags', () => {
+  const p = L.parseQuickAdd('0198765432／陈大明／阿明／XHS SME／想扩充生意需要周转资金', S);
+  assert.equal(p.full_name, '陈大明');
+  assert.equal(p.nickname, '阿明');
+  assert.equal(p.platform, 'XHS');
+  assert.equal(p.product, 'SME');
+  assert.equal(p.inquiry, '想扩充生意需要周转资金');
+});
+
+test('Quick Add: inquiry containing "/" is kept together', () => {
+  const p = L.parseQuickAdd('0123456789 / Ali / TT / COP / salary 8k/month', S);
+  assert.equal(p.platform, 'TikTok');
+  assert.equal(p.product, 'COP');
+  assert.equal(p.inquiry, 'salary 8k / month');
+});
+
+test('Quick Add: lead source and platform tags work together', () => {
+  const p = L.parseQuickAdd('0123456789 / Ali / NL / TT / PL', S);
+  assert.equal(p.lead_source, 'Normal Lead');
+  assert.equal(p.platform, 'TikTok');
+  const q = L.parseQuickAdd('0123456789 / Ali / Normal Lead / PL', S);
+  assert.equal(q.lead_source, 'Normal Lead');
+  assert.equal(q.platform, '');
+  const r = L.parseQuickAdd('0123456789 / Ali / ref:Ah Kow / FB', S);
+  assert.equal(r.lead_source, 'Referral'); // explicit lead source wins
+  assert.equal(r.platform, ''); // platform only belongs to Normal Lead
+  const m = L.parseQuickAdd('0123456789 / Ali / ML / FB', S);
+  assert.equal(m.lead_source, 'Marketing Lead');
+  assert.equal(m.platform, '');
+});
+
+test('Quick Add: invalid phone is flagged, raw kept', () => {
+  const p = L.parseQuickAdd('+65 9123 4567 / John', S);
+  assert.equal(p.phone, '');
+  assert.equal(p.phone_invalid, true);
+  assert.equal(p.phone_raw, '+65 9123 4567');
+  assert.equal(p.full_name, 'John');
+});
+
+test('missingInfo lists fields and unchecked docs', () => {
+  const c = { ic_number: '', income_type: 'Salary', product: 'PL', lead_source: 'Referral', referrer_id: '', referrer_name: '',
+    docs_status: JSON.stringify({ 'Payslip 6 months': true }) };
+  const m = L.missingInfo(c, S);
+  assert.deepEqual(m.fields, ['IC', 'Referrer']);
+  assert.deepEqual(m.docs, ['Bank Statement 6 months', 'EPF 2 years', 'Latest CTOS Report']);
+  assert.equal(m.count, 5);
+});
+
+test('dates', () => {
+  assert.equal(L.addDays('2026-12-30', 3), '2027-01-02');
+  assert.equal(L.daysBetween('2026-12-10', TODAY), 5);
+  assert.equal(L.fmtDMY('2026-03-07'), '07/03/2026');
+  assert.equal(L.isISODate('2026-02-30'), false);
+  assert.equal(L.isFinalStage('Closed', S), true);
+  assert.equal(L.isFinalStage('Approved', S), false);
+});
+
+test('birthdayOn, including 29 Feb in non-leap years', () => {
+  assert.equal(L.birthdayOn('1990-12-15', '2026-12-15'), true);
+  assert.equal(L.birthdayOn('1990-12-16', '2026-12-15'), false);
+  assert.equal(L.birthdayOn('2000-02-29', '2027-02-28'), true);  // 2027 not leap
+  assert.equal(L.birthdayOn('2000-02-29', '2028-02-28'), false); // 2028 leap: wait for 29th
+  assert.equal(L.birthdayOn('2000-02-29', '2028-02-29'), true);
+  assert.equal(L.birthdayOn('', '2026-12-15'), false);
+});
+
+test('dashboard buckets', () => {
+  const cs = [
+    { id: 'a', stage: 'Follow Up', next_followup_date: '2026-12-12', created_at: '2026-12-01 10:00:00', birthday: '' },
+    { id: 'b', stage: 'New Lead', next_followup_date: '2026-12-15', created_at: '2026-11-30 10:00:00', birthday: '1990-12-16' },
+    { id: 'c', stage: 'Follow Up', next_followup_date: '2026-12-16', created_at: '2026-12-14 10:00:00', birthday: '1985-12-15' },
+    { id: 'd', stage: 'Rejected', next_followup_date: '', created_at: '2026-12-02 10:00:00', birthday: '' },
+    { id: 'e', stage: 'Pending Document', next_followup_date: '', created_at: '2025-12-02 10:00:00', birthday: '' },
+    { id: 'f', stage: 'Closed', next_followup_date: '2026-12-01', created_at: '', birthday: '' } // final: never due
+  ];
+  const deals = [
+    { closed_date: '2026-12-03', commission_amount: '3800' },
+    { closed_date: '2026-12-10', commission_amount: '13500.5' },
+    { closed_date: '2026-11-28', commission_amount: '6000' }
+  ];
+  const d = L.dashboard(cs, deals, S, TODAY);
+  assert.deepEqual(d.due.map(x => [x.customer.id, x.overdue]), [['a', 3], ['b', 0]]);
+  assert.deepEqual(d.noDate.map(x => x.id), ['e']);
+  assert.deepEqual(d.birthdaysToday.map(x => x.id), ['c']);
+  assert.deepEqual(d.birthdaysTomorrow.map(x => x.id), ['b']);
+  assert.deepEqual(d.month, { newLeads: 3, dealsClosed: 2, commission: 17300.5 });
+});
+
+test('fillTemplate fills variables and lists missing docs', () => {
+  const s = Object.assign({}, S, { profile_name: 'Me', company: 'Co' });
+  const c = { full_name: 'Tan Ah Kow', nickname: '', income_type: 'Salary', docs_status: JSON.stringify({ 'Payslip 6 months': true, 'EPF 2 years': true }) };
+  const out = L.fillTemplate('Hi {nickname}, need:\n{missing_docs}\n{my_name}, {company} {unknown}', c, s);
+  assert.equal(out, 'Hi Tan Ah Kow, need:\n- Bank Statement 6 months\n- Latest CTOS Report\nMe, Co {unknown}');
+  assert.equal(L.waLink('60123456789', 'a b&c'), 'https://wa.me/60123456789?text=a%20b%26c');
+});

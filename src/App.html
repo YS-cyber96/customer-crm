@@ -1,0 +1,1685 @@
+<script>
+/* App.html — the whole single-page UI (vanilla JS, no libraries). */
+(function () {
+  'use strict';
+  var L = Logic;
+
+  // ------------------------------------------------------------ state
+  var S = {
+    settings: null,
+    customers: [],
+    templates: [],
+    followups: [],
+    deals: [],
+    queue: null,                // Queue mode: { ids, i, templateId, title, step, text, sent, skipped }
+    picking: null,
+    statsPeriod: null,          // { type: 'month'|'year', value }              // list multi-select: array of ids, or null when off
+    view: 'home',
+    params: {},
+    addMode: 'quick',
+    draft: null,                // customer being added (survives tab switches)
+    filters: { q: '', stage: '', product: '', income_type: '', lead_source: '', platform: '', missing: false }
+  };
+  var $app = document.getElementById('app');
+  var $title = document.getElementById('title');
+  var $back = document.getElementById('backBtn');
+  var $tabbar = document.getElementById('tabbar');
+
+  // ------------------------------------------------------------ helpers
+  function today() {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function opts(list, selected, blankLabel) {
+    var html = blankLabel != null ? '<option value="">' + esc(blankLabel) + '</option>' : '';
+    return html + list.map(function (v) {
+      return '<option' + (v === selected ? ' selected' : '') + '>' + esc(v) + '</option>';
+    }).join('');
+  }
+  function call(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      r[fn].apply(r, args);
+    });
+  }
+  var toastTimer;
+  function toast(msg, isErr) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'show' + (isErr ? ' err' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.className = ''; }, isErr ? 4500 : 2600);
+  }
+  function busy(on) { document.getElementById('busy').hidden = !on; }
+
+  /** In-app confirm dialog (native confirm() is blocked in some browsers/webviews). */
+  function ask(message, okLabel) {
+    return new Promise(function (resolve) {
+      var wrap = document.createElement('div');
+      wrap.className = 'modal';
+      wrap.innerHTML = '<div class="modal-box" role="dialog" aria-modal="true">' +
+        '<div class="modal-msg">' + esc(message).replace(/\n/g, '<br>') + '</div>' +
+        '<div class="btn-row"><button class="btn" data-a="0">Cancel</button>' +
+        '<button class="btn primary" data-a="1">' + esc(okLabel || 'OK') + '</button></div></div>';
+      wrap.addEventListener('click', function (e) {
+        var b = e.target.closest('button[data-a]');
+        if (!b && e.target !== wrap) return;
+        wrap.remove();
+        resolve(!!b && b.getAttribute('data-a') === '1');
+      });
+      document.body.appendChild(wrap);
+    });
+  }
+  /** Bottom-sheet style modal. Returns { el, close }. Tap outside to close. */
+  function sheet(html, onClose) {
+    var wrap = document.createElement('div');
+    wrap.className = 'modal';
+    wrap.innerHTML = '<div class="modal-box sheet" role="dialog" aria-modal="true">' + html + '</div>';
+    function close() { if (!wrap.parentNode) return; wrap.remove(); if (onClose) onClose(); }
+    wrap.addEventListener('click', function (e) { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
+    document.body.appendChild(wrap);
+    return { el: wrap.querySelector('.modal-box'), close: close };
+  }
+  function quickDays(name) {
+    return '<div class="quick-days" data-for="' + name + '">' + [1, 3, 7, 14, 30].map(function (n) {
+      return '<button type="button" data-days="' + n + '">+' + n + 'd</button>';
+    }).join('') + '</div>';
+  }
+  function bindQuickDays(root, input) {
+    root.querySelector('.quick-days').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-days]');
+      if (!b) return;
+      input.value = L.addDays(today(), +b.getAttribute('data-days'));
+      Array.prototype.forEach.call(root.querySelectorAll('.quick-days button'), function (x) { x.classList.toggle('on', x === b); });
+    });
+  }
+  function overdueText(days) { return days + ' day' + (days > 1 ? 's' : '') + ' overdue'; }
+  function fmtStamp(s) { s = String(s || ''); return L.fmtDMY(s.slice(0, 10)) + (s.length > 10 ? ' ' + s.slice(11, 16) : ''); }
+  function templateByName(name) {
+    var n = name.toLowerCase();
+    return S.templates.filter(function (x) { return String(x.name).toLowerCase() === n; })[0] ||
+      S.templates.filter(function (x) { return String(x.name).toLowerCase().indexOf(n.split(' ')[0]) !== -1; })[0];
+  }
+
+  // ------------------------------------------------------------ log follow-up (form used in a modal and in Queue mode)
+  function logFormHtml(c, note) {
+    var s = S.settings;
+    return '<label class="f"><span>What happened?</span><textarea id="lfNote" rows="3" placeholder="e.g. Called, waiting for payslips">' + esc(note || '') + '</textarea></label>' +
+      '<label class="f"><span>Stage</span><select id="lfStage">' + opts(s.stages, c.stage) + '</select><div class="hint" id="lfStHint"></div></label>' +
+      '<label class="f" id="lfDateBox"><span>Next follow-up</span><input type="date" id="lfDate" min="' + today() + '">' + quickDays('lf') +
+      '<div class="hint">If you leave this empty: ' + (Number(s.default_next_days) || 7) + ' days from today.</div></label>';
+  }
+  /** Wires the form inside el; saveBtn saves it. onSaved(customer) after a successful save. */
+  function bindLogForm(el, c, saveBtn, onSaved) {
+    var s = S.settings, st = el.querySelector('#lfStage'), date = el.querySelector('#lfDate');
+    bindQuickDays(el, date);
+    function checkStage() {
+      var fin = isFinal(st.value), h = el.querySelector('#lfStHint');
+      el.querySelector('#lfDateBox').hidden = fin;
+      h.className = 'hint';
+      h.textContent = fin ? 'Final stage: follow-up reminders will stop.' : '';
+    }
+    st.onchange = function () {
+      if (st.value === s.closed_stage && c.stage !== s.closed_stage) {
+        st.value = c.stage; checkStage();
+        openDealForm(c, { onSaved: onSaved }); // closing the deal counts as this follow-up
+        return;
+      }
+      checkStage();
+    };
+    checkStage();
+    saveBtn.onclick = function () {
+      busy(true);
+      call('logFollowUp', { customer_id: c.id, note: el.querySelector('#lfNote').value, stage_after: st.value, next_followup_date: date.value })
+        .then(function (res) {
+          busy(false);
+          if (!res.ok) { toast(res.error, true); return; }
+          upsertLocal(res.customer);
+          S.followups.push(res.followup);
+          toast(res.defaulted ? 'Next follow-up set to ' + (Number(s.default_next_days) || 7) + ' days from today'
+            : res.customer.next_followup_date ? 'Saved. Next: ' + L.fmtDMY(res.customer.next_followup_date) : 'Saved');
+          onSaved(res.customer);
+        }).catch(fail);
+    };
+  }
+  /** opts: { note, onDone(customer) } */
+  function openLogFollowUp(c, o) {
+    o = o || {};
+    var m = sheet('<div class="sheet-title">Log follow-up — ' + esc(c.nickname || c.full_name) + '</div>' + logFormHtml(c, o.note) +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="lfSave">Save</button></div>');
+    bindLogForm(m.el, c, m.el.querySelector('#lfSave'), function (cust) {
+      m.close();
+      if (o.onDone) o.onDone(cust); else render();
+    });
+  }
+
+  // ------------------------------------------------------------ WhatsApp message
+  function templateById(id) { return S.templates.filter(function (x) { return x.id === id; })[0]; }
+  function templateByName(name) {
+    var n = String(name || '').toLowerCase();
+    if (!n) return null;
+    return S.templates.filter(function (x) { return String(x.name).toLowerCase() === n; })[0] ||
+      S.templates.filter(function (x) { return String(x.name).toLowerCase().indexOf(n.split(' ')[0]) !== -1; })[0] || null;
+  }
+  function tplSelect(id, selectedId) {
+    return '<select id="' + id + '"><option value="">— No template (blank) —</option>' + S.templates.map(function (x) {
+      return '<option value="' + esc(x.id) + '"' + (x.id === selectedId ? ' selected' : '') + '>' + esc(x.name) + '</option>';
+    }).join('') + '</select>';
+  }
+  function tplText(tplId, c) { var x = templateById(tplId); return x ? L.fillTemplate(x.body, c, S.settings) : ''; }
+
+  /**
+   * Pre-filled, editable message -> wa.me, then "Sent?".
+   * opts: { template (default name), title, afterSent(text, templateName) }
+   */
+  function openMessage(c, o) {
+    if (!c.phone) { toast('No phone number for this customer.', true); return; }
+    var tpl = templateByName(o.template);
+    var m = sheet(
+      '<div class="sheet-title">' + esc(o.title) + ' — ' + esc(c.nickname || c.full_name) + '</div>' +
+      '<label class="f"><span>Template</span>' + tplSelect('msgTpl', tpl ? tpl.id : '') + '</label>' +
+      '<label class="f"><span>Message (edit before sending)</span><textarea id="msgText" rows="8">' + esc(tpl ? tplText(tpl.id, c) : '') + '</textarea>' +
+      '<div class="hint">Photos or PDFs: attach them inside WhatsApp.</div></label>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn wa" id="msgGo">Open WhatsApp</button></div>');
+    var sel = m.el.querySelector('#msgTpl'), box = m.el.querySelector('#msgText');
+    sel.onchange = function () { box.value = tplText(sel.value, c); };
+    m.el.querySelector('#msgGo').onclick = function () {
+      var text = box.value, used = templateById(sel.value);
+      window.open(L.waLink(c.phone, text), '_blank');
+      m.close();
+      if (o.afterSent) ask('Sent?', 'Yes, sent').then(function (yes) { if (yes) o.afterSent(text, used ? used.name : ''); });
+    };
+  }
+
+  function fail(err) { busy(false); toast((err && err.message) || String(err), true); }
+
+  function displayName(c) {
+    if (!c) return '';
+    if (c.full_name && c.nickname) return c.full_name + ' (' + c.nickname + ')';
+    return c.full_name || c.nickname || '(no name)';
+  }
+  function byId(id) { return S.customers.filter(function (c) { return c.id === id; })[0]; }
+  function byPhone(phone) { return S.customers.filter(function (c) { return phone && c.phone === phone; })[0]; }
+  function upsertLocal(c) {
+    var i = S.customers.findIndex(function (x) { return x.id === c.id; });
+    if (i === -1) S.customers.push(c); else S.customers[i] = c;
+  }
+  function isFinal(stage) { return L.isFinalStage(stage, S.settings); }
+
+  // ------------------------------------------------------------ navigation
+  var TITLES = { home: 'Home', list: 'Customers', add: 'Add Customer', detail: 'Customer', edit: 'Edit Customer', stats: 'Stats', settings: 'Settings', wizard: 'Welcome',
+    queue: 'Follow-up Queue', templates: 'WhatsApp Templates', template: 'Edit Template',
+    set: 'Settings', csv: 'Import Google Contacts', backup: 'Backup & Restore' };
+  var TOP_LEVEL = ['home', 'list', 'add', 'stats', 'settings'];
+
+  // The app keeps its own page stack: history.back() inside the Apps Script
+  // iframe often does nothing on phones (home-screen app, after a reload).
+  var NAV = [];
+  function go(view, params, replace) {
+    S.view = view;
+    S.params = params || {};
+    var state = { view: view, params: S.params };
+    if (TOP_LEVEL.indexOf(view) !== -1) NAV = [state];
+    else if (replace && NAV.length) NAV[NAV.length - 1] = state;
+    else NAV.push(state);
+    try {
+      if (replace) google.script.history.replace(state, {}, '');
+      else google.script.history.push(state, {}, '');
+    } catch (e) { /* history API not available in preview */ }
+    render();
+    window.scrollTo(0, 0);
+  }
+  try {
+    google.script.history.setChangeHandler(function (e) {
+      if (!e.state || !e.state.view || !S.settings) return;
+      if (NAV.length > 1) NAV.pop();
+      S.view = e.state.view;
+      S.params = e.state.params || {};
+      render();
+    });
+  } catch (e) {}
+
+  function parentOf(view, params) {
+    if (view === 'edit' && params.id && byId(params.id)) return { view: 'detail', params: { id: params.id } };
+    if (view === 'template') return { view: 'templates', params: {} };
+    if (['templates', 'set', 'csv', 'backup'].indexOf(view) !== -1) return { view: 'settings', params: {} };
+    if (view === 'queue') return { view: 'home', params: {} };
+    return { view: 'list', params: {} };
+  }
+  function goBack() {
+    var prev;
+    if (NAV.length > 1) { NAV.pop(); prev = NAV[NAV.length - 1]; }
+    else { prev = parentOf(S.view, S.params || {}); NAV = [prev]; }
+    if (prev.view === 'detail' && !byId(prev.params.id)) prev = { view: 'list', params: {} };
+    S.view = prev.view;
+    S.params = prev.params || {};
+    try { google.script.history.replace({ view: S.view, params: S.params }, {}, ''); } catch (e) {}
+    render();
+    window.scrollTo(0, 0);
+  }
+  $back.addEventListener('click', goBack);
+  $tabbar.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-view]');
+    if (b) go(b.getAttribute('data-view'));
+  });
+
+  function render() {
+    var v = S.view;
+    $title.textContent = TITLES[v] || 'Customer CRM';
+    $back.hidden = TOP_LEVEL.indexOf(v) !== -1 || v === 'wizard';
+    $tabbar.hidden = v === 'wizard';
+    Array.prototype.forEach.call($tabbar.querySelectorAll('button'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-view') === v);
+    });
+    ({ wizard: viewWizard, home: viewHome, list: viewList, add: viewAdd, detail: viewDetail, edit: viewEdit,
+       stats: viewStats, settings: viewSettings, queue: viewQueue, templates: viewTemplates, template: viewTemplate,
+       set: viewSetPage, csv: viewCsv, backup: viewBackup })[v]();
+  }
+
+  // ------------------------------------------------------------ boot
+  function boot(data) {
+    if (!data.setupDone) { S.view = 'wizard'; render(); return; }
+    S.settings = data.settings;
+    S.customers = data.customers || [];
+    S.templates = data.templates || [];
+    S.followups = data.followups || [];
+    S.deals = data.deals || [];
+    go('home', {}, true);
+  }
+  call('getBootstrap').then(boot).catch(function (err) {
+    $app.innerHTML = '<div class="card"><b>Could not load the app.</b><p class="small">' + esc(err.message || err) + '</p>' +
+      '<button class="btn primary block" onclick="location.reload()">Try again</button></div>';
+  });
+
+  // ------------------------------------------------------------ wizard
+  function viewWizard() {
+    $app.innerHTML =
+      '<div class="card wizard">' +
+      '<h2>Welcome! Let\'s set up your CRM</h2>' +
+      '<p class="muted small">This creates the tabs in your Google Sheet. Your data stays in your own Google account.</p>' +
+      '<label class="f"><span>Your name</span><input type="text" id="wName" autocomplete="name" placeholder="Used in WhatsApp templates as {my_name}"></label>' +
+      '<label class="f"><span>Company name</span><input type="text" id="wCompany" autocomplete="organization" placeholder="Used as {company}"></label>' +
+      '<button class="btn primary block" id="wGo">Set up</button>' +
+      '</div>' +
+      '<div class="card small"><b>Moving from an older copy?</b><div class="muted">Restore a backup file instead of setting up from scratch.</div>' +
+      '<label class="btn block" style="margin-top:10px">Restore from backup file<input type="file" id="wRestore" accept=".json,application/json" hidden></label></div>';
+    document.getElementById('wRestore').onchange = function (e) {
+      readBackupFile(e.target.files[0], function (payload) { restoreBackup(payload, false); });
+    };
+    document.getElementById('wGo').onclick = function () {
+      var name = document.getElementById('wName').value.trim();
+      if (!name) { toast('Please enter your name.', true); return; }
+      busy(true);
+      call('runSetup', { profile_name: name, company: document.getElementById('wCompany').value.trim() })
+        .then(function (data) { busy(false); toast('Setup complete'); boot(data); })
+        .catch(fail);
+    };
+  }
+
+  // ------------------------------------------------------------ home (dashboard)
+  function viewHome() {
+    var d = L.dashboard(S.customers, S.deals, S.settings, today());
+    function row(c, right) {
+      return '<div class="due-row" data-id="' + esc(c.id) + '"><div class="due-main"><div class="name">' + esc(displayName(c)) + '</div>' +
+        '<div class="meta">' + (c.product ? '<span class="pill">' + esc(c.product) + '</span>' : '') +
+        '<span class="pill stage">' + esc(c.stage) + '</span>' + (right || '') + '</div></div>';
+    }
+    var dueHtml = d.due.length
+      ? d.due.map(function (x) {
+          return row(x.customer, x.overdue > 0 ? '<span class="pill over">' + overdueText(x.overdue) + '</span>' : '<span class="pill">Today</span>') +
+            '<button class="btn small-btn" data-log="' + esc(x.customer.id) + '">Log</button></div>';
+        }).join('')
+      : '<div class="hint ok">All caught up. Nothing due today.</div>';
+    function bdays(list, when) {
+      return list.map(function (c) {
+        return '<div class="due-row" data-id="' + esc(c.id) + '"><div class="due-main"><div class="name">🎂 ' + esc(displayName(c)) + '</div>' +
+          '<div class="meta"><span class="pill">' + when + '</span></div></div>' +
+          (c.phone ? '<button class="btn wa small-btn" data-bday="' + esc(c.id) + '">Send Birthday Wish</button>' : '') + '</div>';
+      }).join('');
+    }
+    var bHtml = bdays(d.birthdaysToday, 'Today') + bdays(d.birthdaysTomorrow, 'Tomorrow');
+
+    $app.innerHTML = '<div id="home">' +
+      '<div class="muted small" style="margin:2px 4px 8px">Hello' + (S.settings.profile_name ? ', ' + esc(S.settings.profile_name) : '') + ' · ' + L.fmtDMY(today()) + '</div>' +
+      queueButton(d.due) +
+      '<div class="section-title" style="margin-top:0">Follow Up Today (' + d.due.length + ')</div>' +
+      '<div class="card" id="hDue">' + dueHtml + '</div>' +
+      (bHtml ? '<div class="section-title">Birthdays</div><div class="card" id="hBday">' + bHtml + '</div>' : '') +
+      '<div class="section-title">This month</div>' +
+      '<div class="tiles"><div class="tile"><b>' + d.month.newLeads + '</b><span>New leads</span></div>' +
+      '<div class="tile"><b>' + d.month.dealsClosed + '</b><span>Deals closed</span></div>' +
+      '<div class="tile"><b>' + esc(L.fmtRM(d.month.commission)) + '</b><span>Commission</span></div></div>' +
+      (d.noDate.length
+        ? '<div class="section-title">No follow-up date (' + d.noDate.length + ')</div>' +
+          '<div class="card" id="hNoDate"><div class="hint warn" style="margin:0 0 6px">Active customers with no reminder. Set a date so they are not forgotten.</div>' +
+          d.noDate.slice(0, 5).map(function (c) { return row(c) + '<button class="btn small-btn" data-log="' + esc(c.id) + '">Log</button></div>'; }).join('') +
+          (d.noDate.length > 5 ? '<div class="muted small" style="padding-top:8px">and ' + (d.noDate.length - 5) + ' more. Use Customers → Has missing info to work through them.</div>' : '') + '</div>'
+        : '') +
+      '<div class="btn-row" style="margin-top:12px"><button class="btn accent" id="hAdd">+ Add customer</button><button class="btn" id="hList">All customers</button></div></div>';
+
+    var qb = document.getElementById('hQueue');
+    if (qb) qb.onclick = function () {
+      if (S.queue && S.queue.i < S.queue.ids.length) { go('queue'); return; }
+      var tpl = templateByName('Follow-up');
+      startQueue(d.due.map(function (x) { return x.customer.id; }), tpl ? tpl.id : '', "Today's follow-ups");
+    };
+    document.getElementById('hAdd').onclick = function () { go('add'); };
+    document.getElementById('hList').onclick = function () { go('list'); };
+    document.getElementById('home').addEventListener('click', function (e) {
+      var lg = e.target.closest('[data-log]'), bd = e.target.closest('[data-bday]'), r = e.target.closest('.due-row[data-id]');
+      if (lg) { openLogFollowUp(byId(lg.getAttribute('data-log'))); return; }
+      if (bd) { openMessage(byId(bd.getAttribute('data-bday')), { template: 'Birthday greeting', title: 'Birthday wish' }); return; }
+      if (r) go('detail', { id: r.getAttribute('data-id') });
+    });
+  }
+
+
+  function queueButton(due) {
+    var q = S.queue;
+    if (q && q.i < q.ids.length) {
+      return '<button class="btn accent block" id="hQueue" style="margin-bottom:12px">Continue queue (' + (q.ids.length - q.i) + ' left)</button>';
+    }
+    return due.length ? '<button class="btn accent block" id="hQueue" style="margin-bottom:12px">▶ Start Today\'s Follow-ups (' + due.length + ')</button>' : '';
+  }
+
+  // ------------------------------------------------------------ closed deal form
+  function dealById(id) { return S.deals.filter(function (d) { return d.id === id; })[0]; }
+  function pctIn(v) { var n = parseFloat(String(v).replace(/[^\d.]/g, '')); return isNaN(n) ? '' : Math.round(n * 1e8) / 1e10; } // "8" -> 0.08
+  function amtIn(v) { var n = parseFloat(String(v).replace(/[^\d.]/g, '')); return isNaN(n) ? '' : n; }
+  function pctOut(r) { return r === '' || r == null ? '' : String(Math.round(Number(r) * 1e6) / 1e4); }
+
+  function breakdownHtml(lines, warnings) {
+    return '<table class="bd">' + (lines || []).map(function (l) {
+      return '<tr><td>' + esc(l.label) + (l.amount != null ? '<div class="muted small">on ' + esc(L.fmtRM(l.amount)) + '</div>' : '') + '</td>' +
+        '<td class="num">' + esc(L.fmtRM(l.commission)) + '</td></tr>';
+    }).join('') + '</table>' +
+    (warnings || []).map(function (w) { return '<div class="hint warn">' + esc(w) + '</div>'; }).join('');
+  }
+
+  /** opts: { onSaved(customer) } */
+  function openDealForm(c, o) {
+    o = o || {};
+    var s = S.settings;
+    var m = sheet(
+      '<div class="sheet-title">Closed deal — ' + esc(c.nickname || c.full_name) + '</div>' +
+      '<div class="two"><label class="f"><span>Product</span><select id="dfProd">' + opts(s.products, c.product, '—') + '</select></label>' +
+      '<label class="f"><span>Closed date</span><input type="date" id="dfDate" value="' + today() + '" max="' + today() + '"></label></div>' +
+      '<label class="f"><span>Loan amount (RM)</span><input type="text" id="dfLoan" inputmode="decimal" placeholder="e.g. 80000"></label>' +
+      '<div id="dfFields"></div>' +
+      '<div class="card deal-result" id="dfResult"></div>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="dfSave">Save deal</button></div>');
+    var el = m.el, prod = el.querySelector('#dfProd'), fields = el.querySelector('#dfFields'), out = el.querySelector('#dfResult');
+    var v = function (id) { var x = el.querySelector('#' + id); return x ? x.value : ''; };
+
+    function drawFields() {
+      var cfg = (s.commission || {})[prod.value] || {};
+      var keep = { total: v('dfTotal'), base: v('dfBase'), cost: v('dfCost') };
+      if (cfg.mode === 'tiered') {
+        fields.innerHTML = '<div class="two">' +
+          '<label class="f"><span>Total rate %</span><input type="text" id="dfTotal" inputmode="decimal" value="' + esc(keep.total) + '"' +
+          (cfg.max_total_rate != null ? ' placeholder="max ' + pctOut(cfg.max_total_rate) + '"' : '') + '></label>' +
+          (cfg.base_rate_editable
+            ? '<label class="f"><span>Base rate %</span><input type="text" id="dfBase" inputmode="decimal" value="' + esc(keep.base || pctOut(cfg.base_rate)) + '"></label>'
+            : '<label class="f"><span>Base rate %</span><input type="text" value="' + pctOut(cfg.base_rate) + ' (fixed)" disabled></label>') +
+          '</div><label class="f"><span>Costing rate %</span><input type="text" id="dfCost" inputmode="decimal" value="' + esc(keep.cost || '0') + '"></label>';
+      } else if (cfg.mode === 'fixed') {
+        fields.innerHTML = '<label class="f"><span>Total rate % (for the fee)</span><input type="text" id="dfTotal" inputmode="decimal" value="' + esc(keep.total) + '">' +
+          '<div class="hint">Commission is fixed at ' + esc(L.fmtRM(cfg.amount)) + '.</div></label>';
+      } else if (cfg.mode === 'manual') {
+        fields.innerHTML = '<div class="two"><label class="f"><span>Fee amount (RM)</span><input type="text" id="dfFee" inputmode="decimal"></label>' +
+          '<label class="f"><span>Your commission (RM)</span><input type="text" id="dfCom" inputmode="decimal"></label></div>';
+      } else {
+        fields.innerHTML = prod.value ? '<div class="hint err">No commission rule for ' + esc(prod.value) + '.</div>' : '';
+      }
+      calc();
+    }
+    function input() {
+      return {
+        customer_id: c.id, product: prod.value, closed_date: v('dfDate'),
+        loan_amount: amtIn(v('dfLoan')), total_rate: pctIn(v('dfTotal')), base_rate: pctIn(v('dfBase')),
+        costing_rate: pctIn(v('dfCost')), fee_amount: amtIn(v('dfFee')), commission_amount: amtIn(v('dfCom'))
+      };
+    }
+    function calc() {
+      var r = L.calcCommission(prod.value, input(), s);
+      if (!r.ok) { out.className = 'card deal-result muted'; out.innerHTML = '<div class="small">' + esc(r.error) + '</div>'; return r; }
+      out.className = 'card deal-result';
+      out.innerHTML = '<div class="deal-sum">Fee <b>' + esc(L.fmtRM(r.fee)) + '</b> · Your commission <b>' + esc(L.fmtRM(r.commission)) + '</b></div>' +
+        breakdownHtml(r.breakdown.lines, r.warnings);
+      return r;
+    }
+    prod.onchange = drawFields;
+    el.addEventListener('input', function (e) { if (e.target.id !== 'dfProd') calc(); });
+    drawFields();
+
+    el.querySelector('#dfSave').onclick = function () {
+      var r = calc();
+      if (!r.ok) { toast(r.error, true); return; }
+      busy(true);
+      call('saveDeal', input()).then(function (res) {
+        busy(false);
+        if (!res.ok) { toast(res.error, true); return; }
+        m.close();
+        upsertLocal(res.customer);
+        S.deals.push(res.deal);
+        S.followups.push(res.followup);
+        sheet('<div style="text-align:center;font-size:40px">🎉</div><div class="sheet-title" style="text-align:center">Deal saved</div>' +
+          '<div class="deal-sum" style="text-align:center">Fee <b>' + esc(L.fmtRM(res.result.fee)) + '</b> · Your commission <b>' + esc(L.fmtRM(res.result.commission)) + '</b></div>' +
+          breakdownHtml(res.result.breakdown.lines, res.result.warnings) +
+          '<button class="btn primary block" data-close style="margin-top:12px">OK</button>',
+          function () { if (o.onSaved) o.onSaved(res.customer); });
+      }).catch(fail);
+    };
+  }
+
+  function showDeal(d, o) {
+    if (!d) return;
+    o = o || {};
+    var c = byId(d.customer_id), bd = L.parseJSON(d.breakdown, {});
+    var rates = [];
+    if (d.total_rate !== '') rates.push('Total ' + pctOut(d.total_rate) + '%');
+    if (d.base_rate !== '') rates.push('Base ' + pctOut(d.base_rate) + '%');
+    if (d.costing_rate !== '' && Number(d.costing_rate)) rates.push('Costing ' + pctOut(d.costing_rate) + '%');
+    var m = sheet('<div class="sheet-title">' + esc(d.product) + ' deal — ' + esc(c ? displayName(c) : '(deleted customer)') + '</div>' +
+      '<dl class="kv"><dt>Closed</dt><dd>' + esc(L.fmtDMY(d.closed_date)) + '</dd><dt>Loan</dt><dd>' + esc(L.fmtRM(d.loan_amount)) + '</dd>' +
+      (rates.length ? '<dt>Rates</dt><dd>' + esc(rates.join(' · ')) + '</dd>' : '') +
+      '<dt>Fee</dt><dd>' + esc(L.fmtRM(d.fee_amount)) + '</dd><dt>Commission</dt><dd><b>' + esc(L.fmtRM(d.commission_amount)) + '</b></dd></dl>' +
+      '<div class="section-title">Breakdown</div>' + breakdownHtml(bd.lines, bd.warnings) +
+      '<div class="btn-row" style="margin-top:14px"><button class="btn" id="sdDel">Delete</button>' +
+      (c && !o.fromCustomer ? '<button class="btn" id="sdCust">Customer ›</button>' : '') + '<button class="btn primary" data-close>Close</button></div>');
+    var cu = m.el.querySelector('#sdCust');
+    if (cu) cu.onclick = function () { m.close(); go('detail', { id: c.id }); };
+    m.el.querySelector('#sdDel').onclick = function () {
+      ask('Delete this deal (' + L.fmtRM(d.commission_amount) + ' commission)? The customer stays ' + (c ? c.stage : '') + '.', 'Delete').then(function (yes) {
+        if (!yes) return;
+        busy(true);
+        call('deleteDeal', d.id).then(function (res) {
+          busy(false);
+          if (!res.ok) { toast(res.error, true); return; }
+          S.deals = S.deals.filter(function (x) { return x.id !== d.id; });
+          m.close(); toast('Deal deleted'); render();
+        }).catch(fail);
+      });
+    };
+  }
+
+  function dealsHtml(c) {
+    var list = S.deals.filter(function (d) { return d.customer_id === c.id; });
+    if (!list.length) return '';
+    return '<div class="section-title">Deals (' + list.length + ')</div><div class="card" id="dDeals">' + list.map(function (d) {
+      return '<div class="link-row" data-deal="' + esc(d.id) + '"><span>' + esc(L.fmtDMY(d.closed_date)) + ' · ' + esc(d.product) + ' · ' + esc(L.fmtRM(d.loan_amount)) + '</span>' +
+        '<b>' + esc(L.fmtRM(d.commission_amount)) + '</b></div>';
+    }).join('') + '</div>';
+  }
+
+  // ------------------------------------------------------------ stats
+  function viewStats() {
+    var t = today();
+    if (!S.statsPeriod) S.statsPeriod = { type: 'month', value: t.slice(0, 7) };
+    var p = S.statsPeriod;
+    var years = {};
+    years[t.slice(0, 4)] = 1;
+    S.deals.forEach(function (d) { if (d.closed_date) years[d.closed_date.slice(0, 4)] = 1; });
+    var yearList = Object.keys(years).sort().reverse();
+    var st = L.stats(S.deals, S.customers, S.settings, p);
+
+    function table(rows, withLeads) {
+      if (!rows.length) return '<div class="muted small">No deals in this period.</div>';
+      return '<table class="bd stat"><tr><th></th>' + (withLeads ? '<th class="num">Leads</th>' : '') + '<th class="num">Deals</th><th class="num">Loan</th><th class="num">Comm.</th></tr>' +
+        rows.map(function (r) {
+          return '<tr><td>' + esc(r.key) + '</td>' + (withLeads ? '<td class="num">' + r.leads + '</td>' : '') + '<td class="num">' + r.deals + '</td>' +
+            '<td class="num">' + esc(L.fmtRM(r.loan)) + '</td><td class="num"><b>' + esc(L.fmtRM(r.commission)) + '</b></td></tr>';
+        }).join('') + '</table>';
+    }
+
+    $app.innerHTML =
+      '<div class="seg"><button data-pt="month"' + (p.type === 'month' ? ' class="on"' : '') + '>Month</button>' +
+      '<button data-pt="year"' + (p.type === 'year' ? ' class="on"' : '') + '>Year</button></div>' +
+      (p.type === 'month'
+        ? '<input type="month" id="stMonth" value="' + esc(p.value) + '" max="' + t.slice(0, 7) + '" style="margin-bottom:12px">'
+        : '<select id="stYear" style="margin-bottom:12px">' + opts(yearList, p.value) + '</select>') +
+      '<div class="tiles tiles-2">' +
+      '<div class="tile"><b>' + st.totals.deals + '</b><span>Deals closed</span></div>' +
+      '<div class="tile"><b>' + esc(L.fmtRM(st.totals.commission)) + '</b><span>Total commission</span></div>' +
+      '<div class="tile"><b>' + esc(L.fmtRM(st.totals.loan)) + '</b><span>Total loan amount</span></div>' +
+      '<div class="tile"><b>' + esc(L.fmtRM(st.totals.fee)) + '</b><span>Total fees</span></div></div>' +
+      '<div class="section-title">By product</div><div class="card">' + table(st.byProduct, false) + '</div>' +
+      '<div class="section-title">By lead source</div><div class="card">' + table(st.bySource, true) +
+      '<div class="hint">Leads = new customers added in this period.</div></div>' +
+      '<div class="section-title">Deals (' + st.list.length + ')</div><div class="card" id="stList">' +
+      (st.list.length ? st.list.map(function (d) {
+        var c = byId(d.customer_id);
+        return '<div class="link-row" data-deal="' + esc(d.id) + '"><span>' + esc(L.fmtDMY(d.closed_date)) + ' · ' + esc(c ? (c.nickname || c.full_name) : '?') +
+          ' · ' + esc(d.product) + '<div class="muted small">' + esc(L.fmtRM(d.loan_amount)) + '</div></span><b>' + esc(L.fmtRM(d.commission_amount)) + '</b></div>';
+      }).join('') : '<div class="muted small">No deals in this period.</div>') + '</div>';
+
+    $app.querySelector('.seg').onclick = function (e) {
+      var b = e.target.closest('button[data-pt]');
+      if (!b) return;
+      var ty = b.getAttribute('data-pt');
+      S.statsPeriod = { type: ty, value: ty === 'month' ? (p.type === 'year' ? p.value + t.slice(4, 7) : p.value) : p.value.slice(0, 4) };
+      viewStats();
+    };
+    var mo = document.getElementById('stMonth'), yr = document.getElementById('stYear');
+    if (mo) mo.onchange = function () { if (mo.value) { S.statsPeriod = { type: 'month', value: mo.value }; viewStats(); } };
+    if (yr) yr.onchange = function () { S.statsPeriod = { type: 'year', value: yr.value }; viewStats(); };
+    document.getElementById('stList').onclick = function (e) {
+      var r = e.target.closest('[data-deal]');
+      if (r) showDeal(dealById(r.getAttribute('data-deal')));
+    };
+  }
+
+  // ------------------------------------------------------------ settings (Phase 3: templates only)
+  function viewSettings() {
+    var s = S.settings;
+    function item(page, title, sub) {
+      return '<button class="card cust set-item" data-page="' + page + '"><div class="name">' + esc(title) + ' ›</div><div class="muted small">' + esc(sub) + '</div></button>';
+    }
+    $app.innerHTML = '<div id="setMenu">' +
+      '<div class="section-title" style="margin-top:0">You</div>' +
+      item('profile', 'Profile', (s.profile_name || '—') + (s.company ? ' · ' + s.company : '')) +
+      '<div class="section-title">Your rules</div>' +
+      item('lists', 'Products, lead sources & income types', s.products.join(', ')) +
+      item('stages', 'Stages', s.stages.length + ' stages · ' + s.final_stages.length + ' final') +
+      item('docs', 'Document checklists', s.income_types.join(', ')) +
+      item('followup', 'Follow-up days & CSV prefix', 'First ' + s.first_followup_days + ' days · default ' + s.default_next_days + ' days · prefix "' + (s.csv_prefix || '') + '"') +
+      item('commission', 'Commission rules', s.products.map(function (p) { return p + ': ' + ((s.commission[p] || {}).mode || 'manual'); }).join(' · ')) +
+      '<div class="section-title">WhatsApp</div>' +
+      item('#templates', 'Message templates', S.templates.length + ' templates') +
+      '<div class="section-title">Data</div>' +
+      item('#csv', 'Import Google Contacts (CSV)', 'Add customers from your phone contacts') +
+      item('#backup', 'Backup & restore', 'Download everything as one file, or restore it') +
+      (window.CRM_DEVICE ? '<div class="section-title">This device</div>' +
+        item('!disconnect', 'Disconnect this device', 'Removes the connection and the offline copy from this phone or computer') : '') +
+      '</div>';
+    document.getElementById('setMenu').onclick = function (e) {
+      var b = e.target.closest('[data-page]');
+      if (!b) return;
+      var p = b.getAttribute('data-page');
+      if (p === '!disconnect') {
+        ask('Disconnect this device?\n\nYour data stays in the Google Sheet. To use the app here again, open the link in the Sheet\'s Connect tab.', 'Disconnect')
+          .then(function (yes) { if (yes) window.CRM_DEVICE.disconnect(); });
+      } else if (p[0] === '#') go(p.slice(1)); else go('set', { page: p });
+    };
+  }
+
+  // ---- settings helpers
+  function linesOf(text) { return String(text || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function kwLines(obj) { return Object.keys(obj || {}).map(function (k) { return k + ' = ' + obj[k]; }).join('\n'); }
+  function kwParse(text) {
+    var o = {};
+    linesOf(text).forEach(function (l) {
+      var m = l.match(/^(.+?)\s*(?:=|:|→|->)\s*(.+)$/);
+      if (m) o[m[1].trim().toLowerCase()] = m[2].trim();
+    });
+    return o;
+  }
+  function showErrors(msg) {
+    var lines = String(msg || '').split('\n');
+    if (lines.length === 1) { toast(msg, true); return; }
+    sheet('<div class="sheet-title">Please fix these</div><ul class="miss-list">' + lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
+      '<button class="btn primary block" data-close>OK</button>');
+  }
+  function saveSettingsPart(partial) {
+    busy(true);
+    return call('saveSettings', partial).then(function (res) {
+      busy(false);
+      if (!res.ok) { showErrors(res.error); return false; }
+      S.settings = res.settings;
+      toast('Settings saved');
+      goBack();
+      return true;
+    }).catch(fail);
+  }
+  function ta(id, label, value, hint, rows) {
+    return '<label class="f"><span>' + esc(label) + '</span><textarea id="' + id + '" rows="' + (rows || 5) + '">' + esc(value) + '</textarea>' +
+      (hint ? '<div class="hint">' + hint + '</div>' : '') + '</label>';
+  }
+  function saveBar() { return '<div class="sticky-save"><button class="btn primary block" id="setSave">Save</button></div>'; }
+  function val(id) { return document.getElementById(id).value; }
+
+  function viewSetPage() {
+    var s = S.settings, page = S.params.page;
+    var pages = { profile: setProfile, lists: setLists, stages: setStages, docs: setDocs, followup: setFollowup, commission: setCommission };
+    if (!pages[page]) { go('settings', {}, true); return; }
+    pages[page](s);
+  }
+
+  function setProfile(s) {
+    $title.textContent = 'Profile';
+    $app.innerHTML = '<div class="card">' +
+      '<label class="f"><span>Your name</span><input type="text" id="pName" value="' + esc(s.profile_name) + '"><div class="hint">Used as {my_name} in templates.</div></label>' +
+      '<label class="f"><span>Company name</span><input type="text" id="pCo" value="' + esc(s.company) + '"><div class="hint">Used as {company}.</div></label></div>' + saveBar();
+    document.getElementById('setSave').onclick = function () { saveSettingsPart({ profile_name: val('pName'), company: val('pCo') }); };
+  }
+
+  function setLists(s) {
+    $title.textContent = 'Lists & keywords';
+    var kw = 'One per line: <code>keyword = Item</code>. Used by Quick Add (not case-sensitive).';
+    $app.innerHTML =
+      '<div class="hint" style="margin:0 4px 10px">Renaming an item changes the list only. Customers already saved keep the old name.</div>' +
+      '<div class="card">' + ta('lProd', 'Products', s.products.join('\n'), 'One per line. A new product gets the "manual" commission rule. Change it in Commission rules.') +
+      ta('lProdKw', 'Product keywords', kwLines(s.product_keywords), kw, 3) + '</div>' +
+      '<div class="card">' + ta('lSrc', 'Lead sources', s.lead_sources.join('\n'), 'One per line.', 4) +
+      ta('lSrcKw', 'Lead source keywords', kwLines(s.lead_source_keywords), kw, 4) +
+      '<div class="two"><label class="f"><span>Which one is "Referral"?</span><select id="lRef">' + opts(s.lead_sources, s.referral_source, '(none)') + '</select>' +
+      '<div class="hint">Asks who referred them.</div></label>' +
+      '<label class="f"><span>Platform is for</span><select id="lPlatFor">' + opts(s.lead_sources, s.platform_for, '(every lead source)') + '</select></label></div></div>' +
+      '<div class="card">' + ta('lPlat', 'Platforms', s.platforms.join('\n'), 'One per line.', 4) +
+      ta('lPlatKw', 'Platform keywords', kwLines(s.platform_keywords), kw, 3) + '</div>' +
+      '<div class="card">' + ta('lInc', 'Income types', s.income_types.join('\n'), 'One per line. Each has its own document checklist.', 4) + '</div>' +
+      saveBar();
+    document.getElementById('setSave').onclick = function () {
+      saveSettingsPart({
+        products: linesOf(val('lProd')), product_keywords: kwParse(val('lProdKw')),
+        lead_sources: linesOf(val('lSrc')), lead_source_keywords: kwParse(val('lSrcKw')),
+        referral_source: val('lRef'), platform_for: val('lPlatFor'),
+        platforms: linesOf(val('lPlat')), platform_keywords: kwParse(val('lPlatKw')),
+        income_types: linesOf(val('lInc'))
+      });
+    };
+  }
+
+  function setStages(s) {
+    $title.textContent = 'Stages';
+    $app.innerHTML = '<div class="card">' + ta('sList', 'Stages (in order)', s.stages.join('\n'), 'One per line. The first one is given to new customers.', 10) + '</div>' +
+      '<div class="section-title">Final stages</div><div class="card"><div class="hint" style="margin:0 0 6px">No more follow-up reminders once a customer is here.</div><div id="sFinal"></div></div>' +
+      '<div class="card"><label class="f"><span>Closed (deal done) stage</span><select id="sClosed"></select>' +
+      '<div class="hint">Choosing it opens the Closed Deal form.</div></label></div>' + saveBar();
+    var finals = s.final_stages.slice(), closed = s.closed_stage;
+    function draw() {
+      var list = linesOf(val('sList'));
+      document.getElementById('sFinal').innerHTML = list.map(function (x) {
+        return '<label class="check"><input type="checkbox" data-st="' + esc(x) + '"' + (finals.indexOf(x) !== -1 || x === closed ? ' checked' : '') +
+          (x === closed ? ' disabled' : '') + '>' + esc(x) + '</label>';
+      }).join('');
+      document.getElementById('sClosed').innerHTML = opts(list, closed);
+    }
+    draw();
+    document.getElementById('sList').addEventListener('change', draw);
+    document.getElementById('sFinal').addEventListener('change', function (e) {
+      var st = e.target.getAttribute('data-st'), i = finals.indexOf(st);
+      if (e.target.checked && i === -1) finals.push(st);
+      if (!e.target.checked && i !== -1) finals.splice(i, 1);
+    });
+    document.getElementById('sClosed').onchange = function (e) { closed = e.target.value; draw(); };
+    document.getElementById('setSave').onclick = function () {
+      var list = linesOf(val('sList'));
+      saveSettingsPart({ stages: list, final_stages: finals.filter(function (x) { return list.indexOf(x) !== -1; }), closed_stage: val('sClosed') });
+    };
+  }
+
+  function setDocs(s) {
+    $title.textContent = 'Document checklists';
+    $app.innerHTML = s.income_types.map(function (it, i) {
+      return '<div class="card">' + ta('doc' + i, it, (s.doc_checklists[it] || []).join('\n'), 'One document per line.', 5) + '</div>';
+    }).join('') + saveBar();
+    document.getElementById('setSave').onclick = function () {
+      var d = {};
+      s.income_types.forEach(function (it, i) { d[it] = linesOf(val('doc' + i)); });
+      saveSettingsPart({ doc_checklists: d });
+    };
+  }
+
+  function setFollowup(s) {
+    $title.textContent = 'Follow-up & CSV';
+    $app.innerHTML = '<div class="card">' +
+      '<label class="f"><span>First follow-up after adding a customer (days)</span><input type="number" id="fFirst" min="0" max="365" value="' + esc(s.first_followup_days) + '"></label>' +
+      '<label class="f"><span>Next follow-up when none is chosen (days)</span><input type="number" id="fNext" min="1" max="365" value="' + esc(s.default_next_days) + '"></label>' +
+      '<label class="f"><span>CSV import name prefix</span><input type="text" id="fPre" value="' + esc(s.csv_prefix) + '">' +
+      '<div class="hint">Only contacts whose name starts with this are imported, and the prefix is removed. Leave empty to import everyone.</div></label></div>' + saveBar();
+    document.getElementById('setSave').onclick = function () {
+      saveSettingsPart({ first_followup_days: Number(val('fFirst')), default_next_days: Number(val('fNext')), csv_prefix: val('fPre') });
+    };
+  }
+
+  function setCommission(s) {
+    $title.textContent = 'Commission rules';
+    var cfg = L.parseJSON(JSON.stringify(s.commission), {});
+    s.products.forEach(function (p) { if (!cfg[p]) cfg[p] = { mode: 'manual' }; });
+    function P(r) { return r == null || r === '' ? '' : pctOut(r); }
+    function card(p) {
+      var c = cfg[p];
+      var h = '<div class="card" data-p="' + esc(p) + '"><div class="row"><b style="font-size:17px">' + esc(p) + '</b><span class="spacer"></span>' +
+        '<select data-k="mode" style="width:auto">' + ['tiered', 'fixed', 'manual'].map(function (m) {
+          return '<option value="' + m + '"' + (c.mode === m ? ' selected' : '') + '>' + ({ tiered: 'Tiered %', fixed: 'Fixed amount', manual: 'Manual' })[m] + '</option>';
+        }).join('') + '</select></div>';
+      if (c.mode === 'fixed') {
+        h += '<label class="f" style="margin-top:10px"><span>Commission (RM)</span><input type="text" inputmode="decimal" data-k="amount" value="' + esc(c.amount == null ? '' : c.amount) + '"></label>';
+      } else if (c.mode === 'manual') {
+        h += '<div class="hint">You type the fee and commission yourself for each deal.</div>';
+      } else {
+        h += '<div class="two" style="margin-top:10px">' +
+          '<label class="f"><span>Base rate %</span><input type="text" inputmode="decimal" data-k="base_rate" value="' + P(c.base_rate) + '"></label>' +
+          '<label class="f"><span>Payout on base %</span><input type="text" inputmode="decimal" data-k="base_payout" value="' + P(c.base_payout) + '"></label></div>' +
+          '<label class="check"><input type="checkbox" data-k="base_rate_editable"' + (c.base_rate_editable ? ' checked' : '') + '>Base rate can be changed per deal</label>' +
+          '<div class="two"><label class="f"><span>Max total rate %</span><input type="text" inputmode="decimal" data-k="max_total_rate" value="' + P(c.max_total_rate) + '" placeholder="no max"></label>' +
+          '<label class="f"><span>Costing comes off</span><select data-k="costing_order">' +
+          '<option value="highest_tier_first"' + (c.costing_order !== 'lowest_tier_first' ? ' selected' : '') + '>Highest tier first</option>' +
+          '<option value="lowest_tier_first"' + (c.costing_order === 'lowest_tier_first' ? ' selected' : '') + '>Lowest tier first</option></select></label></div>' +
+          '<div class="small" style="margin:4px 0 6px"><b>Markup tiers</b> <span class="muted">(markup = total rate − base rate)</span></div>' +
+          (c.tiers || []).map(function (tr, i) {
+            return '<div class="tier-row"><span class="muted small">Tier ' + (i + 1) + '</span>' +
+              '<input type="text" inputmode="decimal" data-tier="' + i + '" data-tk="width" value="' + P(tr.width) + '" placeholder="no limit" aria-label="Tier width %">' +
+              '<span class="muted small">% at</span><input type="text" inputmode="decimal" data-tier="' + i + '" data-tk="payout" value="' + P(tr.payout) + '" aria-label="Payout %">' +
+              '<span class="muted small">%</span><button type="button" class="btn small-btn" data-deltier="' + i + '" aria-label="Remove tier">×</button></div>';
+          }).join('') +
+          '<button type="button" class="btn small-btn" data-addtier>+ Add tier</button>' +
+          '<div class="hint">Leave the last tier\'s width empty for "no limit".</div>';
+      }
+      return h + '</div>';
+    }
+    function draw() {
+      $app.innerHTML = '<div class="hint" style="margin:0 4px 10px">Rates in %. Example: base 4% with payout 20% means you get 20% of the 4%.</div>' +
+        '<div id="comCards">' + s.products.map(card).join('') + '</div>' +
+        '<div class="section-title">Try it (before saving)</div><div class="card" id="comTry">' +
+        '<div class="two"><label class="f"><span>Product</span><select id="tP">' + opts(s.products, s.products.filter(function (p) { return cfg[p].mode === 'tiered'; })[0] || s.products[0]) + '</select></label>' +
+        '<label class="f"><span>Loan RM</span><input type="text" id="tL" inputmode="decimal" value="80000"></label></div>' +
+        '<div class="two"><label class="f"><span>Total %</span><input type="text" id="tT" inputmode="decimal" value="20"></label>' +
+        '<label class="f"><span>Costing %</span><input type="text" id="tC" inputmode="decimal" value="0"></label></div>' +
+        '<div id="tOut" class="deal-sum"></div></div>' + saveBar();
+      bind();
+    }
+    function read() { // inputs -> cfg
+      Array.prototype.forEach.call(document.querySelectorAll('#comCards [data-p]'), function (cardEl) {
+        var c = cfg[cardEl.getAttribute('data-p')];
+        Array.prototype.forEach.call(cardEl.querySelectorAll('[data-k]'), function (el) {
+          var k = el.getAttribute('data-k');
+          if (k === 'mode') return;
+          if (el.type === 'checkbox') c[k] = el.checked;
+          else if (k === 'costing_order') c[k] = el.value;
+          else if (k === 'amount') c[k] = el.value.trim() === '' ? null : amtIn(el.value);
+          else c[k] = el.value.trim() === '' ? null : pctIn(el.value);
+        });
+        Array.prototype.forEach.call(cardEl.querySelectorAll('[data-tier]'), function (el) {
+          var tr = c.tiers[+el.getAttribute('data-tier')];
+          tr[el.getAttribute('data-tk')] = el.value.trim() === '' ? null : pctIn(el.value);
+        });
+      });
+    }
+    function tryIt() {
+      read();
+      var r = L.calcCommission(val('tP'), { loan_amount: amtIn(val('tL')), total_rate: pctIn(val('tT')), costing_rate: pctIn(val('tC')), fee_amount: 0, commission_amount: 0 }, { commission: cfg });
+      document.getElementById('tOut').innerHTML = r.ok ? 'Fee <b>' + esc(L.fmtRM(r.fee)) + '</b> · Commission <b>' + esc(L.fmtRM(r.commission)) + '</b>' +
+        (r.mode === 'manual' ? '<div class="hint">Manual: typed in per deal.</div>' : '') : '<span class="hint err">' + esc(r.error) + '</span>';
+    }
+    function bind() {
+      var cards = document.getElementById('comCards');
+      cards.addEventListener('change', function (e) {
+        if (e.target.getAttribute('data-k') === 'mode') {
+          read();
+          var p = e.target.closest('[data-p]').getAttribute('data-p'), m = e.target.value;
+          if (m === 'tiered' && cfg[p].mode !== 'tiered') cfg[p] = { mode: 'tiered', base_rate: 0, base_rate_editable: true, base_payout: 0, max_total_rate: null, tiers: [{ width: null, payout: 0 }], costing_order: 'highest_tier_first' };
+          else if (m === 'fixed') cfg[p] = { mode: 'fixed', amount: cfg[p].amount || 0 };
+          else if (m === 'manual') cfg[p] = { mode: 'manual' };
+          draw();
+        } else tryIt();
+      });
+      cards.addEventListener('input', tryIt);
+      cards.addEventListener('click', function (e) {
+        var add = e.target.closest('[data-addtier]'), del = e.target.closest('[data-deltier]');
+        if (!add && !del) return;
+        read();
+        var c = cfg[e.target.closest('[data-p]').getAttribute('data-p')];
+        if (add) { if (c.tiers.length && c.tiers[c.tiers.length - 1].width == null) c.tiers[c.tiers.length - 1].width = 0.05; c.tiers.push({ width: null, payout: 0 }); }
+        else c.tiers.splice(+del.getAttribute('data-deltier'), 1);
+        draw();
+      });
+      document.getElementById('comTry').addEventListener('input', tryIt);
+      document.getElementById('comTry').addEventListener('change', tryIt);
+      tryIt();
+      document.getElementById('setSave').onclick = function () { read(); saveSettingsPart({ commission: cfg }); };
+    }
+    draw();
+  }
+
+  // ------------------------------------------------------------ CSV import
+  function viewCsv() {
+    var s = S.settings;
+    $app.innerHTML = '<div class="card small">' +
+      '<b>How to get the file</b><ol style="margin:6px 0 0;padding-left:20px">' +
+      '<li>On a computer, open contacts.google.com</li><li>Select contacts (or none for all), then <b>Export</b></li>' +
+      '<li>Choose <b>Google CSV</b>, then Export</li><li>Pick that file below</li></ol></div>' +
+      '<div class="card"><label class="f"><span>Only names starting with</span><input type="text" id="cPre" value="' + esc(s.csv_prefix) + '">' +
+      '<div class="hint">The prefix is removed from the name. Leave empty to import everyone.</div></label>' +
+      '<label class="btn accent block">Choose CSV file<input type="file" id="cFile" accept=".csv,text/csv" hidden></label></div>' +
+      '<div id="cOut"></div>';
+    var text = '';
+    function preview() {
+      if (!text) return;
+      var r = L.contactsFromCSV(text, val('cPre'), S.customers.map(function (c) { return c.phone; }).filter(Boolean));
+      var out = document.getElementById('cOut');
+      if (r.error) { out.innerHTML = '<div class="card hint err">' + esc(r.error) + '</div>'; return; }
+      out.innerHTML =
+        '<div class="tiles"><div class="tile"><b>' + r.items.length + '</b><span>Will be imported</span></div>' +
+        '<div class="tile"><b>' + r.skipped.length + '</b><span>Skipped</span></div>' +
+        '<div class="tile"><b>' + r.noPrefix + '</b><span>No prefix</span></div></div>' +
+        (r.items.length ? '<button class="btn primary block" id="cGo" style="margin-bottom:12px">Import ' + r.items.length + ' customer' + (r.items.length > 1 ? 's' : '') + '</button>' : '') +
+        (r.items.length ? '<div class="section-title">Will be imported</div><div class="card small">' + r.items.slice(0, 100).map(function (x) {
+          return '<div class="link-row"><span>' + esc(x.full_name) + (x.nickname ? ' (' + esc(x.nickname) + ')' : '') + '</span><span class="muted">' + esc(L.formatPhone(x.phone)) + '</span></div>';
+        }).join('') + (r.items.length > 100 ? '<div class="muted">…and ' + (r.items.length - 100) + ' more</div>' : '') + '</div>' : '') +
+        (r.skipped.length ? '<div class="section-title">Skipped</div><div class="card small">' + r.skipped.map(function (x) {
+          return '<div class="link-row"><span>' + esc(x.name) + '</span><span class="muted">' + esc(x.reason) + '</span></div>';
+        }).join('') + '</div>' : '') +
+        '<div class="hint" style="margin:0 4px">Imported customers start at stage "Follow Up" with no follow-up date. Fill in IC, income type and product when you talk to them.</div>';
+      var goBtn = document.getElementById('cGo');
+      if (goBtn) goBtn.onclick = function () {
+        busy(true);
+        call('importContacts', r.items).then(function (res) {
+          busy(false);
+          if (!res.ok) { toast(res.error, true); return; }
+          res.customers.forEach(upsertLocal);
+          toast('Imported ' + res.customers.length + ' customer' + (res.customers.length === 1 ? '' : 's') + (res.skipped ? ' (' + res.skipped + ' skipped)' : ''));
+          S.filters.missing = true;
+          go('list', {}, true);
+        }).catch(fail);
+      };
+    }
+    document.getElementById('cFile').onchange = function (e) {
+      var file = e.target.files[0];
+      if (!file) return;
+      var rd = new FileReader();
+      rd.onload = function () { text = String(rd.result || ''); preview(); };
+      rd.readAsText(file, 'utf-8');
+    };
+    document.getElementById('cPre').addEventListener('input', preview);
+  }
+
+  // ------------------------------------------------------------ backup & restore
+  function readBackupFile(file, cb) {
+    if (!file) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      var p = L.parseJSON(rd.result, null);
+      if (!p || p.app !== 'customer-crm' || !p.tables) { toast('This is not a Customer CRM backup file.', true); return; }
+      cb(p);
+    };
+    rd.readAsText(file, 'utf-8');
+  }
+  function restoreBackup(p, hasData) {
+    var T = p.tables, n = function (k) { return (T[k] || []).length; };
+    var msg = 'Backup from ' + (p.exported_at || '?') + ':\n' + n('Customers') + ' customers, ' + n('FollowUps') + ' follow-ups, ' + n('Deals') + ' deals, ' + n('Templates') + ' templates.' +
+      (hasData ? '\n\nThis REPLACES all data in this sheet and cannot be undone. Download a backup of the current data first if you might need it.' : '');
+    ask(msg, hasData ? 'Replace everything' : 'Restore').then(function (yes) {
+      if (!yes) return;
+      busy(true);
+      call('importData', p, { replace: hasData }).then(function (res) {
+        if (!res.ok) { busy(false); showErrors(res.error); return; }
+        toast('Restored ' + res.counts.customers + ' customers');
+        return call('getBootstrap').then(function (data) { busy(false); S.queue = null; boot(data); });
+      }).catch(fail);
+    });
+  }
+  function viewBackup() {
+    $app.innerHTML = '<div class="card"><b>Download a backup</b><div class="muted small">One file with all customers, follow-ups, deals, templates and settings. ' +
+      'Keep it somewhere safe (Google Drive, email to yourself).</div>' +
+      '<button class="btn primary block" id="bExport" style="margin-top:10px">Download backup</button></div>' +
+      '<div class="card"><b>Restore a backup</b><div class="muted small">Use this to move into a new copy of the template (for example, a newer version). ' +
+      'It replaces everything in this sheet.</div>' +
+      '<label class="btn block" style="margin-top:10px">Choose backup file<input type="file" id="bFile" accept=".json,application/json" hidden></label></div>';
+    document.getElementById('bExport').onclick = function () {
+      busy(true);
+      call('exportData').then(function (data) {
+        busy(false);
+        var blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'customer-crm-backup-' + today() + '.json';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+        toast('Backup downloaded: ' + data.tables.Customers.length + ' customers');
+      }).catch(fail);
+    };
+    document.getElementById('bFile').onchange = function (e) {
+      readBackupFile(e.target.files[0], function (p) { restoreBackup(p, S.customers.length > 0); });
+      e.target.value = '';
+    };
+  }
+
+  // ------------------------------------------------------------ templates
+  var TPL_VARS = ['{nickname}', '{full_name}', '{missing_docs}', '{my_name}', '{company}'];
+  var TPL_ROLES = { 'follow-up': 'Default for WhatsApp + queue', 'document request': 'Default for Request Documents', 'birthday greeting': 'Default for birthday wishes' };
+
+  function viewTemplates() {
+    $app.innerHTML =
+      '<div class="hint" style="margin:0 4px 10px">Write them in any language. Variables like {nickname} are filled in for each customer.</div>' +
+      '<div id="tplList">' + S.templates.map(function (x) {
+        var role = TPL_ROLES[String(x.name).toLowerCase()];
+        return '<button class="card cust" data-id="' + esc(x.id) + '"><div class="name">' + esc(x.name) + '</div>' +
+          (role ? '<div class="meta"><span class="pill stage">' + esc(role) + '</span></div>' : '') +
+          '<div class="muted small tpl-peek">' + esc(x.body) + '</div></button>';
+      }).join('') + '</div>' +
+      '<button class="btn accent block" id="tNew">+ New template</button>';
+    document.getElementById('tplList').addEventListener('click', function (e) {
+      var b = e.target.closest('.cust[data-id]');
+      if (b) go('template', { id: b.getAttribute('data-id') });
+    });
+    document.getElementById('tNew').onclick = function () { go('template', { id: '' }); };
+  }
+
+  function viewTemplate() {
+    var x = S.params.id ? templateById(S.params.id) : { id: '', name: '', body: '' };
+    if (!x) { go('templates', {}, true); return; }
+    var sample = S.customers.filter(function (c) { return c.nickname || c.full_name; })[0] ||
+      { full_name: 'Tan Ah Kow', nickname: 'Ah Kow', income_type: 'Salary', docs_status: '{}' };
+    var role = TPL_ROLES[String(x.name).toLowerCase()];
+    $app.innerHTML =
+      '<div class="card">' +
+      '<label class="f"><span>Name</span><input type="text" id="tName" value="' + esc(x.name) + '" placeholder="e.g. Follow-up (BM)">' +
+      (role ? '<div class="hint">' + esc(role) + '. Keep this name, or that button will fall back to another template.</div>' : '') + '</label>' +
+      '<label class="f"><span>Message</span><textarea id="tBody" rows="9">' + esc(x.body) + '</textarea></label>' +
+      '<div class="hint" style="margin:-4px 0 6px">Tap to insert:</div>' +
+      '<div class="chips">' + TPL_VARS.map(function (v) { return '<button type="button" data-v="' + v + '">' + v + '</button>'; }).join('') + '</div>' +
+      '</div>' +
+      '<div class="section-title">Preview — ' + esc(displayName(sample)) + '</div>' +
+      '<div class="card bubble" id="tPrev"></div>' +
+      '<div class="btn-row">' + (x.id ? '<button class="btn" id="tDel">Delete</button>' : '') +
+      '<button class="btn primary" id="tSave">Save</button></div>';
+    var name = document.getElementById('tName'), body = document.getElementById('tBody'), prev = document.getElementById('tPrev');
+    function draw() { prev.textContent = L.fillTemplate(body.value, sample, S.settings) || ' '; }
+    body.addEventListener('input', draw); draw();
+    $app.querySelector('.chips').onclick = function (e) {
+      var b = e.target.closest('button[data-v]');
+      if (!b) return;
+      var v = b.getAttribute('data-v'), a = body.selectionStart || body.value.length, z = body.selectionEnd || a;
+      body.value = body.value.slice(0, a) + v + body.value.slice(z);
+      body.focus(); body.selectionStart = body.selectionEnd = a + v.length;
+      draw();
+    };
+    document.getElementById('tSave').onclick = function () {
+      busy(true);
+      call('saveTemplate', { id: x.id, name: name.value, body: body.value }).then(function (res) {
+        busy(false);
+        if (!res.ok) { toast(res.error, true); return; }
+        var i = S.templates.findIndex(function (y) { return y.id === res.template.id; });
+        if (i === -1) S.templates.push(res.template); else S.templates[i] = res.template;
+        toast('Template saved');
+        goBack();
+      }).catch(fail);
+    };
+    var del = document.getElementById('tDel');
+    if (del) del.onclick = function () {
+      ask('Delete the template "' + x.name + '"?', 'Delete').then(function (yes) {
+        if (!yes) return;
+        busy(true);
+        call('deleteTemplate', x.id).then(function (res) {
+          busy(false);
+          if (!res.ok) { toast(res.error, true); return; }
+          S.templates = S.templates.filter(function (y) { return y.id !== x.id; });
+          toast('Deleted');
+          goBack();
+        }).catch(fail);
+      });
+    };
+  }
+
+  // ------------------------------------------------------------ queue mode
+  function startQueue(ids, templateId, title) {
+    if (!ids.length) { toast('Nobody in the queue.', true); return; }
+    S.queue = { ids: ids.slice(), i: 0, templateId: templateId || '', title: title, step: 'msg', text: null, sent: 0, skipped: 0 };
+    go('queue');
+  }
+
+  function viewQueue() {
+    var q = S.queue;
+    if (!q) { go('home', {}, true); return; }
+    var n = q.ids.length;
+    if (q.i >= n) {
+      $app.innerHTML = '<div class="card empty" style="padding:28px 14px"><div style="font-size:40px">✅</div>' +
+        '<div class="name" style="font-size:20px;font-weight:700;margin:8px 0">Queue finished</div>' +
+        '<div class="muted">' + q.sent + ' sent · ' + q.skipped + ' skipped · ' + n + ' total</div></div>' +
+        '<button class="btn primary block" id="qHome">Back to Home</button>';
+      document.getElementById('qHome').onclick = function () { S.queue = null; go('home', {}, true); };
+      return;
+    }
+    var c = byId(q.ids[q.i]);
+    if (!c) { q.i++; viewQueue(); return; }
+    $title.textContent = q.title;
+
+    var last = S.followups.filter(function (x) { return x.customer_id === c.id && x.note; })
+      .sort(function (a, b) { return a.date < b.date ? 1 : -1; })[0];
+    var od = c.next_followup_date ? L.daysBetween(c.next_followup_date, today()) : null;
+    var miss = L.missingInfo(c, S.settings).count;
+
+    var head =
+      '<div class="q-progress"><div style="width:' + Math.round(q.i / n * 100) + '%"></div></div>' +
+      '<div class="row" style="margin:6px 2px 10px"><span class="muted small">Customer ' + (q.i + 1) + ' of ' + n + '</span><span class="spacer"></span>' +
+      '<button class="btn small-btn" id="qEnd">End queue</button></div>' +
+      '<div class="card">' +
+      '<div class="name" style="font-weight:700;font-size:19px">' + esc(displayName(c)) + '</div>' +
+      '<div class="muted">' + esc(c.phone ? L.formatPhone(c.phone) : 'No phone') + '</div>' +
+      '<div class="meta" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' +
+      (c.product ? '<span class="pill">' + esc(c.product) + '</span>' : '') +
+      '<span class="pill ' + (isFinal(c.stage) ? 'final' : 'stage') + '">' + esc(c.stage) + '</span>' +
+      (od > 0 ? '<span class="pill over">' + overdueText(od) + '</span>' : '') +
+      (miss ? '<span class="pill miss">' + miss + ' missing</span>' : '') + '</div>' +
+      (last ? '<div class="small" style="margin-top:8px"><span class="muted">Last note (' + esc(L.fmtDMY(last.date.slice(0, 10))) + '):</span> ' + esc(last.note) + '</div>' : '') +
+      (c.inquiry && !last ? '<div class="small" style="margin-top:8px"><span class="muted">Inquiry:</span> ' + esc(c.inquiry) + '</div>' : '') +
+      '<a href="#" id="qOpen" class="small" style="display:inline-block;margin-top:8px">Open customer ›</a>' +
+      '</div>';
+
+    var body = '';
+    if (q.step === 'msg') {
+      if (q.text === null) q.text = tplText(q.templateId, c);
+      body = c.phone
+        ? '<div class="card"><label class="f"><span>Template</span>' + tplSelect('qTpl', q.templateId) + '</label>' +
+          '<label class="f"><span>Message (edit before sending)</span><textarea id="qText" rows="7">' + esc(q.text) + '</textarea>' +
+          '<div class="hint">Photos or PDFs: attach them inside WhatsApp.</div></label></div>' +
+          '<div class="btn-row"><button class="btn" id="qSkip">Skip</button><button class="btn wa" id="qGo">Open WhatsApp</button></div>'
+        : '<div class="card hint warn" style="margin-top:0">No phone number, so WhatsApp cannot open.</div>' +
+          '<div class="btn-row"><button class="btn" id="qSkip">Skip</button><button class="btn primary" id="qLogOnly">Log without message</button></div>';
+    } else if (q.step === 'sent') {
+      body = '<div class="card" style="text-align:center"><div style="font-size:18px;font-weight:700;margin-bottom:12px">Sent?</div>' +
+        '<div class="btn-row"><button class="btn" id="qNo">Not sent</button><button class="btn primary" id="qYes">Yes, sent</button></div></div>';
+    } else {
+      body = '<div class="card">' + logFormHtml(c, q.note || '') + '</div>' +
+        '<div class="btn-row"><button class="btn" id="qNoLog">Next without logging</button><button class="btn primary" id="qSave">Save &amp; next</button></div>';
+    }
+    $app.innerHTML = head + body;
+
+    function next(skipped) {
+      if (skipped) q.skipped++;
+      q.i++; q.step = 'msg'; q.text = null; q.note = '';
+      viewQueue(); window.scrollTo(0, 0);
+    }
+    document.getElementById('qEnd').onclick = function () {
+      ask('End the queue? ' + (n - q.i) + ' customer(s) not done yet.', 'End queue').then(function (yes) {
+        if (yes) { S.queue = null; go('home', {}, true); }
+      });
+    };
+    document.getElementById('qOpen').onclick = function (e) { e.preventDefault(); go('detail', { id: c.id }); };
+
+    if (q.step === 'msg') {
+      document.getElementById('qSkip').onclick = function () { next(true); };
+      var lo = document.getElementById('qLogOnly');
+      if (lo) lo.onclick = function () { q.step = 'log'; q.note = ''; viewQueue(); };
+      var sel = document.getElementById('qTpl'), txt = document.getElementById('qText');
+      if (sel) {
+        sel.onchange = function () { q.templateId = sel.value; q.text = tplText(sel.value, c); txt.value = q.text; };
+        txt.oninput = function () { q.text = txt.value; };
+        document.getElementById('qGo').onclick = function () {
+          q.text = txt.value;
+          window.open(L.waLink(c.phone, q.text), '_blank');
+          q.step = 'sent'; viewQueue();
+        };
+      }
+    } else if (q.step === 'sent') {
+      document.getElementById('qNo').onclick = function () { q.step = 'msg'; viewQueue(); };
+      document.getElementById('qYes').onclick = function () {
+        var used = templateById(q.templateId);
+        q.sent++; q.step = 'log'; q.note = 'WhatsApp' + (used ? ' (' + used.name + ')' : '');
+        viewQueue();
+      };
+    } else {
+      document.getElementById('qNoLog').onclick = function () { next(false); };
+      bindLogForm($app, c, document.getElementById('qSave'), function () { next(false); });
+    }
+  }
+
+  // ------------------------------------------------------------ customer list
+  function filteredCustomers() {
+    var f = S.filters, q = f.q.trim().toLowerCase(), qDigits = q.replace(/\D/g, '');
+    return S.customers.filter(function (c) {
+      if (q) {
+        var hay = (c.full_name + ' ' + c.nickname).toLowerCase();
+        var phoneHit = qDigits.length >= 3 && (c.phone.indexOf(qDigits) !== -1 || c.phone.indexOf(L.normalizePhone(qDigits) || '#') !== -1 ||
+          ('0' + c.phone.slice(2)).indexOf(qDigits) !== -1);
+        if (hay.indexOf(q) === -1 && !phoneHit) return false;
+      }
+      if (f.stage && c.stage !== f.stage) return false;
+      if (f.product && c.product !== f.product) return false;
+      if (f.income_type && c.income_type !== f.income_type) return false;
+      if (f.lead_source && c.lead_source !== f.lead_source) return false;
+      if (f.platform && c.platform !== f.platform) return false;
+      if (f.missing && L.missingInfo(c, S.settings).count === 0) return false;
+      return true;
+    }).sort(function (a, b) {
+      // active customers by next follow-up date (soonest first), blanks and final stages last
+      var ka = (isFinal(a.stage) ? '2' : a.next_followup_date ? '0' + a.next_followup_date : '1') + (a.updated_at || '');
+      var kb = (isFinal(b.stage) ? '2' : b.next_followup_date ? '0' + b.next_followup_date : '1') + (b.updated_at || '');
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
+  }
+
+  function customerCard(c) {
+    var picked = S.picking && S.picking.indexOf(c.id) !== -1;
+    var t = today();
+    var miss = L.missingInfo(c, S.settings).count;
+    var fu = '';
+    if (c.next_followup_date) {
+      var d = L.daysBetween(c.next_followup_date, t);
+      fu = d > 0
+        ? '<span class="pill over">' + d + ' day' + (d > 1 ? 's' : '') + ' overdue</span>'
+        : '<span class="pill">Next: ' + esc(L.fmtDMY(c.next_followup_date)) + (d === 0 ? ' (today)' : '') + '</span>';
+    }
+    return '<button class="card cust' + (S.picking ? ' pickable' : '') + (picked ? ' picked' : '') + '" data-id="' + esc(c.id) + '">' +
+      (S.picking ? '<span class="pick-box">' + (picked ? '✓' : '') + '</span>' : '') +
+      '<div class="name">' + esc(displayName(c)) + '</div>' +
+      (c.inquiry ? '<div class="inq">' + esc(c.inquiry) + '</div>' : '') +
+      '<div class="meta">' +
+      (c.product ? '<span class="pill">' + esc(c.product) + '</span>' : '') +
+      '<span class="pill ' + (isFinal(c.stage) ? 'final' : 'stage') + '">' + esc(c.stage) + '</span>' +
+      fu +
+      (miss ? '<span class="pill miss">' + miss + ' missing</span>' : '') +
+      '</div></button>';
+  }
+
+  function viewList() {
+    var s = S.settings, f = S.filters;
+    $app.innerHTML =
+      '<div class="searchbar">' +
+      '<div class="row" style="flex-wrap:nowrap"><input type="search" id="q" placeholder="Search name, nickname or phone" value="' + esc(f.q) + '">' +
+      '<button class="btn small-btn' + (S.picking ? ' primary' : '') + '" id="lPick">' + (S.picking ? 'Done' : 'Select') + '</button></div>' +
+      '<div class="filters" style="margin-top:8px">' +
+      '<select data-f="stage">' + opts(s.stages, f.stage, 'All stages') + '</select>' +
+      '<select data-f="product">' + opts(s.products, f.product, 'All products') + '</select>' +
+      '<select data-f="income_type">' + opts(s.income_types, f.income_type, 'All income') + '</select>' +
+      '<select data-f="lead_source">' + opts(s.lead_sources, f.lead_source, 'All lead sources') + '</select>' +
+      '<select data-f="platform">' + opts(s.platforms, f.platform, 'All platforms') + '</select>' +
+      '<label class="chip-check"><input type="checkbox" id="fMissing"' + (f.missing ? ' checked' : '') + '>Has missing info</label>' +
+      '</div></div>' +
+      '<div id="results"></div>' +
+      (S.picking ? '<div class="pick-bar"><span id="pickCount"></span><button class="btn small-btn" id="pickAll">All shown</button>' +
+        '<button class="btn wa small-btn" id="pickSend">Message</button></div>' : '');
+
+    var results = document.getElementById('results');
+    function draw() {
+      var list = filteredCustomers();
+      results.innerHTML = S.customers.length === 0
+        ? '<div class="empty">No customers yet.<br><br><button class="btn accent" id="lAdd">+ Add your first customer</button></div>'
+        : '<div class="count">' + list.length + ' of ' + S.customers.length + ' customers</div>' +
+          (list.length ? list.map(customerCard).join('') : '<div class="empty">No match.</div>');
+      var a = document.getElementById('lAdd');
+      if (a) a.onclick = function () { go('add'); };
+      var pc = document.getElementById('pickCount');
+      if (pc) pc.textContent = S.picking.length + ' selected';
+    }
+    draw();
+    document.getElementById('q').addEventListener('input', function (e) { f.q = e.target.value; draw(); });
+    Array.prototype.forEach.call($app.querySelectorAll('select[data-f]'), function (sel) {
+      sel.addEventListener('change', function () { f[sel.getAttribute('data-f')] = sel.value; draw(); });
+    });
+    document.getElementById('fMissing').addEventListener('change', function (e) { f.missing = e.target.checked; draw(); });
+    results.addEventListener('click', function (e) {
+      var b = e.target.closest('.cust');
+      if (!b) return;
+      var id = b.getAttribute('data-id');
+      if (!S.picking) { go('detail', { id: id }); return; }
+      var i = S.picking.indexOf(id);
+      if (i === -1) S.picking.push(id); else S.picking.splice(i, 1);
+      draw();
+    });
+    document.getElementById('lPick').onclick = function () { S.picking = S.picking ? null : []; viewList(); };
+    if (S.picking) {
+      document.getElementById('pickAll').onclick = function () {
+        filteredCustomers().forEach(function (c) { if (S.picking.indexOf(c.id) === -1) S.picking.push(c.id); });
+        draw();
+      };
+      document.getElementById('pickSend').onclick = function () {
+        var ids = S.picking.filter(function (id) { var c = byId(id); return c && c.phone; });
+        var noPhone = S.picking.length - ids.length;
+        if (!ids.length) { toast(S.picking.length ? 'None of them has a phone number.' : 'Select customers first.', true); return; }
+        var m = sheet('<div class="sheet-title">Message ' + ids.length + ' customer' + (ids.length > 1 ? 's' : '') + '</div>' +
+          '<label class="f"><span>Template</span>' + tplSelect('pkTpl', (templateByName('Follow-up') || {}).id) + '</label>' +
+          '<div class="hint" style="margin-bottom:12px">You will send them one by one in WhatsApp. ' +
+          (noPhone ? noPhone + ' without a phone number will be left out.' : '') + '</div>' +
+          '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="pkGo">Start queue</button></div>');
+        m.el.querySelector('#pkGo').onclick = function () {
+          var tpl = m.el.querySelector('#pkTpl').value;
+          m.close(); S.picking = null;
+          startQueue(ids, tpl, 'Message queue');
+        };
+      };
+    }
+  }
+
+  // ------------------------------------------------------------ customer form (add + edit)
+  function blankCustomer() {
+    return {
+      full_name: '', nickname: '', phone: '', ic_number: '', lead_source: '', platform: '', referrer_id: '', referrer_name: '',
+      product: '', income_type: '', inquiry: '', notes: '',
+      next_followup_date: L.addDays(today(), Number(S.settings.first_followup_days) || 3)
+    };
+  }
+
+  /**
+   * Renders the editable customer form into `el`.
+   * opts.isNew, opts.onSaved(customer)
+   */
+  function renderForm(el, c, o) {
+    var s = S.settings;
+    var showStage = !o.isNew;
+    el.innerHTML =
+      '<div class="card">' +
+      '<label class="f"><span>Phone</span><input type="tel" name="phone" inputmode="tel" value="' + esc(c.phone ? (L.normalizePhone(c.phone) ? '0' + L.normalizePhone(c.phone).slice(2) : c.phone) : '') + '" placeholder="012-345 6789"><div class="hint" id="phHint"></div></label>' +
+      '<label class="f"><span>Full name</span><input type="text" name="full_name" value="' + esc(c.full_name) + '"></label>' +
+      '<label class="f"><span>Nickname</span><input type="text" name="nickname" value="' + esc(c.nickname) + '"></label>' +
+      '<label class="f"><span>IC number</span><input type="text" name="ic_number" inputmode="numeric" value="' + esc(c.ic_number) + '" placeholder="YYMMDD-PB-####"><div class="hint" id="icHint"></div></label>' +
+      '<div class="two">' +
+      '<label class="f"><span>Product</span><select name="product">' + opts(s.products, c.product, '—') + '</select></label>' +
+      '<label class="f"><span>Income type</span><select name="income_type">' + opts(s.income_types, c.income_type, '—') + '</select></label>' +
+      '</div>' +
+      '<label class="f"><span>Lead source</span><select name="lead_source">' + opts(s.lead_sources, c.lead_source, '—') + '</select></label>' +
+      '<label class="f" id="platBox"><span>Platform</span><select name="platform">' + opts(s.platforms, c.platform, '—') + '</select></label>' +
+      '<div id="refBox"></div>' +
+      '<label class="f"><span>Inquiry</span><textarea name="inquiry" rows="3">' + esc(c.inquiry) + '</textarea></label>' +
+      '<label class="f"><span>Notes</span><textarea name="notes" rows="3">' + esc(c.notes) + '</textarea></label>' +
+      (showStage ? '<label class="f"><span>Stage</span><select name="stage">' + opts(s.stages.filter(function (x) { return x !== s.closed_stage || c.stage === x; }), c.stage) + '</select>' +
+        '<div class="hint" id="stHint"></div>' + (c.stage !== s.closed_stage ? '<div class="hint">To close a deal, use "Change stage → ' + esc(s.closed_stage) + '" on the customer page.</div>' : '') + '</label>' : '') +
+      '<label class="f" id="fuBox"><span>Next follow-up</span><input type="date" name="next_followup_date" value="' + esc(c.next_followup_date) + '">' +
+      '<div class="quick-days">' + [1, 3, 7, 14, 30].map(function (n) { return '<button type="button" data-days="' + n + '">+' + n + 'd</button>'; }).join('') + '</div></label>' +
+      '</div>' +
+      '<div class="sticky-save"><button class="btn primary block" id="saveBtn">' + (o.isNew ? 'Save customer' : 'Save changes') + '</button></div>';
+
+    var f = function (n) { return el.querySelector('[name="' + n + '"]'); };
+    var ref = { id: c.referrer_id || '', name: c.referrer_name || '' };
+
+    // phone: live normalise + duplicate check
+    function checkPhone() {
+      var hint = el.querySelector('#phHint'), raw = f('phone').value.trim();
+      if (!raw) { hint.className = 'hint warn'; hint.textContent = 'No phone: WhatsApp will not work.'; return; }
+      var p = L.normalizePhone(raw);
+      if (!p) { hint.className = 'hint err'; hint.textContent = 'Not a valid Malaysian number.'; return; }
+      var dup = byPhone(p);
+      if (dup && dup.id !== c.id) {
+        hint.className = 'hint err';
+        hint.innerHTML = 'Customer already exists: <a href="#" id="dupOpen">' + esc(displayName(dup)) + ' ›</a>';
+        el.querySelector('#dupOpen').onclick = function (e) { e.preventDefault(); go('detail', { id: dup.id }); };
+        return;
+      }
+      hint.className = 'hint ok'; hint.textContent = 'Saved as ' + L.formatPhone(p);
+    }
+    // IC: live birthday
+    function checkIC() {
+      var hint = el.querySelector('#icHint'), r = L.parseIC(f('ic_number').value, today());
+      if (!f('ic_number').value.trim()) { hint.className = 'hint'; hint.textContent = 'Optional for now. Birthday comes from the IC.'; return; }
+      if (r.ok) { hint.className = 'hint ok'; hint.textContent = 'Birthday: ' + L.fmtDMY(r.birthday); }
+      else { hint.className = 'hint warn'; hint.textContent = r.error + ' Birthday will be left blank.'; }
+    }
+    // Referrer picker (only when lead source = Referral)
+    function drawRef() {
+      var box = el.querySelector('#refBox');
+      if (f('lead_source').value !== s.referral_source) { box.innerHTML = ''; return; }
+      var linked = ref.id ? byId(ref.id) : null;
+      box.innerHTML = '<label class="f"><span>Referred by (required)</span>' +
+        '<input type="text" id="refInput" placeholder="Search a customer or type a name" value="' + esc(linked ? '' : ref.name) + '">' +
+        (linked ? '<div class="linked">Linked to <b>' + esc(displayName(linked)) + '</b><button type="button" id="refClear" aria-label="Remove">×</button></div>' : '') +
+        '<div id="refSug"></div><div class="hint">Pick an existing customer, or just type the name.</div></label>';
+      var input = box.querySelector('#refInput'), sug = box.querySelector('#refSug');
+      input.addEventListener('input', function () {
+        ref.id = ''; ref.name = input.value.trim();
+        var q = ref.name.toLowerCase();
+        var hits = q.length < 1 ? [] : S.customers.filter(function (x) {
+          return x.id !== c.id && (x.full_name + ' ' + x.nickname).toLowerCase().indexOf(q) !== -1;
+        }).slice(0, 6);
+        sug.innerHTML = hits.length ? '<div class="suggest">' + hits.map(function (x) {
+          return '<button type="button" data-id="' + esc(x.id) + '">' + esc(displayName(x)) + ' <span class="muted small">' + esc(L.formatPhone(x.phone)) + '</span></button>';
+        }).join('') + '</div>' : '';
+      });
+      sug.addEventListener('click', function (e) {
+        var b = e.target.closest('button[data-id]');
+        if (!b) return;
+        var x = byId(b.getAttribute('data-id'));
+        ref.id = x.id; ref.name = x.full_name || x.nickname;
+        drawRef();
+      });
+      var clr = box.querySelector('#refClear');
+      if (clr) clr.onclick = function () { ref.id = ''; ref.name = ''; drawRef(); };
+    }
+    // Stage: final stages switch off follow-ups
+    function checkStage() {
+      var st = f('stage'), hint = el.querySelector('#stHint'), fu = el.querySelector('#fuBox');
+      var fin = st ? isFinal(st.value) : false;
+      fu.hidden = fin;
+      if (!hint) return;
+      hint.className = 'hint';
+      hint.textContent = fin ? 'Final stage: follow-up reminders will stop.' : '';
+    }
+
+    // If Quick Add gave a referrer name that matches exactly one customer, link it.
+    if (!ref.id && ref.name) {
+      var exact = S.customers.filter(function (x) {
+        var n = ref.name.toLowerCase();
+        return x.full_name.toLowerCase() === n || x.nickname.toLowerCase() === n;
+      });
+      if (exact.length === 1) { ref.id = exact[0].id; ref.name = exact[0].full_name || exact[0].nickname; }
+    }
+
+    f('phone').addEventListener('input', checkPhone);
+    f('ic_number').addEventListener('input', checkIC);
+    function drawPlatform() {
+      var show = !!s.platform_for && f('lead_source').value === s.platform_for;
+      el.querySelector('#platBox').hidden = !show;
+      if (!show) f('platform').value = '';
+    }
+    f('lead_source').addEventListener('change', function () { drawRef(); drawPlatform(); });
+    drawPlatform();
+    if (f('stage')) f('stage').addEventListener('change', checkStage);
+    el.querySelector('.quick-days').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-days]');
+      if (b) f('next_followup_date').value = L.addDays(today(), +b.getAttribute('data-days'));
+    });
+    checkPhone(); checkIC(); drawRef(); checkStage();
+
+    el.querySelector('#saveBtn').onclick = function () {
+      var data = {
+        full_name: f('full_name').value, nickname: f('nickname').value, phone: f('phone').value,
+        ic_number: f('ic_number').value, product: f('product').value, income_type: f('income_type').value,
+        lead_source: f('lead_source').value, platform: f('platform').value, referrer_id: ref.id, referrer_name: ref.name,
+        inquiry: f('inquiry').value, notes: f('notes').value,
+        next_followup_date: f('next_followup_date').value
+      };
+      if (f('stage')) data.stage = f('stage').value;
+      if (c.id) data.id = c.id;
+      if (!data.full_name.trim() && !data.nickname.trim()) { toast('Please enter a full name or nickname.', true); return; }
+      if (data.lead_source === s.referral_source && !data.referrer_id && !data.referrer_name) { toast('Please enter who referred this customer.', true); return; }
+      busy(true);
+      call('saveCustomer', data).then(function (res) {
+        busy(false);
+        if (!res.ok) {
+          if (res.duplicateId) {
+            toast('Customer already exists', true);
+            go('detail', { id: res.duplicateId });
+            return;
+          }
+          toast(res.error, true);
+          return;
+        }
+        upsertLocal(res.customer);
+        toast(res.warnings && res.warnings.length ? 'Saved. ' + res.warnings.join(' ') : 'Saved', !!(res.warnings && res.warnings.length));
+        o.onSaved(res.customer);
+      }).catch(fail);
+    };
+  }
+
+  // ------------------------------------------------------------ add (Quick Add + form)
+  function viewAdd() {
+    if (!S.draft) S.draft = { line: '', parsed: null };
+    var d = S.draft;
+    $app.innerHTML =
+      '<div class="seg"><button data-m="quick"' + (S.addMode === 'quick' ? ' class="on"' : '') + '>Quick Add</button>' +
+      '<button data-m="form"' + (S.addMode === 'form' ? ' class="on"' : '') + '>Full Form</button></div>' +
+      '<div id="quickBox"></div><div id="formBox"></div>';
+
+    $app.querySelector('.seg').onclick = function (e) {
+      var b = e.target.closest('button[data-m]');
+      if (!b) return;
+      S.addMode = b.getAttribute('data-m');
+      if (S.addMode === 'form' && !d.parsed) d.parsed = blankCustomer();
+      viewAdd();
+    };
+
+    var formBox = document.getElementById('formBox');
+    function showForm() {
+      renderForm(formBox, d.parsed, {
+        isNew: true,
+        onSaved: function (c) { S.draft = null; go('detail', { id: c.id }, true); }
+      });
+    }
+
+    if (S.addMode === 'quick') {
+      document.getElementById('quickBox').innerHTML =
+        '<div class="card">' +
+        '<label class="f"><span>Type one line, parts separated by "/"</span>' +
+        '<textarea class="big" id="qLine" autocapitalize="sentences" placeholder="0123456789 / Tan Ah Kow / Ah Kow / NL / FB / PL / wants to clear credit cards, salary 4k">' + esc(d.line) + '</textarea></label>' +
+        '<div class="hint" style="margin:-4px 0 10px">phone / full name / nickname / lead source / platform / product / inquiry. Missing parts are fine. Lead source: Normal (NL), Marketing (ML), Ref:Name. Platform (Normal Lead only): FB, TT, XHS, DY. Products: ' + esc(S.settings.products.join(', ')) + ', AKPK.</div>' +
+        '<button class="btn accent block" id="qParse">Fill in the form ↓</button>' +
+        '</div>';
+      var qLine = document.getElementById('qLine');
+      qLine.addEventListener('input', function () { d.line = qLine.value; });
+      document.getElementById('qParse').onclick = function () {
+        if (!qLine.value.trim()) { toast('Type something first.', true); return; }
+        var p = L.parseQuickAdd(qLine.value, S.settings);
+        if (p.phone) {
+          var dup = byPhone(p.phone);
+          if (dup) { toast('Customer already exists'); go('detail', { id: dup.id }); return; }
+        }
+        var c = blankCustomer();
+        c.phone = p.phone || p.phone_raw;
+        c.full_name = p.full_name; c.nickname = p.nickname;
+        c.lead_source = p.lead_source; c.platform = p.platform; c.referrer_name = p.referrer_name;
+        c.product = p.product; c.inquiry = p.inquiry;
+        d.parsed = c;
+        showForm();
+        if (p.phone_invalid) toast('Phone number looks invalid. Please check it.', true);
+        formBox.scrollIntoView({ behavior: 'smooth' });
+      };
+      if (d.parsed) showForm();
+    } else {
+      if (!d.parsed) d.parsed = blankCustomer();
+      showForm();
+    }
+  }
+
+  // ------------------------------------------------------------ edit
+  function viewEdit() {
+    var c = byId(S.params.id);
+    if (!c) { go('list', {}, true); return; }
+    $title.textContent = 'Edit: ' + (c.nickname || c.full_name);
+    renderForm($app, Object.assign({}, c), { isNew: false, onSaved: function () { goBack(); } });
+  }
+
+  // ------------------------------------------------------------ detail
+  function historyHtml(c) {
+    // newest first; same timestamp -> the one saved later first
+    var list = S.followups.map(function (x, i) { return { x: x, i: i }; })
+      .filter(function (o) { return o.x.customer_id === c.id; })
+      .sort(function (a, b) { return a.x.date < b.x.date ? 1 : a.x.date > b.x.date ? -1 : b.i - a.i; })
+      .map(function (o) { return o.x; });
+    if (!list.length) return '<div class="card muted small">No follow-ups yet. Tap "Log Follow-up" after you contact this customer.</div>';
+    return '<div class="card"><ol class="timeline">' + list.map(function (x) {
+      var stage = x.stage_before !== x.stage_after
+        ? '<span class="pill">' + esc(x.stage_before) + '</span> → <span class="pill stage">' + esc(x.stage_after) + '</span>' : '';
+      return '<li><div class="tl-date">' + esc(fmtStamp(x.date)) + '</div>' +
+        (x.note ? '<div class="tl-note">' + esc(x.note) + '</div>' : '') +
+        (stage ? '<div class="tl-stage">' + stage + '</div>' : '') +
+        (x.next_followup_date ? '<div class="muted small">Next: ' + esc(L.fmtDMY(x.next_followup_date)) + '</div>' : '') + '</li>';
+    }).join('') + '</ol></div>';
+  }
+
+  function deleteCustomerFlow(c) {
+    var nFu = S.followups.filter(function (x) { return x.customer_id === c.id; }).length;
+    var deals = S.deals.filter(function (d) { return d.customer_id === c.id; });
+    var nRef = S.customers.filter(function (x) { return x.referrer_id === c.id; }).length;
+    var com = deals.reduce(function (a, d) { return a + (Number(d.commission_amount) || 0); }, 0);
+    var msg = 'Delete ' + displayName(c) + '?\n\nThis also deletes ' + nFu + ' follow-up record' + (nFu === 1 ? '' : 's') + '.' +
+      (nRef ? '\n' + nRef + ' customer' + (nRef === 1 ? '' : 's') + ' they referred ' + (nRef === 1 ? 'keeps' : 'keep') + ' the name, but the link is removed.' : '') +
+      '\n\nThis cannot be undone. If you might need it later, download a backup first (Settings → Backup & restore).';
+    ask(msg, 'Delete').then(function (yes) {
+      if (!yes) return false;
+      if (!deals.length) return true;
+      return ask('This customer has ' + deals.length + ' deal' + (deals.length === 1 ? '' : 's') + ' (commission ' + L.fmtRM(com) + ').\n\n' +
+        'The deal' + (deals.length === 1 ? ' is' : 's are') + ' deleted too, so Stats will show less commission.', 'Delete with deals');
+    }).then(function (yes) {
+      if (!yes) return;
+      busy(true);
+      call('deleteCustomer', c.id, { withDeals: deals.length > 0 }).then(function (res) {
+        busy(false);
+        if (!res.ok) { toast(res.error, true); return; }
+        S.customers = S.customers.filter(function (x) { return x.id !== c.id; });
+        S.followups = S.followups.filter(function (x) { return x.customer_id !== c.id; });
+        S.deals = S.deals.filter(function (d) { return d.customer_id !== c.id; });
+        (res.referred || []).forEach(upsertLocal);
+        if (S.picking) S.picking = S.picking.filter(function (id) { return id !== c.id; });
+        if (S.queue) {
+          var at = S.queue.ids.indexOf(c.id);
+          if (at !== -1) { S.queue.ids.splice(at, 1); if (at < S.queue.i) S.queue.i--; }
+        }
+        toast('Deleted ' + displayName(c));
+        go('list', {}, true);
+      }).catch(fail);
+    });
+  }
+
+  function viewDetail() {
+    var c = byId(S.params.id);
+    if (!c) { go('list', {}, true); return; }
+    var s = S.settings, t = today();
+    $title.textContent = c.nickname || c.full_name || 'Customer';
+
+    var miss = L.missingInfo(c, s);
+    var checklist = s.doc_checklists[c.income_type] || [];
+    var docs = L.parseJSON(c.docs_status, {});
+    var referred = S.customers.filter(function (x) { return x.referrer_id === c.id; });
+    var referrer = c.referrer_id ? byId(c.referrer_id) : null;
+
+    var fuText = '—';
+    if (isFinal(c.stage)) fuText = 'None (final stage)';
+    else if (c.next_followup_date) {
+      var od = L.daysBetween(c.next_followup_date, t);
+      fuText = L.fmtDMY(c.next_followup_date) + (od > 0 ? ' — <span style="color:var(--red);font-weight:700">' + od + ' day' + (od > 1 ? 's' : '') + ' overdue</span>' : od === 0 ? ' (today)' : '');
+    }
+
+    var lastFu = S.followups.filter(function (x) { return x.customer_id === c.id; })
+      .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })[0];
+
+    function kv(label, value, raw) {
+      return '<dt>' + label + '</dt><dd>' + (raw ? value : esc(value || '—')) + '</dd>';
+    }
+
+    $app.innerHTML =
+      '<div class="card hero">' +
+      '<div class="name">' + esc(c.full_name || c.nickname) + '</div>' +
+      (c.full_name && c.nickname ? '<div class="muted">"' + esc(c.nickname) + '"</div>' : '') +
+      (c.phone ? '<a class="phone" href="tel:+' + esc(c.phone) + '" target="_blank" rel="noopener">' + esc(L.formatPhone(c.phone)) + '</a>' : '<div class="phone muted">No phone</div>') +
+      '<div class="cust"><div class="meta">' +
+      (c.product ? '<span class="pill">' + esc(c.product) + '</span>' : '') +
+      '<span class="pill ' + (isFinal(c.stage) ? 'final' : 'stage') + '">' + esc(c.stage) + '</span></div></div>' +
+      '<div class="glance">' +
+      '<div><span>Next follow-up</span><b>' + fuText + '</b></div>' +
+      (c.inquiry ? '<div><span>Inquiry</span><b class="clamp">' + esc(c.inquiry) + '</b></div>' : '') +
+      (lastFu ? '<div><span>Last note · ' + esc(L.fmtDMY(lastFu.date.slice(0, 10))) + '</span><b class="clamp">' + esc(lastFu.note || '—') + '</b></div>' : '') +
+      '</div>' +
+      '<div class="btn-row" style="margin-top:12px">' +
+      '<button class="btn wa" id="dWa"' + (c.phone ? '' : ' disabled') + '>WhatsApp</button>' +
+      (c.phone ? '<a class="btn" href="tel:+' + esc(c.phone) + '" target="_blank" rel="noopener">Call</a>' : '') + '</div>' +
+      '<div class="btn-row" style="margin-top:8px"><button class="btn primary" id="dLog">Log Follow-up</button>' +
+      '<button class="btn" id="dEdit">Edit</button></div>' +
+      '<label class="f" style="margin:12px 0 0"><span>Change stage</span><select id="dStage">' + opts(s.stages, c.stage) + '</select></label>' +
+      '</div>' +
+
+      // Missing
+      (miss.count
+        ? '<div class="section-title">Missing (' + miss.count + ')</div><div class="card">' +
+          (miss.fields.length ? '<div><b>Info:</b> ' + esc(miss.fields.join(', ')) + '</div>' : '') +
+          (miss.docs.length ? '<div style="margin-top:6px"><b>Documents:</b><ul class="miss-list">' + miss.docs.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : '') +
+          (miss.docs.length && c.phone ? '<button class="btn wa block" id="dReqDocs" style="margin-top:8px">Request Documents</button>' : '') +
+          '</div>'
+        : '<div class="section-title">Missing</div><div class="card hint ok" style="margin-top:0">Nothing missing.</div>') +
+
+      // Documents checklist
+      '<div class="section-title">Documents' + (c.income_type ? ' — ' + esc(c.income_type) : '') + '</div>' +
+      '<div class="card" id="docs">' +
+      (checklist.length
+        ? checklist.map(function (doc) {
+            return '<label class="check"><input type="checkbox" data-doc="' + esc(doc) + '"' + (docs[doc] ? ' checked' : '') + '>' + esc(doc) + '</label>';
+          }).join('')
+        : '<div class="muted small">Set the income type to see the document checklist.</div>') +
+      '</div>' +
+
+      // Details
+      '<div class="section-title">Details</div>' +
+      '<div class="card"><dl class="kv">' +
+      kv('Next follow-up', fuText, true) +
+      kv('Last contact', L.fmtDMY(c.last_contact_date)) +
+      kv('IC', c.ic_number) +
+      kv('Birthday', L.fmtDMY(c.birthday)) +
+      kv('Income type', c.income_type) +
+      kv('Lead source', c.lead_source) +
+      (c.lead_source === s.platform_for ? kv('Platform', c.platform) : '') +
+      (c.lead_source === s.referral_source
+        ? kv('Referred by', referrer ? '<a href="#" id="dRef">' + esc(displayName(referrer)) + ' ›</a>' : esc(c.referrer_name || '—'), true)
+        : '') +
+      kv('Inquiry', c.inquiry) +
+      kv('Notes', c.notes) +
+      kv('Created', L.fmtDMY((c.created_at || '').slice(0, 10))) +
+      '</dl></div>' +
+
+      dealsHtml(c) +
+
+      // Referrals
+      (referred.length
+        ? '<div class="section-title">Customers referred (' + referred.length + ')</div><div class="card" id="refList">' +
+          referred.map(function (x) {
+            return '<div class="link-row" data-id="' + esc(x.id) + '"><span>' + esc(displayName(x)) + '</span><span class="pill">' + esc(x.stage) + '</span></div>';
+          }).join('') + '</div>'
+        : '') +
+
+      '<div class="section-title">Follow-up history</div>' + historyHtml(c) +
+      '<div class="card danger-zone"><div class="hint" style="margin:0 0 10px">Customer not going anywhere? Change the stage to ' +
+      esc(s.final_stages.filter(function (x) { return x !== s.closed_stage; }).slice(0, 2).join(' or ') || 'a final stage') +
+      ' instead. That keeps the history and the lead source numbers. Delete is for typos, duplicates and test data.</div>' +
+      '<button class="btn danger block" id="dDelete">Delete customer</button></div>';
+
+    document.getElementById('dEdit').onclick = function () { go('edit', { id: c.id }); };
+    document.getElementById('dDelete').onclick = function () { deleteCustomerFlow(c); };
+    document.getElementById('dLog').onclick = function () { openLogFollowUp(c); };
+    var rq = document.getElementById('dReqDocs');
+    if (rq) rq.onclick = function () {
+      openMessage(c, {
+        template: 'Document request', title: 'Request documents',
+        afterSent: function () { openLogFollowUp(c, { note: 'Requested documents: ' + miss.docs.join(', ') }); }
+      });
+    };
+    document.getElementById('dWa').onclick = function () {
+      openMessage(c, {
+        template: 'Follow-up', title: 'WhatsApp',
+        afterSent: function (text, name) { openLogFollowUp(c, { note: 'WhatsApp' + (name ? ' (' + name + ')' : '') }); }
+      });
+    };
+    var dDeals = document.getElementById('dDeals');
+    if (dDeals) dDeals.onclick = function (e) {
+      var r = e.target.closest('[data-deal]');
+      if (r) showDeal(dealById(r.getAttribute('data-deal')), { fromCustomer: true });
+    };
+    var dRef = document.getElementById('dRef');
+    if (dRef) dRef.onclick = function (e) { e.preventDefault(); go('detail', { id: referrer.id }); };
+    var refList = document.getElementById('refList');
+    if (refList) refList.onclick = function (e) {
+      var r = e.target.closest('[data-id]');
+      if (r) go('detail', { id: r.getAttribute('data-id') });
+    };
+
+    document.getElementById('dStage').onchange = function (e) {
+      var next = e.target.value, sel = e.target;
+      if (next === s.closed_stage) {
+        sel.value = c.stage;
+        openDealForm(c, { onSaved: function () { viewDetail(); } });
+        return;
+      }
+      var msg = 'Change stage to "' + next + '"?' + (isFinal(next) ? '\nThis is a final stage: follow-up reminders will stop.' : '');
+      ask(msg, 'Change stage').then(function (yes) {
+        if (!yes) { sel.value = c.stage; return; }
+        busy(true);
+        call('saveCustomer', { id: c.id, stage: next }).then(function (res) {
+          busy(false);
+          if (!res.ok) { toast(res.error, true); sel.value = c.stage; return; }
+          upsertLocal(res.customer);
+          if (res.followup) S.followups.push(res.followup);
+          toast('Stage: ' + next + (res.warnings && res.warnings.length ? '. ' + res.warnings.join(' ') : ''));
+          viewDetail();
+        }).catch(function (err) { sel.value = c.stage; fail(err); });
+      });
+    };
+
+    document.getElementById('docs').addEventListener('change', function (e) {
+      var box = e.target;
+      if (!box.matches('input[data-doc]')) return;
+      var next = L.parseJSON(c.docs_status, {});
+      next[box.getAttribute('data-doc')] = box.checked;
+      box.disabled = true;
+      call('saveCustomer', { id: c.id, docs_status: JSON.stringify(next) }).then(function (res) {
+        box.disabled = false;
+        if (!res.ok) { box.checked = !box.checked; toast(res.error, true); return; }
+        upsertLocal(res.customer);
+        viewDetail(); // refresh the Missing section
+      }).catch(function (err) { box.disabled = false; box.checked = !box.checked; fail(err); });
+    });
+  }
+})();
+</script>

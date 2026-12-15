@@ -1,0 +1,13 @@
+﻿{
+  "name": "customer-crm",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Customer CRM for loan consultants: Google Apps Script web app backed by a Google Sheet",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node --test tests/*.test.js",
+    "preview": "npm run build && node dev/preview-server.js",
+    "push": "npm run build && npm test && clasp push --force",
+    "open": "clasp open-script"
+  }
+}

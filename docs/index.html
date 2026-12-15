@@ -1,0 +1,2810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Customer CRM</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="apple-mobile-web-app-title" content="CRM">
+  <meta name="referrer" content="no-referrer">
+  <meta charset="utf-8">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#1f4d3a">
+  <style>
+  :root {
+    --green: #1f4d3a;
+    --green-2: #2d6a51;
+    --beige: #f4efe6;
+    --card: #ffffff;
+    --ink: #2f3437;
+    --muted: #6b7175;
+    --line: #e3ddd1;
+    --orange: #e8822a;
+    --red: #c0392b;
+    --ok: #2d8a57;
+    --radius: 14px;
+    --tap: 48px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--beige); color: var(--ink);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Noto Sans SC", sans-serif; }
+  body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  [hidden] { display: none !important; }
+
+  /* Top bar */
+  #topbar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 8px;
+    background: var(--green); color: #fff; padding: 10px 14px; min-height: 56px; }
+  #topbar h1 { font-size: 19px; margin: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icon-btn { background: none; border: 0; color: inherit; font-size: 32px; line-height: 1;
+    min-width: var(--tap); min-height: 40px; cursor: pointer; padding: 0 6px 4px 0; text-align: left; }
+
+  main { max-width: 720px; margin: 0 auto; padding: 14px; }
+  .loading { text-align: center; color: var(--muted); padding: 60px 0; }
+
+  /* Bottom tab bar */
+  #tabbar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; display: flex;
+    background: #fff; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  #tabbar button { flex: 1; background: none; border: 0; min-height: 64px; font-size: 12px; color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; }
+  #tabbar button .ico { font-size: 22px; line-height: 1; }
+  #tabbar button.active { color: var(--green); font-weight: 600; }
+  #tabbar button.add .ico { background: var(--orange); color: #fff; width: 40px; height: 40px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-size: 28px; margin-top: -4px; }
+
+  /* Cards & sections */
+  .card { background: var(--card); border-radius: var(--radius); padding: 14px; margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  .section-title { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+    margin: 18px 4px 8px; font-weight: 600; }
+  .muted { color: var(--muted); }
+  .small { font-size: 14px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .spacer { flex: 1; }
+
+  /* Buttons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap);
+    padding: 0 18px; border-radius: 12px; border: 1px solid var(--line); background: #fff; color: var(--ink);
+    font-size: 16px; font-weight: 600; cursor: pointer; text-decoration: none; }
+  .btn.primary { background: var(--green); border-color: var(--green); color: #fff; }
+  .btn.accent { background: var(--orange); border-color: var(--orange); color: #fff; }
+  .btn.wa { background: #25d366; border-color: #25d366; color: #fff; }
+  .btn.block { width: 100%; }
+  .btn:disabled { opacity: .5; }
+  .btn-row { display: flex; gap: 8px; }
+  .btn-row .btn { flex: 1; }
+
+  /* Segmented toggle */
+  .seg { display: flex; background: #e9e3d7; border-radius: 12px; padding: 4px; margin-bottom: 12px; }
+  .seg button { flex: 1; min-height: 42px; border: 0; background: none; border-radius: 9px; font-size: 15px;
+    font-weight: 600; color: var(--muted); cursor: pointer; }
+  .seg button.on { background: #fff; color: var(--green); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+  /* Forms */
+  label.f { display: block; margin-bottom: 12px; }
+  label.f > span { display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  input[type=text], input[type=tel], input[type=date], input[type=search], input[type=number], input[type=month], select, textarea {
+    width: 100%; min-height: var(--tap); padding: 10px 12px; font-size: 16px; color: var(--ink);
+    border: 1px solid var(--line); border-radius: 10px; background: #fff; font-family: inherit; }
+  textarea { min-height: 90px; resize: vertical; }
+  textarea.big { min-height: 110px; font-size: 17px; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--green-2); outline-offset: 0; border-color: transparent; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .hint.warn { color: var(--orange); font-weight: 600; }
+  .hint.err { color: var(--red); font-weight: 600; }
+  .hint.ok { color: var(--ok); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .quick-days { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .quick-days button { min-height: 38px; padding: 0 12px; border-radius: 19px; border: 1px solid var(--line);
+    background: #fff; font-size: 14px; cursor: pointer; }
+  .sticky-save { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); padding-top: 8px;
+    background: linear-gradient(transparent, var(--beige) 30%); }
+
+  /* Referrer suggestions */
+  .suggest { border: 1px solid var(--line); border-radius: 10px; background: #fff; margin-top: 4px; overflow: hidden; }
+  .suggest button { display: block; width: 100%; text-align: left; min-height: 44px; padding: 8px 12px;
+    border: 0; border-bottom: 1px solid var(--line); background: #fff; font-size: 15px; cursor: pointer; }
+  .suggest button:last-child { border-bottom: 0; }
+  .linked { display: flex; align-items: center; gap: 8px; background: #eaf3ee; border-radius: 10px; padding: 8px 12px; margin-top: 6px; }
+  .linked button { margin-left: auto; border: 0; background: none; font-size: 20px; cursor: pointer; min-width: 36px; min-height: 36px; }
+
+  /* Customer list */
+  .searchbar { position: sticky; top: 56px; z-index: 5; background: var(--beige); padding: 4px 0 8px; }
+  .filters { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+  .filters select { width: auto; min-width: 120px; min-height: 40px; font-size: 14px; padding: 6px 10px; flex: none; }
+  .chip-check { display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; font-size: 14px;
+    border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; min-height: 40px; background: #fff; }
+  .chip-check input { width: 18px; height: 18px; }
+  .cust { display: block; width: 100%; text-align: left; border: 0; font: inherit; color: inherit; cursor: pointer; }
+  .cust .name { font-weight: 700; font-size: 17px; }
+  .cust .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; align-items: center; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 20px;
+    background: #ece7dc; color: var(--ink); }
+  .pill.stage { background: #e2efe8; color: var(--green); }
+  .pill.final { background: #eee; color: var(--muted); }
+  .pill.miss { background: #fdebd9; color: #a4520f; }
+  .pill.over { background: #fbe1de; color: var(--red); }
+  .count { font-size: 13px; color: var(--muted); margin: 4px 4px 8px; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
+
+  /* Detail */
+  .hero .name { font-size: 22px; font-weight: 700; }
+  .hero .phone { font-size: 17px; margin-top: 2px; }
+  .kv { display: grid; grid-template-columns: 130px 1fr; gap: 8px 10px; font-size: 15px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; word-break: break-word; white-space: pre-wrap; }
+  .check { display: flex; align-items: center; gap: 12px; min-height: var(--tap); border-bottom: 1px solid var(--line); cursor: pointer; }
+  .check:last-child { border-bottom: 0; }
+  .check input { width: 24px; height: 24px; accent-color: var(--green); flex: none; }
+  .miss-list { margin: 6px 0 0; padding-left: 20px; }
+  .link-row { display: flex; justify-content: space-between; align-items: center; min-height: var(--tap);
+    border-bottom: 1px solid var(--line); cursor: pointer; }
+  .link-row:last-child { border-bottom: 0; }
+
+  /* Toast & busy */
+  #toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 12px; font-size: 15px; max-width: 92vw;
+    opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 50; text-align: center; }
+  #toast.show { opacity: 1; }
+  #toast.err { background: var(--red); }
+  #busy { position: fixed; inset: 0; background: rgba(244,239,230,.6); z-index: 45; display: flex; align-items: center; justify-content: center; }
+  .spinner { width: 42px; height: 42px; border: 4px solid #d9d2c3; border-top-color: var(--green); border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Confirm dialog */
+  .modal { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.4); display: flex;
+    align-items: flex-end; justify-content: center; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .modal-box { background: #fff; border-radius: var(--radius); padding: 18px; width: 100%; max-width: 420px; }
+  .modal-msg { font-size: 16px; margin-bottom: 16px; }
+
+  /* Wizard */
+  .wizard h2 { margin: 6px 0 4px; color: var(--green); }
+
+  @media (min-width: 760px) {
+    main { padding: 20px; }
+    .kv { grid-template-columns: 170px 1fr; }
+  }
+  /* Phase 2: dashboard, sheets, timeline */
+  .modal-box.sheet { max-height: 88vh; overflow-y: auto; }
+  .sheet-title { font-weight: 700; font-size: 17px; margin-bottom: 12px; }
+  .quick-days button.on { background: var(--green); border-color: var(--green); color: #fff; }
+  .due-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .due-row:last-child { border-bottom: 0; }
+  .due-main { flex: 1; min-width: 0; }
+  .due-row .name { font-weight: 700; font-size: 16px; }
+  .due-row .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .small-btn { min-height: 40px; padding: 0 14px; font-size: 14px; flex: none; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .tile { background: var(--card); border-radius: var(--radius); padding: 12px 8px; text-align: center; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  .tile b { display: block; font-size: 20px; color: var(--green); word-break: break-word; }
+  .tile span { font-size: 12px; color: var(--muted); }
+  .timeline { list-style: none; margin: 0; padding: 0; }
+  .timeline li { position: relative; padding: 0 0 14px 18px; border-left: 2px solid var(--line); margin-left: 4px; }
+  .timeline li:last-child { padding-bottom: 0; }
+  .timeline li::before { content: ''; position: absolute; left: -6px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
+  .tl-date { font-size: 13px; color: var(--muted); }
+  .tl-note { white-space: pre-wrap; margin-top: 2px; }
+  .tl-stage { margin-top: 4px; font-size: 13px; }
+  /* Phase 3: queue, templates, multi-select */
+  .q-progress { height: 6px; background: #e3ddd1; border-radius: 3px; overflow: hidden; }
+  .q-progress div { height: 100%; background: var(--orange); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { min-height: 36px; padding: 0 10px; border-radius: 18px; border: 1px solid var(--line); background: #f7f3ec; font-size: 13px; cursor: pointer; }
+  .bubble { background: #dcf8c6; white-space: pre-wrap; word-break: break-word; font-size: 15px; }
+  .tpl-peek { margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+  .cust.pickable { position: relative; padding-left: 50px; }
+  .cust.picked { outline: 2px solid var(--green); }
+  .pick-box { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 6px;
+    border: 2px solid var(--green); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .cust.picked .pick-box { background: var(--green); }
+  .pick-bar { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); display: flex; gap: 8px; align-items: center;
+    background: #fff; border-radius: var(--radius); padding: 8px 10px; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+  .pick-bar span { flex: 1; font-weight: 600; }
+  /* Phase 4: deals + stats */
+  .deal-result { background: #f2f7f4; box-shadow: none; margin: 4px 0 12px; }
+  .deal-sum { font-size: 16px; margin-bottom: 8px; }
+  .deal-sum b { color: var(--green); font-size: 18px; }
+  table.bd { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.bd td, table.bd th { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; }
+  table.bd th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  table.bd tr:last-child td { border-bottom: 0; }
+  table.bd .num { text-align: right; white-space: nowrap; }
+  table.stat td:first-child { word-break: break-word; }
+  .tiles-2 { grid-template-columns: 1fr 1fr; }
+  .tiles-2 .tile b { font-size: 18px; }
+  .link-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  /* Phase 5: settings */
+  .set-item .muted { margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tier-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .tier-row input { width: 74px; flex: none; min-height: 42px; padding: 8px; }
+  .tier-row .small-btn { margin-left: auto; padding: 0 12px; }
+  code { background: #f1ece2; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  label.btn { cursor: pointer; }
+  .btn.danger { background: #fff; border-color: var(--red); color: var(--red); }
+  .danger-zone { margin-top: 24px; }
+  /* UI polish */
+  .filters { scrollbar-width: none; }
+  .filters::-webkit-scrollbar { display: none; }
+  a.phone { display: inline-block; color: var(--green); font-weight: 600; text-decoration: none; padding: 2px 0; }
+  a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; color: inherit; }
+  .glance { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 8px; }
+  .glance > div > span { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .glance b { font-weight: 600; font-size: 15px; }
+  .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card.cust .inq { color: var(--muted); font-size: 14px; margin: 2px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+  /* standalone app only */
+  #offlineBar { background: #fff3cd; color: #6b4e00; font-size: 13px; padding: 8px 14px; text-align: center; }
+  #connectScreen { position: fixed; inset: 0; z-index: 60; background: var(--beige); overflow-y: auto; }
+  #connectScreen .cs-inner { max-width: 480px; margin: 0 auto; padding: 32px 20px calc(32px + env(safe-area-inset-bottom)); }
+  #connectScreen h2 { color: var(--green); margin: 0 0 14px; }
+  #connectScreen p { margin: 0 0 12px; }
+  #connectScreen .cs-muted { color: var(--muted); font-size: 14px; }
+  #connectScreen .cs-err { color: var(--red); margin: 8px 0; }
+  #connectScreen details { margin: 8px 0 16px; }
+  #connectScreen summary { cursor: pointer; color: var(--green); font-weight: 600; padding: 6px 0; }
+  #connectScreen label { display: block; margin-top: 10px; font-size: 14px; }
+  #connectScreen input { margin-top: 4px; width: 100%; box-sizing: border-box; }
+</style>
+</head>
+<body>
+  <header id="topbar">
+    <button id="backBtn" class="icon-btn" aria-label="Back" hidden>&#8249;</button>
+    <h1 id="title">Customer CRM</h1>
+  </header>
+
+  <main id="app"><div class="loading">Loading…</div></main>
+
+  <nav id="tabbar" hidden>
+    <button data-view="home"><span class="ico">&#8962;</span>Home</button>
+    <button data-view="list"><span class="ico">&#9776;</span>Customers</button>
+    <button data-view="add" class="add"><span class="ico">+</span>Add</button>
+    <button data-view="stats"><span class="ico">&#9636;</span>Stats</button>
+    <button data-view="settings"><span class="ico">&#9881;</span>Settings</button>
+  </nav>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="busy" hidden><div class="spinner"></div></div>
+
+  <script>
+/*
+ * standalone.js — lets the same UI (src/App.html) run outside Apps Script.
+ *
+ * It provides google.script.run and google.script.history on top of
+ * fetch() and the browser history. Calls go to the owner's Apps Script
+ * web app (doPost in src/Api.js) with the device's connection key.
+ *
+ * Stored on this device (localStorage):
+ *   crm_conn  = { u: web app URL, k: connection key }
+ *   crm_cache = last getBootstrap result, shown read-only when offline
+ */
+(function () {
+  var LS_CONN = 'crm_conn', LS_CACHE = 'crm_cache';
+  var FNS = ['ping', 'getBootstrap', 'runSetup', 'saveCustomer', 'deleteCustomer', 'logFollowUp', 'saveTemplate', 'deleteTemplate',
+    'saveDeal', 'deleteDeal', 'saveSettings', 'importContacts', 'exportData', 'importData'];
+
+  function readConn() {
+    try { var c = JSON.parse(localStorage.getItem(LS_CONN) || 'null'); return c && c.u && c.k ? c : null; } catch (e) { return null; }
+  }
+  function decodeCode(code) {
+    try {
+      var s = decodeURIComponent(code).replace(/-/g, '+').replace(/_/g, '/');
+      while (s.length % 4) s += '=';
+      var j = JSON.parse(atob(s));
+      return j && j.u && j.k ? { u: j.u, k: j.k } : null;
+    } catch (e) { return null; }
+  }
+  function validUrl(u) { return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u); }
+
+  // A link from the Sheet's Connect tab: <app>#connect=<code>. Read it, then remove it from the address bar.
+  var m = location.hash.match(/connect=([^&]+)/);
+  var fromLink = m ? decodeCode(m[1]) : null;
+  if (m) history.replaceState(null, '', location.pathname + location.search);
+  if (fromLink) { // a new link always wins (e.g. after "Reset connection key")
+    var had = readConn();
+    if (had && had.u !== fromLink.u) localStorage.removeItem(LS_CACHE);
+    localStorage.removeItem(LS_CONN);
+  }
+
+  function post(conn, fn, args) {
+    return fetch(conn.u, { method: 'POST', body: JSON.stringify({ key: conn.k, fn: fn, args: args || [] }) })
+      .then(function (r) {
+        if (!r.ok) throw new Error('Server error ' + r.status);
+        return r.json();
+      }, function () {
+        var e = new Error(navigator.onLine === false ? 'No internet. Nothing was saved.' : 'Could not reach your Google Sheet. Check the internet and try again.');
+        e.network = true;
+        throw e;
+      });
+  }
+
+  var pending = null; // resolves once this device is connected
+  function ready() {
+    if (readConn()) return Promise.resolve(readConn());
+    if (!pending) pending = new Promise(function (resolve) { showConnect(resolve, fromLink); });
+    return pending;
+  }
+
+  function invoke(fn, args) {
+    return ready().then(function (conn) {
+      return post(conn, fn, args).then(function (res) {
+        if (res.apiError === 'auth') {
+          localStorage.removeItem(LS_CONN);
+          showConnect(function () { location.reload(); }, null, res.message);
+          return new Promise(function () {}); // wait for reconnect + reload
+        }
+        if (res.apiError) throw new Error(res.message);
+        if (fn === 'getBootstrap') { try { localStorage.setItem(LS_CACHE, JSON.stringify(res.result)); } catch (e) {} }
+        setOffline(false);
+        return res.result;
+      }, function (err) {
+        if (err.network && fn === 'getBootstrap') {
+          var cached = null;
+          try { cached = JSON.parse(localStorage.getItem(LS_CACHE) || 'null'); } catch (e) {}
+          if (cached) { setOffline(true); return cached; }
+        }
+        throw err;
+      });
+    });
+  }
+
+  function runner(ok, fail) {
+    var r = {
+      withSuccessHandler: function (f) { return runner(f, fail); },
+      withFailureHandler: function (f) { return runner(ok, f); }
+    };
+    FNS.forEach(function (fn) {
+      r[fn] = function () {
+        invoke(fn, Array.prototype.slice.call(arguments)).then(
+          function (v) { if (ok) ok(v); },
+          function (e) { if (fail) fail(e); });
+      };
+    });
+    return r;
+  }
+
+  window.google = window.google || {};
+  google.script = {
+    run: runner(null, null),
+    history: {
+      push: function (state) { history.pushState(state, ''); },
+      replace: function (state) { history.replaceState(state, ''); },
+      setChangeHandler: function (fn) { window.addEventListener('popstate', function (e) { fn({ state: e.state }); }); }
+    }
+  };
+
+  // Used by Settings → "Disconnect this device".
+  window.CRM_DEVICE = {
+    disconnect: function () {
+      localStorage.removeItem(LS_CONN);
+      localStorage.removeItem(LS_CACHE);
+      location.reload();
+    }
+  };
+
+  function setOffline(on) {
+    var b = document.getElementById('offlineBar');
+    if (!b) {
+      if (!on) return;
+      b = document.createElement('div');
+      b.id = 'offlineBar';
+      b.textContent = 'Offline: showing the last saved copy. Changes can\'t be saved until you are back online.';
+      document.body.insertBefore(b, document.getElementById('app'));
+    }
+    b.hidden = !on;
+  }
+
+  // ------------------------------------------------------------ connect screen
+  function showConnect(done, preset, msg) {
+    var old = document.getElementById('connectScreen');
+    if (old) old.remove();
+    var el = document.createElement('div');
+    el.id = 'connectScreen';
+    el.innerHTML =
+      '<div class="cs-inner">' +
+      '<h2>Connect to your Google Sheet</h2>' +
+      (msg ? '<div class="cs-err">' + msg + '</div>' : '') +
+      '<p><b>Easiest:</b> open your Customer CRM Google Sheet on this device, go to the <b>Connect</b> tab and tap the link.</p>' +
+      '<p class="cs-muted">On a phone, use the Google Sheets app. No Connect tab yet? On a computer, open the Sheet → menu <b>Customer CRM → Connect the app</b>.</p>' +
+      '<details' + (preset ? ' open' : '') + '><summary>Or enter it by hand</summary>' +
+      '<label>Web app URL<input id="csUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>' +
+      '<label>Connection key<input id="csKey" autocomplete="off"></label></details>' +
+      '<button id="csGo" class="btn primary block">Connect</button>' +
+      '<div id="csOut" class="cs-err"></div>' +
+      '<p class="cs-muted">Your data stays in your own Google Sheet. This device only keeps a copy to show when offline.</p></div>';
+    document.body.appendChild(el);
+    var $u = el.querySelector('#csUrl'), $k = el.querySelector('#csKey'), $out = el.querySelector('#csOut'), $go = el.querySelector('#csGo');
+    if (preset) { $u.value = preset.u; $k.value = preset.k; }
+    function tryConnect() {
+      var c = { u: $u.value.trim(), k: $k.value.trim() };
+      if (!validUrl(c.u) || !c.k) { $out.textContent = 'Open the link from the Connect tab, or enter the Web app URL (ends with /exec) and the key.'; el.querySelector('details').open = true; return; }
+      $go.disabled = true; $go.textContent = 'Connecting…'; $out.textContent = '';
+      post(c, 'ping').then(function (res) {
+        if (res.apiError) throw new Error(res.apiError === 'auth' ? 'Wrong or old key. Use the latest link from the Connect tab.' : res.message);
+        localStorage.setItem(LS_CONN, JSON.stringify(c));
+        el.remove();
+        done(c);
+      }).catch(function (e) {
+        $go.disabled = false; $go.textContent = 'Connect';
+        $out.textContent = e.message;
+      });
+    }
+    $go.onclick = tryConnect;
+    if (preset) tryConnect();
+  }
+
+  // ------------------------------------------------------------ offline app shell
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+})();
+
+</script>
+<!-- GENERATED by scripts/build.js from Logic.js. Do not edit by hand. -->
+<script>
+/**
+ * Logic.js — pure business rules.
+ * Shared by: the Apps Script server, the browser (via LogicClient.html), and Node unit tests.
+ * Rule: NO Apps Script APIs and NO DOM APIs in this file.
+ * Dates are ISO strings "YYYY-MM-DD" (timezone-free). Display uses DD/MM/YYYY.
+ */
+var Logic = (function () {
+  'use strict';
+
+  // ---------------------------------------------------------------- defaults
+  function defaultSettings() {
+    return {
+      profile_name: '',
+      company: '',
+      products: ['BCS', 'PL', 'SME', 'COP', 'CCS'],
+      // keyword -> product (product names themselves always match too)
+      product_keywords: { akpk: 'CCS' },
+      // Lead source = what kind of lead. Platform = where they found you.
+      lead_sources: ['Normal Lead', 'Marketing Lead', 'Referral'],
+      // keyword -> lead source (names themselves always match too)
+      lead_source_keywords: { normal: 'Normal Lead', nl: 'Normal Lead', marketing: 'Marketing Lead', ml: 'Marketing Lead', ref: 'Referral' },
+      referral_source: 'Referral',
+      platforms: ['Facebook', 'TikTok', 'XHS', 'Douyin'],
+      platform_keywords: { fb: 'Facebook', tt: 'TikTok', dy: 'Douyin' },
+      // Platform only applies to this lead source (hidden and cleared for the others)
+      platform_for: 'Normal Lead',
+      income_types: ['Salary', 'Comm', 'SME Enterprise', 'SME Sdn Bhd'],
+      stages: [
+        'New Lead', 'Follow Up', 'Pending Document', 'Pending Checking',
+        'Not Eligible', 'Customer Handling Themself', 'Pending Submission',
+        'Approved', 'Rejected', 'Closed'
+      ],
+      final_stages: ['Not Eligible', 'Customer Handling Themself', 'Rejected', 'Closed'],
+      closed_stage: 'Closed',
+      doc_checklists: {
+        'Salary': ['Payslip 6 months', 'Bank Statement 6 months', 'EPF 2 years', 'Latest CTOS Report'],
+        'Comm': ['Payslip 6 months', 'Bank Statement 6 months', 'Income Tax 2 years', 'Latest CTOS Report'],
+        'SME Enterprise': ['SSM Full Set', 'Company Bank Statement 6 months', 'Income Tax 2 years', 'Latest CTOS Report'],
+        'SME Sdn Bhd': ['SSM Full Set', 'Bank Statement 6 months', 'Audit Report 2 years', 'Director CTOS Report']
+      },
+      first_followup_days: 3,
+      default_next_days: 7,
+      csv_prefix: '', // each consultant sets their own in Settings
+      // Used from Phase 4. Rates are decimals (0.04 = 4%).
+      commission: {
+        SME: {
+          mode: 'tiered', base_rate: 0.04, base_rate_editable: true, base_payout: 0.20, max_total_rate: null,
+          tiers: [{ width: null, payout: 0.25 }], costing_order: 'highest_tier_first'
+        },
+        PL: {
+          mode: 'tiered', base_rate: 0.10, base_rate_editable: false, base_payout: 0.20, max_total_rate: 0.20,
+          tiers: [{ width: 0.05, payout: 0.25 }, { width: 0.05, payout: 0.30 }], costing_order: 'highest_tier_first'
+        },
+        COP: { mode: 'fixed', amount: 6000 },
+        BCS: { mode: 'manual' },
+        CCS: { mode: 'manual' }
+      }
+    };
+  }
+
+  // ---------------------------------------------------------------- helpers
+  function trim(s) { return String(s == null ? '' : s).trim(); }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function parseJSON(s, fallback) {
+    if (s && typeof s === 'object') return s;
+    try { var v = JSON.parse(s); return v == null ? fallback : v; } catch (e) { return fallback; }
+  }
+
+  // ---------------------------------------------------------------- dates
+  function isoFromParts(y, m, d) { return y + '-' + pad2(m) + '-' + pad2(d); }
+  function isValidDate(y, m, d) {
+    if (m < 1 || m > 12 || d < 1) return false;
+    var dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  }
+  function isISODate(s) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s))) return false;
+    var p = s.split('-');
+    return isValidDate(+p[0], +p[1], +p[2]);
+  }
+  function utc(iso) { var p = iso.split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]); }
+  function addDays(iso, n) {
+    var dt = new Date(utc(iso) + n * 86400000);
+    return isoFromParts(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+  }
+  function daysBetween(fromIso, toIso) { return Math.round((utc(toIso) - utc(fromIso)) / 86400000); }
+  function fmtDMY(iso) {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return iso || '';
+    return iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
+  }
+
+  // ---------------------------------------------------------------- phone
+  /** Returns "60XXXXXXXXX" or "" if it is not a valid Malaysian number. */
+  function normalizePhone(input) {
+    var d = String(input == null ? '' : input).replace(/\D/g, '');
+    if (!d) return '';
+    if (d.slice(0, 2) === '00') d = d.slice(2);           // 0060...
+    if (d.slice(0, 2) !== '60') {
+      if (d.charAt(0) === '0') d = '6' + d;               // 012... -> 6012...
+      else if (d.charAt(0) === '1') d = '60' + d;         // 12...  -> 6012...
+      else return '';
+    }
+    // mobile 601X + 7-8 digits, landline 60[3-9] + 7-8 digits
+    return /^60(1\d{8,9}|[3-9]\d{7,8})$/.test(d) ? d : '';
+  }
+  /** "60123456789" -> "+60 12-345 6789" */
+  function formatPhone(p) {
+    if (!/^60\d+$/.test(String(p))) return p || '';
+    var r = p.slice(2);
+    if (r.charAt(0) === '1') return '+60 ' + r.slice(0, 2) + '-' + r.slice(2, r.length - 4) + ' ' + r.slice(-4);
+    return '+60 ' + r.slice(0, 1) + '-' + r.slice(1, r.length - 4) + ' ' + r.slice(-4);
+  }
+
+  // ---------------------------------------------------------------- IC
+  /**
+   * Malaysian IC: YYMMDD-PB-####. Birthday from the first 6 digits.
+   * YY > current two-digit year -> 19YY, else 20YY.
+   * Returns { ok, ic, birthday, error }. Empty input is ok (blank).
+   */
+  function parseIC(input, todayIso) {
+    var raw = trim(input);
+    if (!raw) return { ok: true, ic: '', birthday: '' };
+    var d = raw.replace(/\D/g, '');
+    if (d.length !== 12) return { ok: false, ic: raw, birthday: '', error: 'IC should have 12 digits (YYMMDD-PB-####).' };
+    var formatted = d.slice(0, 6) + '-' + d.slice(6, 8) + '-' + d.slice(8);
+    var yy = +d.slice(0, 2), mm = +d.slice(2, 4), dd = +d.slice(4, 6);
+    var curYY = +String(todayIso).slice(2, 4);
+    var year = yy > curYY ? 1900 + yy : 2000 + yy;
+    if (!isValidDate(year, mm, dd)) {
+      return { ok: false, ic: formatted, birthday: '', error: 'First 6 digits of the IC are not a valid date.' };
+    }
+    return { ok: true, ic: formatted, birthday: isoFromParts(year, mm, dd) };
+  }
+
+  // ---------------------------------------------------------------- quick add
+  function keywordMap(names, keywords) {
+    var map = {};
+    (names || []).forEach(function (v) { map[String(v).toLowerCase()] = v; });
+    Object.keys(keywords || {}).forEach(function (k) { map[k.toLowerCase().trim()] = keywords[k]; });
+    return map;
+  }
+  function looksLikeName(p) {
+    if (/\d/.test(p)) return false;
+    if (p.length > 30 || p.split(/\s+/).length > 4) return false;
+    if (/[㐀-鿿]/.test(p) && p.replace(/\s/g, '').length > 5) return false;
+    return true;
+  }
+
+  /**
+   * "phone / full name / nickname / lead source / platform / product / inquiry & notes"
+   * Parts are recognised by content, so missing or swapped parts still work.
+   */
+  function parseQuickAdd(line, settings) {
+    var out = {
+      phone: '', phone_raw: '', phone_invalid: false, full_name: '', nickname: '',
+      lead_source: '', platform: '', referrer_name: '', product: '', inquiry: ''
+    };
+    var srcMap = keywordMap(settings.lead_sources, settings.lead_source_keywords);
+    var platMap = keywordMap(settings.platforms, settings.platform_keywords);
+    var prodMap = keywordMap(settings.products, settings.product_keywords);
+    var referral = settings.referral_source || 'Referral';
+    var parts = String(line || '').split(/[\/／]/).map(trim).filter(Boolean);
+    var names = [], rest = [], namesClosed = false;
+
+    parts.forEach(function (p) {
+      var lower = p.toLowerCase();
+
+      // phone
+      if (!out.phone_raw && /^\+?[\d\s\-().]+$/.test(p) && p.replace(/\D/g, '').length >= 8) {
+        out.phone_raw = p;
+        out.phone = normalizePhone(p);
+        out.phone_invalid = !out.phone;
+        return;
+      }
+
+      // "Ref:Name" (any keyword that maps to the referral source)
+      var m = p.match(/^([^:：]+)[:：]\s*(.+)$/);
+      if (m && !out.lead_source && srcMap[m[1].trim().toLowerCase()] === referral) {
+        out.lead_source = referral;
+        out.referrer_name = m[2].trim();
+        namesClosed = true;
+        return;
+      }
+
+      // whole part is a lead source, platform or product keyword
+      if (!out.lead_source && srcMap[lower]) { out.lead_source = srcMap[lower]; namesClosed = true; return; }
+      if (!out.platform && platMap[lower]) { out.platform = platMap[lower]; namesClosed = true; return; }
+      if (!out.product && prodMap[lower]) { out.product = prodMap[lower]; namesClosed = true; return; }
+
+      // part made only of keywords, e.g. "FB PL"
+      var words = lower.split(/\s+/), s = '', pl = '', pr = '';
+      var allTags = words.length > 1 && words.every(function (w) {
+        if (!s && !out.lead_source && srcMap[w]) { s = srcMap[w]; return true; }
+        if (!pl && !out.platform && platMap[w]) { pl = platMap[w]; return true; }
+        if (!pr && !out.product && prodMap[w]) { pr = prodMap[w]; return true; }
+        return false;
+      });
+      if (allTags) {
+        if (s) out.lead_source = s;
+        if (pl) out.platform = pl;
+        if (pr) out.product = pr;
+        namesClosed = true;
+        return;
+      }
+
+      // names come before any tag; anything long or with digits is inquiry
+      if (!namesClosed && names.length < 2 && looksLikeName(p)) { names.push(p); return; }
+      namesClosed = true;
+      rest.push(p);
+    });
+
+    out.full_name = names[0] || '';
+    out.nickname = names[1] || '';
+    out.inquiry = rest.join(' / ');
+    out.platform = cleanPlatform(out, settings);
+    return out;
+  }
+
+  /**
+   * Platform belongs to one lead source only (settings.platform_for).
+   * A platform tag with no lead source sets that lead source; any other lead source clears it.
+   * Mutates c.lead_source when blank; returns the platform to keep.
+   */
+  function cleanPlatform(c, settings) {
+    var forSrc = settings.platform_for || '';
+    if (!c.platform || !forSrc) return forSrc ? '' : (c.platform || '');
+    if (!c.lead_source) c.lead_source = forSrc;
+    return c.lead_source === forSrc ? c.platform : '';
+  }
+
+
+  // ---------------------------------------------------------------- stages & missing info
+  function isFinalStage(stage, settings) {
+    return (settings.final_stages || []).indexOf(stage) !== -1;
+  }
+
+  /** What is still missing for this customer: fields + unchecked documents. */
+  function missingInfo(c, settings) {
+    var fields = [];
+    if (!trim(c.ic_number)) fields.push('IC');
+    if (!trim(c.income_type)) fields.push('Income type');
+    if (!trim(c.product)) fields.push('Product');
+    if (c.lead_source === (settings.referral_source || 'Referral') && !trim(c.referrer_id) && !trim(c.referrer_name)) {
+      fields.push('Referrer');
+    }
+    var docsDone = parseJSON(c.docs_status, {});
+    var list = (settings.doc_checklists || {})[c.income_type] || [];
+    var docs = list.filter(function (d) { return !docsDone[d]; });
+    return { fields: fields, docs: docs, count: fields.length + docs.length };
+  }
+
+  // ---------------------------------------------------------------- dashboard
+  /** Is this ISO birthday on the given ISO day? 29 Feb birthdays count on 28 Feb in non-leap years. */
+  function birthdayOn(birthday, dayIso) {
+    if (!isISODate(birthday) || !isISODate(dayIso)) return false;
+    var md = birthday.slice(5), dmd = dayIso.slice(5);
+    if (md === dmd) return true;
+    if (md === '02-29' && dmd === '02-28') {
+      var y = +dayIso.slice(0, 4);
+      var leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+      return !leap;
+    }
+    return false;
+  }
+
+  /**
+   * Everything the Home screen shows.
+   * due: active customers with next_followup_date <= today, most overdue first (overdue = days late).
+   * noDate: active customers with no next follow-up date (they would otherwise be forgotten).
+   * birthdaysToday / birthdaysTomorrow: any stage.
+   * month: this calendar month's new leads, deals closed, total commission.
+   */
+  function dashboard(customers, deals, settings, todayIso) {
+    var tomorrow = addDays(todayIso, 1), ym = todayIso.slice(0, 7);
+    var due = [], noDate = [], bToday = [], bTomorrow = [], newLeads = 0;
+    (customers || []).forEach(function (c) {
+      var active = !isFinalStage(c.stage, settings);
+      if (active) {
+        if (!c.next_followup_date) noDate.push(c);
+        else if (c.next_followup_date <= todayIso) due.push({ customer: c, overdue: daysBetween(c.next_followup_date, todayIso) });
+      }
+      if (birthdayOn(c.birthday, todayIso)) bToday.push(c);
+      else if (birthdayOn(c.birthday, tomorrow)) bTomorrow.push(c);
+      if (String(c.created_at || '').slice(0, 7) === ym) newLeads++;
+    });
+    due.sort(function (a, b) { return b.overdue - a.overdue; });
+    var dealsClosed = 0, commission = 0;
+    (deals || []).forEach(function (d) {
+      if (String(d.closed_date || '').slice(0, 7) !== ym) return;
+      dealsClosed++;
+      commission += Number(d.commission_amount) || 0;
+    });
+    return {
+      due: due, noDate: noDate, birthdaysToday: bToday, birthdaysTomorrow: bTomorrow,
+      month: { newLeads: newLeads, dealsClosed: dealsClosed, commission: Math.round(commission * 100) / 100 }
+    };
+  }
+
+  // ---------------------------------------------------------------- templates
+  /** Fills {nickname} {full_name} {missing_docs} {my_name} {company}. Unknown {tags} are left as typed. */
+  function fillTemplate(body, c, settings) {
+    c = c || {};
+    var miss = missingInfo(c, settings);
+    var vars = {
+      nickname: trim(c.nickname) || trim(c.full_name),
+      full_name: trim(c.full_name) || trim(c.nickname),
+      missing_docs: miss.docs.map(function (d) { return '- ' + d; }).join('\n'),
+      my_name: settings.profile_name || '',
+      company: settings.company || ''
+    };
+    return String(body || '').replace(/\{(\w+)\}/g, function (m, k) { return k in vars ? vars[k] : m; });
+  }
+
+  /** wa.me link. phone must already be 60XXXXXXXXX. */
+  function waLink(phone, text) {
+    return 'https://wa.me/' + phone + (text ? '?text=' + encodeURIComponent(text) : '');
+  }
+
+  /** RM1,234 or RM1,234.50 (no toLocaleString: it differs between browsers and Apps Script). */
+  function fmtRM(n) {
+    var v = Math.round((Number(n) || 0) * 100) / 100, neg = v < 0;
+    v = Math.abs(v);
+    var whole = Math.floor(v), cents = Math.round((v - whole) * 100);
+    var s = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (neg ? '-' : '') + 'RM' + s + (cents ? '.' + (cents < 10 ? '0' : '') + cents : '');
+  }
+
+  // ---------------------------------------------------------------- commission
+  function money(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+  function rate(n) { return Math.round((Number(n) || 0) * 1e10) / 1e10; } // kills float noise like 0.07000000000000002
+  function pct(r) { return (Math.round(r * 10000) / 100) + '%'; }
+  function num(v) { return v === '' || v == null || isNaN(Number(v)) ? null : Number(v); }
+
+  /**
+   * Commission for one closed deal.
+   * input: { loan_amount, total_rate, base_rate, costing_rate, fee_amount, commission_amount } (rates as decimals, 0.08 = 8%)
+   * Modes (settings.commission[product].mode):
+   *   tiered — commission = L x base x base_payout + sum over tiers of L x tier x payout.
+   *            Markup above base fills tiers in order (width null = no limit).
+   *            Costing is taken from the tiers in costing_order (highest_tier_first | lowest_tier_first).
+   *   fixed  — commission = amount; fee = L x total_rate.
+   *   manual — fee and commission typed in.
+   * Returns { ok, error?, warnings, mode, fee, commission, total_rate, base_rate, costing_rate, breakdown: { lines } }.
+   */
+  function calcCommission(product, input, settings) {
+    input = input || {};
+    var cfg = ((settings && settings.commission) || {})[product];
+    var warnings = [];
+    function bad(msg) { return { ok: false, error: msg, warnings: warnings }; }
+    if (!product) return bad('Please choose a product.');
+    if (!cfg) return bad('No commission rule for product "' + product + '". Add one in Settings.');
+    var Lamt = num(input.loan_amount);
+    if (!(Lamt > 0)) return bad('Please enter the loan amount.');
+    var total = num(input.total_rate);
+
+    if (cfg.mode === 'manual') {
+      var fee = num(input.fee_amount), com = num(input.commission_amount);
+      if (fee === null || fee < 0) return bad('Please enter the fee amount.');
+      if (com === null || com < 0) return bad('Please enter your commission amount.');
+      return {
+        ok: true, mode: 'manual', warnings: warnings, fee: money(fee), commission: money(com),
+        total_rate: total, base_rate: null, costing_rate: null,
+        breakdown: { mode: 'manual', lines: [{ label: 'Entered manually', commission: money(com) }] }
+      };
+    }
+
+    if (cfg.mode === 'fixed') {
+      if (total !== null && total < 0) return bad('Total rate cannot be negative.');
+      var amt = money(cfg.amount);
+      return {
+        ok: true, mode: 'fixed', warnings: warnings, fee: total === null ? 0 : money(Lamt * total), commission: amt,
+        total_rate: total, base_rate: null, costing_rate: null,
+        breakdown: { mode: 'fixed', lines: [{ label: 'Fixed commission for ' + product, commission: amt }] }
+      };
+    }
+
+    if (cfg.mode !== 'tiered') return bad('Unknown commission mode "' + cfg.mode + '" for ' + product + '.');
+    if (total === null) return bad('Please enter the total rate.');
+    if (total < 0) return bad('Total rate cannot be negative.');
+    if (cfg.max_total_rate != null && rate(total) > rate(cfg.max_total_rate)) {
+      return bad('Total rate for ' + product + ' cannot be above ' + pct(cfg.max_total_rate) + '.');
+    }
+    var base = cfg.base_rate_editable && num(input.base_rate) !== null ? num(input.base_rate) : Number(cfg.base_rate) || 0;
+    var costing = num(input.costing_rate) || 0;
+    if (base < 0 || costing < 0) return bad('Rates cannot be negative.');
+
+    // 1. fill the tiers with the markup above base
+    var markup = Math.max(rate(total - base), 0), left = markup;
+    var tiers = (cfg.tiers || []).map(function (tr) {
+      var w = tr.width == null ? Infinity : Number(tr.width);
+      var take = rate(Math.min(left, w));
+      left = rate(left - take);
+      return { raw: take, rate: take, payout: Number(tr.payout) || 0 };
+    });
+    // 2. take costing out of the tiers
+    var order = tiers.map(function (x, i) { return i; });
+    if (cfg.costing_order !== 'lowest_tier_first') order.reverse();
+    var c = costing;
+    order.forEach(function (i) {
+      var cut = Math.min(c, tiers[i].rate);
+      tiers[i].rate = rate(tiers[i].rate - cut);
+      c = rate(c - cut);
+    });
+    if (c > 0) warnings.push('Costing (' + pct(costing) + ') is more than the markup (' + pct(markup) + '). Only the base commission is paid.');
+
+    var lines = [{
+      label: 'Base ' + pct(base) + ' x ' + pct(cfg.base_payout),
+      amount: money(Lamt * base), commission: money(Lamt * base * cfg.base_payout)
+    }];
+    tiers.forEach(function (tr, i) {
+      if (!tr.raw && !tr.rate) return;
+      lines.push({
+        label: (tiers.length > 1 ? 'Tier ' + (i + 1) + ' markup ' : 'Markup ') + pct(tr.rate) +
+          (tr.rate !== tr.raw ? ' (' + pct(tr.raw) + ' less costing)' : '') + ' x ' + pct(tr.payout),
+        amount: money(Lamt * tr.rate), commission: money(Lamt * tr.rate * tr.payout)
+      });
+    });
+    var commission = money(lines.reduce(function (a, l) { return a + l.commission; }, 0));
+    return {
+      ok: true, mode: 'tiered', warnings: warnings, fee: money(Lamt * total), commission: commission,
+      total_rate: total, base_rate: base, costing_rate: costing,
+      breakdown: { mode: 'tiered', markup: markup, lines: lines }
+    };
+  }
+
+  // ---------------------------------------------------------------- stats
+  /** Label used to group by where the customer came from. */
+  function sourceKey(c, settings) {
+    if (!c || !c.lead_source) return 'Unknown';
+    return c.lead_source === settings.platform_for && c.platform ? c.lead_source + ' · ' + c.platform : c.lead_source;
+  }
+
+  /**
+   * period: { type: 'month', value: 'YYYY-MM' } | { type: 'year', value: 'YYYY' }
+   * Returns totals, byProduct, bySource (deals + new leads per source), list (newest first).
+   */
+  function stats(deals, customers, settings, period) {
+    var prefix = String(period && period.value || '');
+    var inPeriod = function (d) { return String(d || '').slice(0, prefix.length) === prefix; };
+    var byCust = {};
+    (customers || []).forEach(function (c) { byCust[c.id] = c; });
+    var list = (deals || []).filter(function (d) { return inPeriod(d.closed_date); })
+      .sort(function (a, b) { return a.closed_date < b.closed_date ? 1 : a.closed_date > b.closed_date ? -1 : 0; });
+
+    var totals = { deals: 0, loan: 0, fee: 0, commission: 0 }, prod = {}, src = {};
+    function bucket(map, key) { return map[key] || (map[key] = { key: key, deals: 0, loan: 0, fee: 0, commission: 0, leads: 0 }); }
+    list.forEach(function (d) {
+      var amt = { loan: Number(d.loan_amount) || 0, fee: Number(d.fee_amount) || 0, commission: Number(d.commission_amount) || 0 };
+      [totals, bucket(prod, d.product || 'Unknown'), bucket(src, sourceKey(byCust[d.customer_id], settings))].forEach(function (b) {
+        b.deals++; b.loan += amt.loan; b.fee += amt.fee; b.commission += amt.commission;
+      });
+    });
+    (customers || []).forEach(function (c) { if (inPeriod(c.created_at)) bucket(src, sourceKey(c, settings)).leads++; });
+
+    function finish(map) {
+      return Object.keys(map).map(function (k) {
+        var b = map[k];
+        b.loan = money(b.loan); b.fee = money(b.fee); b.commission = money(b.commission);
+        return b;
+      }).sort(function (a, b) { return b.commission - a.commission || b.deals - a.deals || b.leads - a.leads; });
+    }
+    totals.loan = money(totals.loan); totals.fee = money(totals.fee); totals.commission = money(totals.commission);
+    return { totals: totals, byProduct: finish(prod), bySource: finish(src), list: list };
+  }
+
+  // ---------------------------------------------------------------- CSV import (Google Contacts)
+  /** RFC 4180 CSV -> array of rows. Handles quotes, "" escapes, commas/new lines inside quotes, BOM, CRLF. */
+  function parseCSV(text) {
+    text = String(text || '').replace(/^\uFEFF/, '');
+    var rows = [], row = [], cell = '', q = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (q) {
+        if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+        else cell += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === ',') { row.push(cell); cell = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        row.push(cell); rows.push(row); row = []; cell = '';
+      } else cell += ch;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter(function (r) { return r.some(function (x) { return x !== ''; }); });
+  }
+
+  /**
+   * Reads a Google Contacts CSV (old or new export format).
+   * Keeps contacts whose name starts with prefix (case-insensitive; '' = everyone) and strips it.
+   * existingPhones: phones (60...) already in the CRM.
+   * Returns { items: [{ full_name, nickname, phone }], skipped: [{ name, reason }], total, noPrefix, error? }
+   */
+  function contactsFromCSV(text, prefix, existingPhones) {
+    var rows = parseCSV(text);
+    var out = { items: [], skipped: [], total: 0, noPrefix: 0 };
+    if (rows.length < 2) { out.error = 'The file is empty.'; return out; }
+    var h = rows[0].map(function (x) { return trim(x).toLowerCase(); });
+    function col(names) { for (var i = 0; i < names.length; i++) { var k = h.indexOf(names[i]); if (k !== -1) return k; } return -1; }
+    var cName = col(['name']), cFirst = col(['first name', 'given name']), cMid = col(['middle name', 'additional name']),
+      cLast = col(['last name', 'family name']), cNick = col(['nickname']), cFile = col(['file as']);
+    var phoneCols = [];
+    h.forEach(function (x, i) {
+      var m = x.match(/^phone (\d+) - value$/);
+      if (m) phoneCols.push({ value: i, label: col(['phone ' + m[1] + ' - label', 'phone ' + m[1] + ' - type']) });
+    });
+    if ((cName === -1 && cFirst === -1 && cLast === -1) || !phoneCols.length) {
+      out.error = 'This does not look like a Google Contacts CSV (no name or phone columns).';
+      return out;
+    }
+    var pre = trim(prefix).toLowerCase(), seen = {};
+    (existingPhones || []).forEach(function (p) { seen[p] = 'crm'; });
+
+    rows.slice(1).forEach(function (r) {
+      var get = function (i) { return i === -1 ? '' : trim(r[i]); };
+      var name = get(cName) || [get(cFirst), get(cMid), get(cLast)].filter(Boolean).join(' ') || get(cFile);
+      if (!name) return;
+      out.total++;
+      if (pre && name.toLowerCase().indexOf(pre) !== 0) { out.noPrefix++; return; }
+      var clean = trim(name.slice(pre.length).replace(/^[\s\-_:.|,]+/, ''));
+      if (!clean) { out.skipped.push({ name: name, reason: 'No name after the prefix' }); return; }
+
+      // mobile numbers first, then the rest; a cell can hold several numbers separated by ":::"
+      var nums = [];
+      phoneCols.forEach(function (pc) {
+        var isMobile = /mobile|cell|hp/i.test(get(pc.label));
+        get(pc.value).split(':::').forEach(function (v) {
+          var p = normalizePhone(v);
+          if (p) nums.push({ p: p, rank: isMobile || /^601/.test(p) ? 0 : 1 });
+        });
+      });
+      nums.sort(function (a, b) { return a.rank - b.rank; });
+      if (!nums.length) { out.skipped.push({ name: clean, reason: 'No valid Malaysian phone' }); return; }
+      var phone = nums[0].p;
+      if (seen[phone]) {
+        out.skipped.push({ name: clean, reason: seen[phone] === 'crm' ? 'Already in your CRM' : 'Duplicate in this file' });
+        return;
+      }
+      seen[phone] = 'file';
+      out.items.push({ full_name: clean, nickname: get(cNick), phone: phone });
+    });
+    return out;
+  }
+
+  // ---------------------------------------------------------------- settings validation
+  /**
+   * Cleans and checks a full settings object before it is saved.
+   * Returns { ok, errors: [...], settings } (settings is the cleaned copy).
+   */
+  function normalizeSettings(input) {
+    var s = parseJSON(JSON.stringify(input || {}), {});
+    var errors = [];
+    function list(key, label, required) {
+      var seen = {}, outL = [];
+      (Array.isArray(s[key]) ? s[key] : []).forEach(function (v) {
+        v = trim(v);
+        if (v && !seen[v.toLowerCase()]) { seen[v.toLowerCase()] = 1; outL.push(v); }
+      });
+      if (required && !outL.length) errors.push(label + ': add at least one.');
+      s[key] = outL;
+      return outL;
+    }
+    function keywords(key, label, values) {
+      var outK = {};
+      Object.keys(s[key] || {}).forEach(function (k) {
+        var kk = trim(k).toLowerCase(), v = trim(s[key][k]);
+        if (!kk) return;
+        if (values.indexOf(v) === -1) errors.push(label + ' keyword "' + kk + '" points to "' + v + '", which is not in the list.');
+        else outK[kk] = v;
+      });
+      s[key] = outK;
+    }
+    function intIn(key, label, lo, hi) {
+      var n = Number(s[key]);
+      if (!(n === Math.floor(n) && n >= lo && n <= hi)) errors.push(label + ' must be a whole number of days from ' + lo + ' to ' + hi + '.');
+      else s[key] = n;
+    }
+    function frac(v) { return typeof v === 'number' && v >= 0 && v <= 1; }
+
+    s.profile_name = trim(s.profile_name);
+    s.company = trim(s.company);
+    if (!s.profile_name) errors.push('Your name is required.');
+
+    var products = list('products', 'Products', true);
+    keywords('product_keywords', 'Product', products);
+    var leadSources = list('lead_sources', 'Lead sources', true);
+    keywords('lead_source_keywords', 'Lead source', leadSources);
+    var platforms = list('platforms', 'Platforms', false);
+    keywords('platform_keywords', 'Platform', platforms);
+    s.referral_source = trim(s.referral_source);
+    if (s.referral_source && leadSources.indexOf(s.referral_source) === -1) errors.push('Referral lead source "' + s.referral_source + '" is not in the lead source list.');
+    s.platform_for = trim(s.platform_for);
+    if (s.platform_for && leadSources.indexOf(s.platform_for) === -1) errors.push('"Platform is for" must be one of the lead sources.');
+    var incomes = list('income_types', 'Income types', true);
+    var stages = list('stages', 'Stages', true);
+
+    s.final_stages = (Array.isArray(s.final_stages) ? s.final_stages : []).map(trim).filter(Boolean);
+    s.final_stages.forEach(function (x) { if (stages.indexOf(x) === -1) errors.push('Final stage "' + x + '" is not in the stage list.'); });
+    s.closed_stage = trim(s.closed_stage);
+    if (stages.indexOf(s.closed_stage) === -1) errors.push('Closed stage "' + s.closed_stage + '" is not in the stage list.');
+    else if (s.final_stages.indexOf(s.closed_stage) === -1) s.final_stages.push(s.closed_stage);
+    if (stages.length && s.final_stages.length >= stages.length) errors.push('At least one stage must not be final.');
+    s.final_stages = stages.filter(function (x) { return s.final_stages.indexOf(x) !== -1; }); // keep stage order
+
+    var docs = {};
+    incomes.forEach(function (it) {
+      var l = (s.doc_checklists || {})[it];
+      docs[it] = (Array.isArray(l) ? l : []).map(trim).filter(Boolean);
+    });
+    s.doc_checklists = docs;
+
+    intIn('first_followup_days', 'First follow-up', 0, 365);
+    intIn('default_next_days', 'Default next follow-up', 1, 365);
+    s.csv_prefix = trim(s.csv_prefix);
+
+    var com = {};
+    products.forEach(function (p) {
+      var c = (s.commission || {})[p] || { mode: 'manual' };
+      var bad = function (msg) { errors.push('Commission ' + p + ': ' + msg); };
+      if (c.mode === 'manual') com[p] = { mode: 'manual' };
+      else if (c.mode === 'fixed') {
+        if (!(typeof c.amount === 'number' && c.amount >= 0)) bad('enter the fixed amount.');
+        com[p] = { mode: 'fixed', amount: c.amount };
+      } else if (c.mode === 'tiered') {
+        if (!frac(c.base_rate)) bad('base rate must be 0-100%.');
+        if (!frac(c.base_payout)) bad('base payout must be 0-100%.');
+        if (c.max_total_rate != null && !frac(c.max_total_rate)) bad('max total rate must be 0-100% or empty.');
+        var tiers = Array.isArray(c.tiers) ? c.tiers : [];
+        if (!tiers.length) bad('add at least one tier.');
+        tiers.forEach(function (tr, i) {
+          if (tr.width == null && i !== tiers.length - 1) bad('only the last tier can have no limit.');
+          if (tr.width != null && !(typeof tr.width === 'number' && tr.width > 0 && tr.width <= 1)) bad('tier ' + (i + 1) + ' width must be above 0%.');
+          if (!frac(tr.payout)) bad('tier ' + (i + 1) + ' payout must be 0-100%.');
+        });
+        com[p] = {
+          mode: 'tiered', base_rate: c.base_rate, base_rate_editable: !!c.base_rate_editable, base_payout: c.base_payout,
+          max_total_rate: c.max_total_rate == null ? null : c.max_total_rate,
+          tiers: tiers.map(function (tr) { return { width: tr.width == null ? null : tr.width, payout: tr.payout }; }),
+          costing_order: c.costing_order === 'lowest_tier_first' ? 'lowest_tier_first' : 'highest_tier_first'
+        };
+      } else bad('unknown mode "' + c.mode + '".');
+    });
+    s.commission = com;
+    return { ok: !errors.length, errors: errors, settings: s };
+  }
+
+  return {
+    defaultSettings: defaultSettings,
+    parseCSV: parseCSV,
+    contactsFromCSV: contactsFromCSV,
+    normalizeSettings: normalizeSettings,
+    calcCommission: calcCommission,
+    sourceKey: sourceKey,
+    stats: stats,
+    money: money,
+    birthdayOn: birthdayOn,
+    dashboard: dashboard,
+    fillTemplate: fillTemplate,
+    waLink: waLink,
+    fmtRM: fmtRM,
+    cleanPlatform: cleanPlatform,
+    parseJSON: parseJSON,
+    isISODate: isISODate,
+    addDays: addDays,
+    daysBetween: daysBetween,
+    fmtDMY: fmtDMY,
+    normalizePhone: normalizePhone,
+    formatPhone: formatPhone,
+    parseIC: parseIC,
+    parseQuickAdd: parseQuickAdd,
+    isFinalStage: isFinalStage,
+    missingInfo: missingInfo
+  };
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
+
+</script>
+
+  <script>
+/* App.html — the whole single-page UI (vanilla JS, no libraries). */
+(function () {
+  'use strict';
+  var L = Logic;
+
+  // ------------------------------------------------------------ state
+  var S = {
+    settings: null,
+    customers: [],
+    templates: [],
+    followups: [],
+    deals: [],
+    queue: null,                // Queue mode: { ids, i, templateId, title, step, text, sent, skipped }
+    picking: null,
+    statsPeriod: null,          // { type: 'month'|'year', value }              // list multi-select: array of ids, or null when off
+    view: 'home',
+    params: {},
+    addMode: 'quick',
+    draft: null,                // customer being added (survives tab switches)
+    filters: { q: '', stage: '', product: '', income_type: '', lead_source: '', platform: '', missing: false }
+  };
+  var $app = document.getElementById('app');
+  var $title = document.getElementById('title');
+  var $back = document.getElementById('backBtn');
+  var $tabbar = document.getElementById('tabbar');
+
+  // ------------------------------------------------------------ helpers
+  function today() {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function opts(list, selected, blankLabel) {
+    var html = blankLabel != null ? '<option value="">' + esc(blankLabel) + '</option>' : '';
+    return html + list.map(function (v) {
+      return '<option' + (v === selected ? ' selected' : '') + '>' + esc(v) + '</option>';
+    }).join('');
+  }
+  function call(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      r[fn].apply(r, args);
+    });
+  }
+  var toastTimer;
+  function toast(msg, isErr) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'show' + (isErr ? ' err' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.className = ''; }, isErr ? 4500 : 2600);
+  }
+  function busy(on) { document.getElementById('busy').hidden = !on; }
+
+  /** In-app confirm dialog (native confirm() is blocked in some browsers/webviews). */
+  function ask(message, okLabel) {
+    return new Promise(function (resolve) {
+      var wrap = document.createElement('div');
+      wrap.className = 'modal';
+      wrap.innerHTML = '<div class="modal-box" role="dialog" aria-modal="true">' +
+        '<div class="modal-msg">' + esc(message).replace(/\n/g, '<br>') + '</div>' +
+        '<div class="btn-row"><button class="btn" data-a="0">Cancel</button>' +
+        '<button class="btn primary" data-a="1">' + esc(okLabel || 'OK') + '</button></div></div>';
+      wrap.addEventListener('click', function (e) {
+        var b = e.target.closest('button[data-a]');
+        if (!b && e.target !== wrap) return;
+        wrap.remove();
+        resolve(!!b && b.getAttribute('data-a') === '1');
+      });
+      document.body.appendChild(wrap);
+    });
+  }
+  /** Bottom-sheet style modal. Returns { el, close }. Tap outside to close. */
+  function sheet(html, onClose) {
+    var wrap = document.createElement('div');
+    wrap.className = 'modal';
+    wrap.innerHTML = '<div class="modal-box sheet" role="dialog" aria-modal="true">' + html + '</div>';
+    function close() { if (!wrap.parentNode) return; wrap.remove(); if (onClose) onClose(); }
+    wrap.addEventListener('click', function (e) { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
+    document.body.appendChild(wrap);
+    return { el: wrap.querySelector('.modal-box'), close: close };
+  }
+  function quickDays(name) {
+    return '<div class="quick-days" data-for="' + name + '">' + [1, 3, 7, 14, 30].map(function (n) {
+      return '<button type="button" data-days="' + n + '">+' + n + 'd</button>';
+    }).join('') + '</div>';
+  }
+  function bindQuickDays(root, input) {
+    root.querySelector('.quick-days').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-days]');
+      if (!b) return;
+      input.value = L.addDays(today(), +b.getAttribute('data-days'));
+      Array.prototype.forEach.call(root.querySelectorAll('.quick-days button'), function (x) { x.classList.toggle('on', x === b); });
+    });
+  }
+  function overdueText(days) { return days + ' day' + (days > 1 ? 's' : '') + ' overdue'; }
+  function fmtStamp(s) { s = String(s || ''); return L.fmtDMY(s.slice(0, 10)) + (s.length > 10 ? ' ' + s.slice(11, 16) : ''); }
+  function templateByName(name) {
+    var n = name.toLowerCase();
+    return S.templates.filter(function (x) { return String(x.name).toLowerCase() === n; })[0] ||
+      S.templates.filter(function (x) { return String(x.name).toLowerCase().indexOf(n.split(' ')[0]) !== -1; })[0];
+  }
+
+  // ------------------------------------------------------------ log follow-up (form used in a modal and in Queue mode)
+  function logFormHtml(c, note) {
+    var s = S.settings;
+    return '<label class="f"><span>What happened?</span><textarea id="lfNote" rows="3" placeholder="e.g. Called, waiting for payslips">' + esc(note || '') + '</textarea></label>' +
+      '<label class="f"><span>Stage</span><select id="lfStage">' + opts(s.stages, c.stage) + '</select><div class="hint" id="lfStHint"></div></label>' +
+      '<label class="f" id="lfDateBox"><span>Next follow-up</span><input type="date" id="lfDate" min="' + today() + '">' + quickDays('lf') +
+      '<div class="hint">If you leave this empty: ' + (Number(s.default_next_days) || 7) + ' days from today.</div></label>';
+  }
+  /** Wires the form inside el; saveBtn saves it. onSaved(customer) after a successful save. */
+  function bindLogForm(el, c, saveBtn, onSaved) {
+    var s = S.settings, st = el.querySelector('#lfStage'), date = el.querySelector('#lfDate');
+    bindQuickDays(el, date);
+    function checkStage() {
+      var fin = isFinal(st.value), h = el.querySelector('#lfStHint');
+      el.querySelector('#lfDateBox').hidden = fin;
+      h.className = 'hint';
+      h.textContent = fin ? 'Final stage: follow-up reminders will stop.' : '';
+    }
+    st.onchange = function () {
+      if (st.value === s.closed_stage && c.stage !== s.closed_stage) {
+        st.value = c.stage; checkStage();
+        openDealForm(c, { onSaved: onSaved }); // closing the deal counts as this follow-up
+        return;
+      }
+      checkStage();
+    };
+    checkStage();
+    saveBtn.onclick = function () {
+      busy(true);
+      call('logFollowUp', { customer_id: c.id, note: el.querySelector('#lfNote').value, stage_after: st.value, next_followup_date: date.value })
+        .then(function (res) {
+          busy(false);
+          if (!res.ok) { toast(res.error, true); return; }
+          upsertLocal(res.customer);
+          S.followups.push(res.followup);
+          toast(res.defaulted ? 'Next follow-up set to ' + (Number(s.default_next_days) || 7) + ' days from today'
+            : res.customer.next_followup_date ? 'Saved. Next: ' + L.fmtDMY(res.customer.next_followup_date) : 'Saved');
+          onSaved(res.customer);
+        }).catch(fail);
+    };
+  }
+  /** opts: { note, onDone(customer) } */
+  function openLogFollowUp(c, o) {
+    o = o || {};
+    var m = sheet('<div class="sheet-title">Log follow-up — ' + esc(c.nickname || c.full_name) + '</div>' + logFormHtml(c, o.note) +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="lfSave">Save</button></div>');
+    bindLogForm(m.el, c, m.el.querySelector('#lfSave'), function (cust) {
+      m.close();
+      if (o.onDone) o.onDone(cust); else render();
+    });
+  }
+
+  // ------------------------------------------------------------ WhatsApp message
+  function templateById(id) { return S.templates.filter(function (x) { return x.id === id; })[0]; }
+  function templateByName(name) {
+    var n = String(name || '').toLowerCase();
+    if (!n) return null;
+    return S.templates.filter(function (x) { return String(x.name).toLowerCase() === n; })[0] ||
+      S.templates.filter(function (x) { return String(x.name).toLowerCase().indexOf(n.split(' ')[0]) !== -1; })[0] || null;
+  }
+  function tplSelect(id, selectedId) {
+    return '<select id="' + id + '"><option value="">— No template (blank) —</option>' + S.templates.map(function (x) {
+      return '<option value="' + esc(x.id) + '"' + (x.id === selectedId ? ' selected' : '') + '>' + esc(x.name) + '</option>';
+    }).join('') + '</select>';
+  }
+  function tplText(tplId, c) { var x = templateById(tplId); return x ? L.fillTemplate(x.body, c, S.settings) : ''; }
+
+  /**
+   * Pre-filled, editable message -> wa.me, then "Sent?".
+   * opts: { template (default name), title, afterSent(text, templateName) }
+   */
+  function openMessage(c, o) {
+    if (!c.phone) { toast('No phone number for this customer.', true); return; }
+    var tpl = templateByName(o.template);
+    var m = sheet(
+      '<div class="sheet-title">' + esc(o.title) + ' — ' + esc(c.nickname || c.full_name) + '</div>' +
+      '<label class="f"><span>Template</span>' + tplSelect('msgTpl', tpl ? tpl.id : '') + '</label>' +
+      '<label class="f"><span>Message (edit before sending)</span><textarea id="msgText" rows="8">' + esc(tpl ? tplText(tpl.id, c) : '') + '</textarea>' +
+      '<div class="hint">Photos or PDFs: attach them inside WhatsApp.</div></label>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn wa" id="msgGo">Open WhatsApp</button></div>');
+    var sel = m.el.querySelector('#msgTpl'), box = m.el.querySelector('#msgText');
+    sel.onchange = function () { box.value = tplText(sel.value, c); };
+    m.el.querySelector('#msgGo').onclick = function () {
+      var text = box.value, used = templateById(sel.value);
+      window.open(L.waLink(c.phone, text), '_blank');
+      m.close();
+      if (o.afterSent) ask('Sent?', 'Yes, sent').then(function (yes) { if (yes) o.afterSent(text, used ? used.name : ''); });
+    };
+  }
+
+  function fail(err) { busy(false); toast((err && err.message) || String(err), true); }
+
+  function displayName(c) {
+    if (!c) return '';
+    if (c.full_name && c.nickname) return c.full_name + ' (' + c.nickname + ')';
+    return c.full_name || c.nickname || '(no name)';
+  }
+  function byId(id) { return S.customers.filter(function (c) { return c.id === id; })[0]; }
+  function byPhone(phone) { return S.customers.filter(function (c) { return phone && c.phone === phone; })[0]; }
+  function upsertLocal(c) {
+    var i = S.customers.findIndex(function (x) { return x.id === c.id; });
+    if (i === -1) S.customers.push(c); else S.customers[i] = c;
+  }
+  function isFinal(stage) { return L.isFinalStage(stage, S.settings); }
+
+  // ------------------------------------------------------------ navigation
+  var TITLES = { home: 'Home', list: 'Customers', add: 'Add Customer', detail: 'Customer', edit: 'Edit Customer', stats: 'Stats', settings: 'Settings', wizard: 'Welcome',
+    queue: 'Follow-up Queue', templates: 'WhatsApp Templates', template: 'Edit Template',
+    set: 'Settings', csv: 'Import Google Contacts', backup: 'Backup & Restore' };
+  var TOP_LEVEL = ['home', 'list', 'add', 'stats', 'settings'];
+
+  // The app keeps its own page stack: history.back() inside the Apps Script
+  // iframe often does nothing on phones (home-screen app, after a reload).
+  var NAV = [];
+  function go(view, params, replace) {
+    S.view = view;
+    S.params = params || {};
+    var state = { view: view, params: S.params };
+    if (TOP_LEVEL.indexOf(view) !== -1) NAV = [state];
+    else if (replace && NAV.length) NAV[NAV.length - 1] = state;
+    else NAV.push(state);
+    try {
+      if (replace) google.script.history.replace(state, {}, '');
+      else google.script.history.push(state, {}, '');
+    } catch (e) { /* history API not available in preview */ }
+    render();
+    window.scrollTo(0, 0);
+  }
+  try {
+    google.script.history.setChangeHandler(function (e) {
+      if (!e.state || !e.state.view || !S.settings) return;
+      if (NAV.length > 1) NAV.pop();
+      S.view = e.state.view;
+      S.params = e.state.params || {};
+      render();
+    });
+  } catch (e) {}
+
+  function parentOf(view, params) {
+    if (view === 'edit' && params.id && byId(params.id)) return { view: 'detail', params: { id: params.id } };
+    if (view === 'template') return { view: 'templates', params: {} };
+    if (['templates', 'set', 'csv', 'backup'].indexOf(view) !== -1) return { view: 'settings', params: {} };
+    if (view === 'queue') return { view: 'home', params: {} };
+    return { view: 'list', params: {} };
+  }
+  function goBack() {
+    var prev;
+    if (NAV.length > 1) { NAV.pop(); prev = NAV[NAV.length - 1]; }
+    else { prev = parentOf(S.view, S.params || {}); NAV = [prev]; }
+    if (prev.view === 'detail' && !byId(prev.params.id)) prev = { view: 'list', params: {} };
+    S.view = prev.view;
+    S.params = prev.params || {};
+    try { google.script.history.replace({ view: S.view, params: S.params }, {}, ''); } catch (e) {}
+    render();
+    window.scrollTo(0, 0);
+  }
+  $back.addEventListener('click', goBack);
+  $tabbar.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-view]');
+    if (b) go(b.getAttribute('data-view'));
+  });
+
+  function render() {
+    var v = S.view;
+    $title.textContent = TITLES[v] || 'Customer CRM';
+    $back.hidden = TOP_LEVEL.indexOf(v) !== -1 || v === 'wizard';
+    $tabbar.hidden = v === 'wizard';
+    Array.prototype.forEach.call($tabbar.querySelectorAll('button'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-view') === v);
+    });
+    ({ wizard: viewWizard, home: viewHome, list: viewList, add: viewAdd, detail: viewDetail, edit: viewEdit,
+       stats: viewStats, settings: viewSettings, queue: viewQueue, templates: viewTemplates, template: viewTemplate,
+       set: viewSetPage, csv: viewCsv, backup: viewBackup })[v]();
+  }
+
+  // ------------------------------------------------------------ boot
+  function boot(data) {
+    if (!data.setupDone) { S.view = 'wizard'; render(); return; }
+    S.settings = data.settings;
+    S.customers = data.customers || [];
+    S.templates = data.templates || [];
+    S.followups = data.followups || [];
+    S.deals = data.deals || [];
+    go('home', {}, true);
+  }
+  call('getBootstrap').then(boot).catch(function (err) {
+    $app.innerHTML = '<div class="card"><b>Could not load the app.</b><p class="small">' + esc(err.message || err) + '</p>' +
+      '<button class="btn primary block" onclick="location.reload()">Try again</button></div>';
+  });
+
+  // ------------------------------------------------------------ wizard
+  function viewWizard() {
+    $app.innerHTML =
+      '<div class="card wizard">' +
+      '<h2>Welcome! Let\'s set up your CRM</h2>' +
+      '<p class="muted small">This creates the tabs in your Google Sheet. Your data stays in your own Google account.</p>' +
+      '<label class="f"><span>Your name</span><input type="text" id="wName" autocomplete="name" placeholder="Used in WhatsApp templates as {my_name}"></label>' +
+      '<label class="f"><span>Company name</span><input type="text" id="wCompany" autocomplete="organization" placeholder="Used as {company}"></label>' +
+      '<button class="btn primary block" id="wGo">Set up</button>' +
+      '</div>' +
+      '<div class="card small"><b>Moving from an older copy?</b><div class="muted">Restore a backup file instead of setting up from scratch.</div>' +
+      '<label class="btn block" style="margin-top:10px">Restore from backup file<input type="file" id="wRestore" accept=".json,application/json" hidden></label></div>';
+    document.getElementById('wRestore').onchange = function (e) {
+      readBackupFile(e.target.files[0], function (payload) { restoreBackup(payload, false); });
+    };
+    document.getElementById('wGo').onclick = function () {
+      var name = document.getElementById('wName').value.trim();
+      if (!name) { toast('Please enter your name.', true); return; }
+      busy(true);
+      call('runSetup', { profile_name: name, company: document.getElementById('wCompany').value.trim() })
+        .then(function (data) { busy(false); toast('Setup complete'); boot(data); })
+        .catch(fail);
+    };
+  }
+
+  // ------------------------------------------------------------ home (dashboard)
+  function viewHome() {
+    var d = L.dashboard(S.customers, S.deals, S.settings, today());
+    function row(c, right) {
+      return '<div class="due-row" data-id="' + esc(c.id) + '"><div class="due-main"><div class="name">' + esc(displayName(c)) + '</div>' +
+        '<div class="meta">' + (c.product ? '<span class="pill">' + esc(c.product) + '</span>' : '') +
+        '<span class="pill stage">' + esc(c.stage) + '</span>' + (right || '') + '</div></div>';
+    }
+    var dueHtml = d.due.length
+      ? d.due.map(function (x) {
+          return row(x.customer, x.overdue > 0 ? '<span class="pill over">' + overdueText(x.overdue) + '</span>' : '<span class="pill">Today</span>') +
+            '<button class="btn small-btn" data-log="' + esc(x.customer.id) + '">Log</button></div>';
+        }).join('')
+      : '<div class="hint ok">All caught up. Nothing due today.</div>';
+    function bdays(list, when) {
+      return list.map(function (c) {
+        return '<div class="due-row" data-id="' + esc(c.id) + '"><div class="due-main"><div class="name">🎂 ' + esc(displayName(c)) + '</div>' +
+          '<div class="meta"><span class="pill">' + when + '</span></div></div>' +
+          (c.phone ? '<button class="btn wa small-btn" data-bday="' + esc(c.id) + '">Send Birthday Wish</button>' : '') + '</div>';
+      }).join('');
+    }
+    var bHtml = bdays(d.birthdaysToday, 'Today') + bdays(d.birthdaysTomorrow, 'Tomorrow');
+
+    $app.innerHTML = '<div id="home">' +
+      '<div class="muted small" style="margin:2px 4px 8px">Hello' + (S.settings.profile_name ? ', ' + esc(S.settings.profile_name) : '') + ' · ' + L.fmtDMY(today()) + '</div>' +
+      queueButton(d.due) +
+      '<div class="section-title" style="margin-top:0">Follow Up Today (' + d.due.length + ')</div>' +
+      '<div class="card" id="hDue">' + dueHtml + '</div>' +
+      (bHtml ? '<div class="section-title">Birthdays</div><div class="card" id="hBday">' + bHtml + '</div>' : '') +
+      '<div class="section-title">This month</div>' +
+      '<div class="tiles"><div class="tile"><b>' + d.month.newLeads + '</b><span>New leads</span></div>' +
+      '<div class="tile"><b>' + d.month.dealsClosed + '</b><span>Deals closed</span></div>' +
+      '<div class="tile"><b>' + esc(L.fmtRM(d.month.commission)) + '</b><span>Commission</span></div></div>' +
+      (d.noDate.length
+        ? '<div class="section-title">No follow-up date (' + d.noDate.length + ')</div>' +
+          '<div class="card" id="hNoDate"><div class="hint warn" style="margin:0 0 6px">Active customers with no reminder. Set a date so they are not forgotten.</div>' +
+          d.noDate.slice(0, 5).map(function (c) { return row(c) + '<button class="btn small-btn" data-log="' + esc(c.id) + '">Log</button></div>'; }).join('') +
+          (d.noDate.length > 5 ? '<div class="muted small" style="padding-top:8px">and ' + (d.noDate.length - 5) + ' more. Use Customers → Has missing info to work through them.</div>' : '') + '</div>'
+        : '') +
+      '<div class="btn-row" style="margin-top:12px"><button class="btn accent" id="hAdd">+ Add customer</button><button class="btn" id="hList">All customers</button></div></div>';
+
+    var qb = document.getElementById('hQueue');
+    if (qb) qb.onclick = function () {
+      if (S.queue && S.queue.i < S.queue.ids.length) { go('queue'); return; }
+      var tpl = templateByName('Follow-up');
+      startQueue(d.due.map(function (x) { return x.customer.id; }), tpl ? tpl.id : '', "Today's follow-ups");
+    };
+    document.getElementById('hAdd').onclick = function () { go('add'); };
+    document.getElementById('hList').onclick = function () { go('list'); };
+    document.getElementById('home').addEventListener('click', function (e) {
+      var lg = e.target.closest('[data-log]'), bd = e.target.closest('[data-bday]'), r = e.target.closest('.due-row[data-id]');
+      if (lg) { openLogFollowUp(byId(lg.getAttribute('data-log'))); return; }
+      if (bd) { openMessage(byId(bd.getAttribute('data-bday')), { template: 'Birthday greeting', title: 'Birthday wish' }); return; }
+      if (r) go('detail', { id: r.getAttribute('data-id') });
+    });
+  }
+
+
+  function queueButton(due) {
+    var q = S.queue;
+    if (q && q.i < q.ids.length) {
+      return '<button class="btn accent block" id="hQueue" style="margin-bottom:12px">Continue queue (' + (q.ids.length - q.i) + ' left)</button>';
+    }
+    return due.length ? '<button class="btn accent block" id="hQueue" style="margin-bottom:12px">▶ Start Today\'s Follow-ups (' + due.length + ')</button>' : '';
+  }
+
+  // ------------------------------------------------------------ closed deal form
+  function dealById(id) { return S.deals.filter(function (d) { return d.id === id; })[0]; }
+  function pctIn(v) { var n = parseFloat(String(v).replace(/[^\d.]/g, '')); return isNaN(n) ? '' : Math.round(n * 1e8) / 1e10; } // "8" -> 0.08
+  function amtIn(v) { var n = parseFloat(String(v).replace(/[^\d.]/g, '')); return isNaN(n) ? '' : n; }
+  function pctOut(r) { return r === '' || r == null ? '' : String(Math.round(Number(r) * 1e6) / 1e4); }
+
+  function breakdownHtml(lines, warnings) {
+    return '<table class="bd">' + (lines || []).map(function (l) {
+      return '<tr><td>' + esc(l.label) + (l.amount != null ? '<div class="muted small">on ' + esc(L.fmtRM(l.amount)) + '</div>' : '') + '</td>' +
+        '<td class="num">' + esc(L.fmtRM(l.commission)) + '</td></tr>';
+    }).join('') + '</table>' +
+    (warnings || []).map(function (w) { return '<div class="hint warn">' + esc(w) + '</div>'; }).join('');
+  }
+
+  /** opts: { onSaved(customer) } */
+  function openDealForm(c, o) {
+    o = o || {};
+    var s = S.settings;
+    var m = sheet(
+      '<div class="sheet-title">Closed deal — ' + esc(c.nickname || c.full_name) + '</div>' +
+      '<div class="two"><label class="f"><span>Product</span><select id="dfProd">' + opts(s.products, c.product, '—') + '</select></label>' +
+      '<label class="f"><span>Closed date</span><input type="date" id="dfDate" value="' + today() + '" max="' + today() + '"></label></div>' +
+      '<label class="f"><span>Loan amount (RM)</span><input type="text" id="dfLoan" inputmode="decimal" placeholder="e.g. 80000"></label>' +
+      '<div id="dfFields"></div>' +
+      '<div class="card deal-result" id="dfResult"></div>' +
+      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="dfSave">Save deal</button></div>');
+    var el = m.el, prod = el.querySelector('#dfProd'), fields = el.querySelector('#dfFields'), out = el.querySelector('#dfResult');
+    var v = function (id) { var x = el.querySelector('#' + id); return x ? x.value : ''; };
+
+    function drawFields() {
+      var cfg = (s.commission || {})[prod.value] || {};
+      var keep = { total: v('dfTotal'), base: v('dfBase'), cost: v('dfCost') };
+      if (cfg.mode === 'tiered') {
+        fields.innerHTML = '<div class="two">' +
+          '<label class="f"><span>Total rate %</span><input type="text" id="dfTotal" inputmode="decimal" value="' + esc(keep.total) + '"' +
+          (cfg.max_total_rate != null ? ' placeholder="max ' + pctOut(cfg.max_total_rate) + '"' : '') + '></label>' +
+          (cfg.base_rate_editable
+            ? '<label class="f"><span>Base rate %</span><input type="text" id="dfBase" inputmode="decimal" value="' + esc(keep.base || pctOut(cfg.base_rate)) + '"></label>'
+            : '<label class="f"><span>Base rate %</span><input type="text" value="' + pctOut(cfg.base_rate) + ' (fixed)" disabled></label>') +
+          '</div><label class="f"><span>Costing rate %</span><input type="text" id="dfCost" inputmode="decimal" value="' + esc(keep.cost || '0') + '"></label>';
+      } else if (cfg.mode === 'fixed') {
+        fields.innerHTML = '<label class="f"><span>Total rate % (for the fee)</span><input type="text" id="dfTotal" inputmode="decimal" value="' + esc(keep.total) + '">' +
+          '<div class="hint">Commission is fixed at ' + esc(L.fmtRM(cfg.amount)) + '.</div></label>';
+      } else if (cfg.mode === 'manual') {
+        fields.innerHTML = '<div class="two"><label class="f"><span>Fee amount (RM)</span><input type="text" id="dfFee" inputmode="decimal"></label>' +
+          '<label class="f"><span>Your commission (RM)</span><input type="text" id="dfCom" inputmode="decimal"></label></div>';
+      } else {
+        fields.innerHTML = prod.value ? '<div class="hint err">No commission rule for ' + esc(prod.value) + '.</div>' : '';
+      }
+      calc();
+    }
+    function input() {
+      return {
+        customer_id: c.id, product: prod.value, closed_date: v('dfDate'),
+        loan_amount: amtIn(v('dfLoan')), total_rate: pctIn(v('dfTotal')), base_rate: pctIn(v('dfBase')),
+        costing_rate: pctIn(v('dfCost')), fee_amount: amtIn(v('dfFee')), commission_amount: amtIn(v('dfCom'))
+      };
+    }
+    function calc() {
+      var r = L.calcCommission(prod.value, input(), s);
+      if (!r.ok) { out.className = 'card deal-result muted'; out.innerHTML = '<div class="small">' + esc(r.error) + '</div>'; return r; }
+      out.className = 'card deal-result';
+      out.innerHTML = '<div class="deal-sum">Fee <b>' + esc(L.fmtRM(r.fee)) + '</b> · Your commission <b>' + esc(L.fmtRM(r.commission)) + '</b></div>' +
+        breakdownHtml(r.breakdown.lines, r.warnings);
+      return r;
+    }
+    prod.onchange = drawFields;
+    el.addEventListener('input', function (e) { if (e.target.id !== 'dfProd') calc(); });
+    drawFields();
+
+    el.querySelector('#dfSave').onclick = function () {
+      var r = calc();
+      if (!r.ok) { toast(r.error, true); return; }
+      busy(true);
+      call('saveDeal', input()).then(function (res) {
+        busy(false);
+        if (!res.ok) { toast(res.error, true); return; }
+        m.close();
+        upsertLocal(res.customer);
+        S.deals.push(res.deal);
+        S.followups.push(res.followup);
+        sheet('<div style="text-align:center;font-size:40px">🎉</div><div class="sheet-title" style="text-align:center">Deal saved</div>' +
+          '<div class="deal-sum" style="text-align:center">Fee <b>' + esc(L.fmtRM(res.result.fee)) + '</b> · Your commission <b>' + esc(L.fmtRM(res.result.commission)) + '</b></div>' +
+          breakdownHtml(res.result.breakdown.lines, res.result.warnings) +
+          '<button class="btn primary block" data-close style="margin-top:12px">OK</button>',
+          function () { if (o.onSaved) o.onSaved(res.customer); });
+      }).catch(fail);
+    };
+  }
+
+  function showDeal(d, o) {
+    if (!d) return;
+    o = o || {};
+    var c = byId(d.customer_id), bd = L.parseJSON(d.breakdown, {});
+    var rates = [];
+    if (d.total_rate !== '') rates.push('Total ' + pctOut(d.total_rate) + '%');
+    if (d.base_rate !== '') rates.push('Base ' + pctOut(d.base_rate) + '%');
+    if (d.costing_rate !== '' && Number(d.costing_rate)) rates.push('Costing ' + pctOut(d.costing_rate) + '%');
+    var m = sheet('<div class="sheet-title">' + esc(d.product) + ' deal — ' + esc(c ? displayName(c) : '(deleted customer)') + '</div>' +
+      '<dl class="kv"><dt>Closed</dt><dd>' + esc(L.fmtDMY(d.closed_date)) + '</dd><dt>Loan</dt><dd>' + esc(L.fmtRM(d.loan_amount)) + '</dd>' +
+      (rates.length ? '<dt>Rates</dt><dd>' + esc(rates.join(' · ')) + '</dd>' : '') +
+      '<dt>Fee</dt><dd>' + esc(L.fmtRM(d.fee_amount)) + '</dd><dt>Commission</dt><dd><b>' + esc(L.fmtRM(d.commission_amount)) + '</b></dd></dl>' +
+      '<div class="section-title">Breakdown</div>' + breakdownHtml(bd.lines, bd.warnings) +
+      '<div class="btn-row" style="margin-top:14px"><button class="btn" id="sdDel">Delete</button>' +
+      (c && !o.fromCustomer ? '<button class="btn" id="sdCust">Customer ›</button>' : '') + '<button class="btn primary" data-close>Close</button></div>');
+    var cu = m.el.querySelector('#sdCust');
+    if (cu) cu.onclick = function () { m.close(); go('detail', { id: c.id }); };
+    m.el.querySelector('#sdDel').onclick = function () {
+      ask('Delete this deal (' + L.fmtRM(d.commission_amount) + ' commission)? The customer stays ' + (c ? c.stage : '') + '.', 'Delete').then(function (yes) {
+        if (!yes) return;
+        busy(true);
+        call('deleteDeal', d.id).then(function (res) {
+          busy(false);
+          if (!res.ok) { toast(res.error, true); return; }
+          S.deals = S.deals.filter(function (x) { return x.id !== d.id; });
+          m.close(); toast('Deal deleted'); render();
+        }).catch(fail);
+      });
+    };
+  }
+
+  function dealsHtml(c) {
+    var list = S.deals.filter(function (d) { return d.customer_id === c.id; });
+    if (!list.length) return '';
+    return '<div class="section-title">Deals (' + list.length + ')</div><div class="card" id="dDeals">' + list.map(function (d) {
+      return '<div class="link-row" data-deal="' + esc(d.id) + '"><span>' + esc(L.fmtDMY(d.closed_date)) + ' · ' + esc(d.product) + ' · ' + esc(L.fmtRM(d.loan_amount)) + '</span>' +
+        '<b>' + esc(L.fmtRM(d.commission_amount)) + '</b></div>';
+    }).join('') + '</div>';
+  }
+
+  // ------------------------------------------------------------ stats
+  function viewStats() {
+    var t = today();
+    if (!S.statsPeriod) S.statsPeriod = { type: 'month', value: t.slice(0, 7) };
+    var p = S.statsPeriod;
+    var years = {};
+    years[t.slice(0, 4)] = 1;
+    S.deals.forEach(function (d) { if (d.closed_date) years[d.closed_date.slice(0, 4)] = 1; });
+    var yearList = Object.keys(years).sort().reverse();
+    var st = L.stats(S.deals, S.customers, S.settings, p);
+
+    function table(rows, withLeads) {
+      if (!rows.length) return '<div class="muted small">No deals in this period.</div>';
+      return '<table class="bd stat"><tr><th></th>' + (withLeads ? '<th class="num">Leads</th>' : '') + '<th class="num">Deals</th><th class="num">Loan</th><th class="num">Comm.</th></tr>' +
+        rows.map(function (r) {
+          return '<tr><td>' + esc(r.key) + '</td>' + (withLeads ? '<td class="num">' + r.leads + '</td>' : '') + '<td class="num">' + r.deals + '</td>' +
+            '<td class="num">' + esc(L.fmtRM(r.loan)) + '</td><td class="num"><b>' + esc(L.fmtRM(r.commission)) + '</b></td></tr>';
+        }).join('') + '</table>';
+    }
+
+    $app.innerHTML =
+      '<div class="seg"><button data-pt="month"' + (p.type === 'month' ? ' class="on"' : '') + '>Month</button>' +
+      '<button data-pt="year"' + (p.type === 'year' ? ' class="on"' : '') + '>Year</button></div>' +
+      (p.type === 'month'
+        ? '<input type="month" id="stMonth" value="' + esc(p.value) + '" max="' + t.slice(0, 7) + '" style="margin-bottom:12px">'
+        : '<select id="stYear" style="margin-bottom:12px">' + opts(yearList, p.value) + '</select>') +
+      '<div class="tiles tiles-2">' +
+      '<div class="tile"><b>' + st.totals.deals + '</b><span>Deals closed</span></div>' +
+      '<div class="tile"><b>' + esc(L.fmtRM(st.totals.commission)) + '</b><span>Total commission</span></div>' +
+      '<div class="tile"><b>' + esc(L.fmtRM(st.totals.loan)) + '</b><span>Total loan amount</span></div>' +
+      '<div class="tile"><b>' + esc(L.fmtRM(st.totals.fee)) + '</b><span>Total fees</span></div></div>' +
+      '<div class="section-title">By product</div><div class="card">' + table(st.byProduct, false) + '</div>' +
+      '<div class="section-title">By lead source</div><div class="card">' + table(st.bySource, true) +
+      '<div class="hint">Leads = new customers added in this period.</div></div>' +
+      '<div class="section-title">Deals (' + st.list.length + ')</div><div class="card" id="stList">' +
+      (st.list.length ? st.list.map(function (d) {
+        var c = byId(d.customer_id);
+        return '<div class="link-row" data-deal="' + esc(d.id) + '"><span>' + esc(L.fmtDMY(d.closed_date)) + ' · ' + esc(c ? (c.nickname || c.full_name) : '?') +
+          ' · ' + esc(d.product) + '<div class="muted small">' + esc(L.fmtRM(d.loan_amount)) + '</div></span><b>' + esc(L.fmtRM(d.commission_amount)) + '</b></div>';
+      }).join('') : '<div class="muted small">No deals in this period.</div>') + '</div>';
+
+    $app.querySelector('.seg').onclick = function (e) {
+      var b = e.target.closest('button[data-pt]');
+      if (!b) return;
+      var ty = b.getAttribute('data-pt');
+      S.statsPeriod = { type: ty, value: ty === 'month' ? (p.type === 'year' ? p.value + t.slice(4, 7) : p.value) : p.value.slice(0, 4) };
+      viewStats();
+    };
+    var mo = document.getElementById('stMonth'), yr = document.getElementById('stYear');
+    if (mo) mo.onchange = function () { if (mo.value) { S.statsPeriod = { type: 'month', value: mo.value }; viewStats(); } };
+    if (yr) yr.onchange = function () { S.statsPeriod = { type: 'year', value: yr.value }; viewStats(); };
+    document.getElementById('stList').onclick = function (e) {
+      var r = e.target.closest('[data-deal]');
+      if (r) showDeal(dealById(r.getAttribute('data-deal')));
+    };
+  }
+
+  // ------------------------------------------------------------ settings (Phase 3: templates only)
+  function viewSettings() {
+    var s = S.settings;
+    function item(page, title, sub) {
+      return '<button class="card cust set-item" data-page="' + page + '"><div class="name">' + esc(title) + ' ›</div><div class="muted small">' + esc(sub) + '</div></button>';
+    }
+    $app.innerHTML = '<div id="setMenu">' +
+      '<div class="section-title" style="margin-top:0">You</div>' +
+      item('profile', 'Profile', (s.profile_name || '—') + (s.company ? ' · ' + s.company : '')) +
+      '<div class="section-title">Your rules</div>' +
+      item('lists', 'Products, lead sources & income types', s.products.join(', ')) +
+      item('stages', 'Stages', s.stages.length + ' stages · ' + s.final_stages.length + ' final') +
+      item('docs', 'Document checklists', s.income_types.join(', ')) +
+      item('followup', 'Follow-up days & CSV prefix', 'First ' + s.first_followup_days + ' days · default ' + s.default_next_days + ' days · prefix "' + (s.csv_prefix || '') + '"') +
+      item('commission', 'Commission rules', s.products.map(function (p) { return p + ': ' + ((s.commission[p] || {}).mode || 'manual'); }).join(' · ')) +
+      '<div class="section-title">WhatsApp</div>' +
+      item('#templates', 'Message templates', S.templates.length + ' templates') +
+      '<div class="section-title">Data</div>' +
+      item('#csv', 'Import Google Contacts (CSV)', 'Add customers from your phone contacts') +
+      item('#backup', 'Backup & restore', 'Download everything as one file, or restore it') +
+      (window.CRM_DEVICE ? '<div class="section-title">This device</div>' +
+        item('!disconnect', 'Disconnect this device', 'Removes the connection and the offline copy from this phone or computer') : '') +
+      '</div>';
+    document.getElementById('setMenu').onclick = function (e) {
+      var b = e.target.closest('[data-page]');
+      if (!b) return;
+      var p = b.getAttribute('data-page');
+      if (p === '!disconnect') {
+        ask('Disconnect this device?\n\nYour data stays in the Google Sheet. To use the app here again, open the link in the Sheet\'s Connect tab.', 'Disconnect')
+          .then(function (yes) { if (yes) window.CRM_DEVICE.disconnect(); });
+      } else if (p[0] === '#') go(p.slice(1)); else go('set', { page: p });
+    };
+  }
+
+  // ---- settings helpers
+  function linesOf(text) { return String(text || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function kwLines(obj) { return Object.keys(obj || {}).map(function (k) { return k + ' = ' + obj[k]; }).join('\n'); }
+  function kwParse(text) {
+    var o = {};
+    linesOf(text).forEach(function (l) {
+      var m = l.match(/^(.+?)\s*(?:=|:|→|->)\s*(.+)$/);
+      if (m) o[m[1].trim().toLowerCase()] = m[2].trim();
+    });
+    return o;
+  }
+  function showErrors(msg) {
+    var lines = String(msg || '').split('\n');
+    if (lines.length === 1) { toast(msg, true); return; }
+    sheet('<div class="sheet-title">Please fix these</div><ul class="miss-list">' + lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
+      '<button class="btn primary block" data-close>OK</button>');
+  }
+  function saveSettingsPart(partial) {
+    busy(true);
+    return call('saveSettings', partial).then(function (res) {
+      busy(false);
+      if (!res.ok) { showErrors(res.error); return false; }
+      S.settings = res.settings;
+      toast('Settings saved');
+      goBack();
+      return true;
+    }).catch(fail);
+  }
+  function ta(id, label, value, hint, rows) {
+    return '<label class="f"><span>' + esc(label) + '</span><textarea id="' + id + '" rows="' + (rows || 5) + '">' + esc(value) + '</textarea>' +
+      (hint ? '<div class="hint">' + hint + '</div>' : '') + '</label>';
+  }
+  function saveBar() { return '<div class="sticky-save"><button class="btn primary block" id="setSave">Save</button></div>'; }
+  function val(id) { return document.getElementById(id).value; }
+
+  function viewSetPage() {
+    var s = S.settings, page = S.params.page;
+    var pages = { profile: setProfile, lists: setLists, stages: setStages, docs: setDocs, followup: setFollowup, commission: setCommission };
+    if (!pages[page]) { go('settings', {}, true); return; }
+    pages[page](s);
+  }
+
+  function setProfile(s) {
+    $title.textContent = 'Profile';
+    $app.innerHTML = '<div class="card">' +
+      '<label class="f"><span>Your name</span><input type="text" id="pName" value="' + esc(s.profile_name) + '"><div class="hint">Used as {my_name} in templates.</div></label>' +
+      '<label class="f"><span>Company name</span><input type="text" id="pCo" value="' + esc(s.company) + '"><div class="hint">Used as {company}.</div></label></div>' + saveBar();
+    document.getElementById('setSave').onclick = function () { saveSettingsPart({ profile_name: val('pName'), company: val('pCo') }); };
+  }
+
+  function setLists(s) {
+    $title.textContent = 'Lists & keywords';
+    var kw = 'One per line: <code>keyword = Item</code>. Used by Quick Add (not case-sensitive).';
+    $app.innerHTML =
+      '<div class="hint" style="margin:0 4px 10px">Renaming an item changes the list only. Customers already saved keep the old name.</div>' +
+      '<div class="card">' + ta('lProd', 'Products', s.products.join('\n'), 'One per line. A new product gets the "manual" commission rule. Change it in Commission rules.') +
+      ta('lProdKw', 'Product keywords', kwLines(s.product_keywords), kw, 3) + '</div>' +
+      '<div class="card">' + ta('lSrc', 'Lead sources', s.lead_sources.join('\n'), 'One per line.', 4) +
+      ta('lSrcKw', 'Lead source keywords', kwLines(s.lead_source_keywords), kw, 4) +
+      '<div class="two"><label class="f"><span>Which one is "Referral"?</span><select id="lRef">' + opts(s.lead_sources, s.referral_source, '(none)') + '</select>' +
+      '<div class="hint">Asks who referred them.</div></label>' +
+      '<label class="f"><span>Platform is for</span><select id="lPlatFor">' + opts(s.lead_sources, s.platform_for, '(every lead source)') + '</select></label></div></div>' +
+      '<div class="card">' + ta('lPlat', 'Platforms', s.platforms.join('\n'), 'One per line.', 4) +
+      ta('lPlatKw', 'Platform keywords', kwLines(s.platform_keywords), kw, 3) + '</div>' +
+      '<div class="card">' + ta('lInc', 'Income types', s.income_types.join('\n'), 'One per line. Each has its own document checklist.', 4) + '</div>' +
+      saveBar();
+    document.getElementById('setSave').onclick = function () {
+      saveSettingsPart({
+        products: linesOf(val('lProd')), product_keywords: kwParse(val('lProdKw')),
+        lead_sources: linesOf(val('lSrc')), lead_source_keywords: kwParse(val('lSrcKw')),
+        referral_source: val('lRef'), platform_for: val('lPlatFor'),
+        platforms: linesOf(val('lPlat')), platform_keywords: kwParse(val('lPlatKw')),
+        income_types: linesOf(val('lInc'))
+      });
+    };
+  }
+
+  function setStages(s) {
+    $title.textContent = 'Stages';
+    $app.innerHTML = '<div class="card">' + ta('sList', 'Stages (in order)', s.stages.join('\n'), 'One per line. The first one is given to new customers.', 10) + '</div>' +
+      '<div class="section-title">Final stages</div><div class="card"><div class="hint" style="margin:0 0 6px">No more follow-up reminders once a customer is here.</div><div id="sFinal"></div></div>' +
+      '<div class="card"><label class="f"><span>Closed (deal done) stage</span><select id="sClosed"></select>' +
+      '<div class="hint">Choosing it opens the Closed Deal form.</div></label></div>' + saveBar();
+    var finals = s.final_stages.slice(), closed = s.closed_stage;
+    function draw() {
+      var list = linesOf(val('sList'));
+      document.getElementById('sFinal').innerHTML = list.map(function (x) {
+        return '<label class="check"><input type="checkbox" data-st="' + esc(x) + '"' + (finals.indexOf(x) !== -1 || x === closed ? ' checked' : '') +
+          (x === closed ? ' disabled' : '') + '>' + esc(x) + '</label>';
+      }).join('');
+      document.getElementById('sClosed').innerHTML = opts(list, closed);
+    }
+    draw();
+    document.getElementById('sList').addEventListener('change', draw);
+    document.getElementById('sFinal').addEventListener('change', function (e) {
+      var st = e.target.getAttribute('data-st'), i = finals.indexOf(st);
+      if (e.target.checked && i === -1) finals.push(st);
+      if (!e.target.checked && i !== -1) finals.splice(i, 1);
+    });
+    document.getElementById('sClosed').onchange = function (e) { closed = e.target.value; draw(); };
+    document.getElementById('setSave').onclick = function () {
+      var list = linesOf(val('sList'));
+      saveSettingsPart({ stages: list, final_stages: finals.filter(function (x) { return list.indexOf(x) !== -1; }), closed_stage: val('sClosed') });
+    };
+  }
+
+  function setDocs(s) {
+    $title.textContent = 'Document checklists';
+    $app.innerHTML = s.income_types.map(function (it, i) {
+      return '<div class="card">' + ta('doc' + i, it, (s.doc_checklists[it] || []).join('\n'), 'One document per line.', 5) + '</div>';
+    }).join('') + saveBar();
+    document.getElementById('setSave').onclick = function () {
+      var d = {};
+      s.income_types.forEach(function (it, i) { d[it] = linesOf(val('doc' + i)); });
+      saveSettingsPart({ doc_checklists: d });
+    };
+  }
+
+  function setFollowup(s) {
+    $title.textContent = 'Follow-up & CSV';
+    $app.innerHTML = '<div class="card">' +
+      '<label class="f"><span>First follow-up after adding a customer (days)</span><input type="number" id="fFirst" min="0" max="365" value="' + esc(s.first_followup_days) + '"></label>' +
+      '<label class="f"><span>Next follow-up when none is chosen (days)</span><input type="number" id="fNext" min="1" max="365" value="' + esc(s.default_next_days) + '"></label>' +
+      '<label class="f"><span>CSV import name prefix</span><input type="text" id="fPre" value="' + esc(s.csv_prefix) + '">' +
+      '<div class="hint">Only contacts whose name starts with this are imported, and the prefix is removed. Leave empty to import everyone.</div></label></div>' + saveBar();
+    document.getElementById('setSave').onclick = function () {
+      saveSettingsPart({ first_followup_days: Number(val('fFirst')), default_next_days: Number(val('fNext')), csv_prefix: val('fPre') });
+    };
+  }
+
+  function setCommission(s) {
+    $title.textContent = 'Commission rules';
+    var cfg = L.parseJSON(JSON.stringify(s.commission), {});
+    s.products.forEach(function (p) { if (!cfg[p]) cfg[p] = { mode: 'manual' }; });
+    function P(r) { return r == null || r === '' ? '' : pctOut(r); }
+    function card(p) {
+      var c = cfg[p];
+      var h = '<div class="card" data-p="' + esc(p) + '"><div class="row"><b style="font-size:17px">' + esc(p) + '</b><span class="spacer"></span>' +
+        '<select data-k="mode" style="width:auto">' + ['tiered', 'fixed', 'manual'].map(function (m) {
+          return '<option value="' + m + '"' + (c.mode === m ? ' selected' : '') + '>' + ({ tiered: 'Tiered %', fixed: 'Fixed amount', manual: 'Manual' })[m] + '</option>';
+        }).join('') + '</select></div>';
+      if (c.mode === 'fixed') {
+        h += '<label class="f" style="margin-top:10px"><span>Commission (RM)</span><input type="text" inputmode="decimal" data-k="amount" value="' + esc(c.amount == null ? '' : c.amount) + '"></label>';
+      } else if (c.mode === 'manual') {
+        h += '<div class="hint">You type the fee and commission yourself for each deal.</div>';
+      } else {
+        h += '<div class="two" style="margin-top:10px">' +
+          '<label class="f"><span>Base rate %</span><input type="text" inputmode="decimal" data-k="base_rate" value="' + P(c.base_rate) + '"></label>' +
+          '<label class="f"><span>Payout on base %</span><input type="text" inputmode="decimal" data-k="base_payout" value="' + P(c.base_payout) + '"></label></div>' +
+          '<label class="check"><input type="checkbox" data-k="base_rate_editable"' + (c.base_rate_editable ? ' checked' : '') + '>Base rate can be changed per deal</label>' +
+          '<div class="two"><label class="f"><span>Max total rate %</span><input type="text" inputmode="decimal" data-k="max_total_rate" value="' + P(c.max_total_rate) + '" placeholder="no max"></label>' +
+          '<label class="f"><span>Costing comes off</span><select data-k="costing_order">' +
+          '<option value="highest_tier_first"' + (c.costing_order !== 'lowest_tier_first' ? ' selected' : '') + '>Highest tier first</option>' +
+          '<option value="lowest_tier_first"' + (c.costing_order === 'lowest_tier_first' ? ' selected' : '') + '>Lowest tier first</option></select></label></div>' +
+          '<div class="small" style="margin:4px 0 6px"><b>Markup tiers</b> <span class="muted">(markup = total rate − base rate)</span></div>' +
+          (c.tiers || []).map(function (tr, i) {
+            return '<div class="tier-row"><span class="muted small">Tier ' + (i + 1) + '</span>' +
+              '<input type="text" inputmode="decimal" data-tier="' + i + '" data-tk="width" value="' + P(tr.width) + '" placeholder="no limit" aria-label="Tier width %">' +
+              '<span class="muted small">% at</span><input type="text" inputmode="decimal" data-tier="' + i + '" data-tk="payout" value="' + P(tr.payout) + '" aria-label="Payout %">' +
+              '<span class="muted small">%</span><button type="button" class="btn small-btn" data-deltier="' + i + '" aria-label="Remove tier">×</button></div>';
+          }).join('') +
+          '<button type="button" class="btn small-btn" data-addtier>+ Add tier</button>' +
+          '<div class="hint">Leave the last tier\'s width empty for "no limit".</div>';
+      }
+      return h + '</div>';
+    }
+    function draw() {
+      $app.innerHTML = '<div class="hint" style="margin:0 4px 10px">Rates in %. Example: base 4% with payout 20% means you get 20% of the 4%.</div>' +
+        '<div id="comCards">' + s.products.map(card).join('') + '</div>' +
+        '<div class="section-title">Try it (before saving)</div><div class="card" id="comTry">' +
+        '<div class="two"><label class="f"><span>Product</span><select id="tP">' + opts(s.products, s.products.filter(function (p) { return cfg[p].mode === 'tiered'; })[0] || s.products[0]) + '</select></label>' +
+        '<label class="f"><span>Loan RM</span><input type="text" id="tL" inputmode="decimal" value="80000"></label></div>' +
+        '<div class="two"><label class="f"><span>Total %</span><input type="text" id="tT" inputmode="decimal" value="20"></label>' +
+        '<label class="f"><span>Costing %</span><input type="text" id="tC" inputmode="decimal" value="0"></label></div>' +
+        '<div id="tOut" class="deal-sum"></div></div>' + saveBar();
+      bind();
+    }
+    function read() { // inputs -> cfg
+      Array.prototype.forEach.call(document.querySelectorAll('#comCards [data-p]'), function (cardEl) {
+        var c = cfg[cardEl.getAttribute('data-p')];
+        Array.prototype.forEach.call(cardEl.querySelectorAll('[data-k]'), function (el) {
+          var k = el.getAttribute('data-k');
+          if (k === 'mode') return;
+          if (el.type === 'checkbox') c[k] = el.checked;
+          else if (k === 'costing_order') c[k] = el.value;
+          else if (k === 'amount') c[k] = el.value.trim() === '' ? null : amtIn(el.value);
+          else c[k] = el.value.trim() === '' ? null : pctIn(el.value);
+        });
+        Array.prototype.forEach.call(cardEl.querySelectorAll('[data-tier]'), function (el) {
+          var tr = c.tiers[+el.getAttribute('data-tier')];
+          tr[el.getAttribute('data-tk')] = el.value.trim() === '' ? null : pctIn(el.value);
+        });
+      });
+    }
+    function tryIt() {
+      read();
+      var r = L.calcCommission(val('tP'), { loan_amount: amtIn(val('tL')), total_rate: pctIn(val('tT')), costing_rate: pctIn(val('tC')), fee_amount: 0, commission_amount: 0 }, { commission: cfg });
+      document.getElementById('tOut').innerHTML = r.ok ? 'Fee <b>' + esc(L.fmtRM(r.fee)) + '</b> · Commission <b>' + esc(L.fmtRM(r.commission)) + '</b>' +
+        (r.mode === 'manual' ? '<div class="hint">Manual: typed in per deal.</div>' : '') : '<span class="hint err">' + esc(r.error) + '</span>';
+    }
+    function bind() {
+      var cards = document.getElementById('comCards');
+      cards.addEventListener('change', function (e) {
+        if (e.target.getAttribute('data-k') === 'mode') {
+          read();
+          var p = e.target.closest('[data-p]').getAttribute('data-p'), m = e.target.value;
+          if (m === 'tiered' && cfg[p].mode !== 'tiered') cfg[p] = { mode: 'tiered', base_rate: 0, base_rate_editable: true, base_payout: 0, max_total_rate: null, tiers: [{ width: null, payout: 0 }], costing_order: 'highest_tier_first' };
+          else if (m === 'fixed') cfg[p] = { mode: 'fixed', amount: cfg[p].amount || 0 };
+          else if (m === 'manual') cfg[p] = { mode: 'manual' };
+          draw();
+        } else tryIt();
+      });
+      cards.addEventListener('input', tryIt);
+      cards.addEventListener('click', function (e) {
+        var add = e.target.closest('[data-addtier]'), del = e.target.closest('[data-deltier]');
+        if (!add && !del) return;
+        read();
+        var c = cfg[e.target.closest('[data-p]').getAttribute('data-p')];
+        if (add) { if (c.tiers.length && c.tiers[c.tiers.length - 1].width == null) c.tiers[c.tiers.length - 1].width = 0.05; c.tiers.push({ width: null, payout: 0 }); }
+        else c.tiers.splice(+del.getAttribute('data-deltier'), 1);
+        draw();
+      });
+      document.getElementById('comTry').addEventListener('input', tryIt);
+      document.getElementById('comTry').addEventListener('change', tryIt);
+      tryIt();
+      document.getElementById('setSave').onclick = function () { read(); saveSettingsPart({ commission: cfg }); };
+    }
+    draw();
+  }
+
+  // ------------------------------------------------------------ CSV import
+  function viewCsv() {
+    var s = S.settings;
+    $app.innerHTML = '<div class="card small">' +
+      '<b>How to get the file</b><ol style="margin:6px 0 0;padding-left:20px">' +
+      '<li>On a computer, open contacts.google.com</li><li>Select contacts (or none for all), then <b>Export</b></li>' +
+      '<li>Choose <b>Google CSV</b>, then Export</li><li>Pick that file below</li></ol></div>' +
+      '<div class="card"><label class="f"><span>Only names starting with</span><input type="text" id="cPre" value="' + esc(s.csv_prefix) + '">' +
+      '<div class="hint">The prefix is removed from the name. Leave empty to import everyone.</div></label>' +
+      '<label class="btn accent block">Choose CSV file<input type="file" id="cFile" accept=".csv,text/csv" hidden></label></div>' +
+      '<div id="cOut"></div>';
+    var text = '';
+    function preview() {
+      if (!text) return;
+      var r = L.contactsFromCSV(text, val('cPre'), S.customers.map(function (c) { return c.phone; }).filter(Boolean));
+      var out = document.getElementById('cOut');
+      if (r.error) { out.innerHTML = '<div class="card hint err">' + esc(r.error) + '</div>'; return; }
+      out.innerHTML =
+        '<div class="tiles"><div class="tile"><b>' + r.items.length + '</b><span>Will be imported</span></div>' +
+        '<div class="tile"><b>' + r.skipped.length + '</b><span>Skipped</span></div>' +
+        '<div class="tile"><b>' + r.noPrefix + '</b><span>No prefix</span></div></div>' +
+        (r.items.length ? '<button class="btn primary block" id="cGo" style="margin-bottom:12px">Import ' + r.items.length + ' customer' + (r.items.length > 1 ? 's' : '') + '</button>' : '') +
+        (r.items.length ? '<div class="section-title">Will be imported</div><div class="card small">' + r.items.slice(0, 100).map(function (x) {
+          return '<div class="link-row"><span>' + esc(x.full_name) + (x.nickname ? ' (' + esc(x.nickname) + ')' : '') + '</span><span class="muted">' + esc(L.formatPhone(x.phone)) + '</span></div>';
+        }).join('') + (r.items.length > 100 ? '<div class="muted">…and ' + (r.items.length - 100) + ' more</div>' : '') + '</div>' : '') +
+        (r.skipped.length ? '<div class="section-title">Skipped</div><div class="card small">' + r.skipped.map(function (x) {
+          return '<div class="link-row"><span>' + esc(x.name) + '</span><span class="muted">' + esc(x.reason) + '</span></div>';
+        }).join('') + '</div>' : '') +
+        '<div class="hint" style="margin:0 4px">Imported customers start at stage "Follow Up" with no follow-up date. Fill in IC, income type and product when you talk to them.</div>';
+      var goBtn = document.getElementById('cGo');
+      if (goBtn) goBtn.onclick = function () {
+        busy(true);
+        call('importContacts', r.items).then(function (res) {
+          busy(false);
+          if (!res.ok) { toast(res.error, true); return; }
+          res.customers.forEach(upsertLocal);
+          toast('Imported ' + res.customers.length + ' customer' + (res.customers.length === 1 ? '' : 's') + (res.skipped ? ' (' + res.skipped + ' skipped)' : ''));
+          S.filters.missing = true;
+          go('list', {}, true);
+        }).catch(fail);
+      };
+    }
+    document.getElementById('cFile').onchange = function (e) {
+      var file = e.target.files[0];
+      if (!file) return;
+      var rd = new FileReader();
+      rd.onload = function () { text = String(rd.result || ''); preview(); };
+      rd.readAsText(file, 'utf-8');
+    };
+    document.getElementById('cPre').addEventListener('input', preview);
+  }
+
+  // ------------------------------------------------------------ backup & restore
+  function readBackupFile(file, cb) {
+    if (!file) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      var p = L.parseJSON(rd.result, null);
+      if (!p || p.app !== 'customer-crm' || !p.tables) { toast('This is not a Customer CRM backup file.', true); return; }
+      cb(p);
+    };
+    rd.readAsText(file, 'utf-8');
+  }
+  function restoreBackup(p, hasData) {
+    var T = p.tables, n = function (k) { return (T[k] || []).length; };
+    var msg = 'Backup from ' + (p.exported_at || '?') + ':\n' + n('Customers') + ' customers, ' + n('FollowUps') + ' follow-ups, ' + n('Deals') + ' deals, ' + n('Templates') + ' templates.' +
+      (hasData ? '\n\nThis REPLACES all data in this sheet and cannot be undone. Download a backup of the current data first if you might need it.' : '');
+    ask(msg, hasData ? 'Replace everything' : 'Restore').then(function (yes) {
+      if (!yes) return;
+      busy(true);
+      call('importData', p, { replace: hasData }).then(function (res) {
+        if (!res.ok) { busy(false); showErrors(res.error); return; }
+        toast('Restored ' + res.counts.customers + ' customers');
+        return call('getBootstrap').then(function (data) { busy(false); S.queue = null; boot(data); });
+      }).catch(fail);
+    });
+  }
+  function viewBackup() {
+    $app.innerHTML = '<div class="card"><b>Download a backup</b><div class="muted small">One file with all customers, follow-ups, deals, templates and settings. ' +
+      'Keep it somewhere safe (Google Drive, email to yourself).</div>' +
+      '<button class="btn primary block" id="bExport" style="margin-top:10px">Download backup</button></div>' +
+      '<div class="card"><b>Restore a backup</b><div class="muted small">Use this to move into a new copy of the template (for example, a newer version). ' +
+      'It replaces everything in this sheet.</div>' +
+      '<label class="btn block" style="margin-top:10px">Choose backup file<input type="file" id="bFile" accept=".json,application/json" hidden></label></div>';
+    document.getElementById('bExport').onclick = function () {
+      busy(true);
+      call('exportData').then(function (data) {
+        busy(false);
+        var blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'customer-crm-backup-' + today() + '.json';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+        toast('Backup downloaded: ' + data.tables.Customers.length + ' customers');
+      }).catch(fail);
+    };
+    document.getElementById('bFile').onchange = function (e) {
+      readBackupFile(e.target.files[0], function (p) { restoreBackup(p, S.customers.length > 0); });
+      e.target.value = '';
+    };
+  }
+
+  // ------------------------------------------------------------ templates
+  var TPL_VARS = ['{nickname}', '{full_name}', '{missing_docs}', '{my_name}', '{company}'];
+  var TPL_ROLES = { 'follow-up': 'Default for WhatsApp + queue', 'document request': 'Default for Request Documents', 'birthday greeting': 'Default for birthday wishes' };
+
+  function viewTemplates() {
+    $app.innerHTML =
+      '<div class="hint" style="margin:0 4px 10px">Write them in any language. Variables like {nickname} are filled in for each customer.</div>' +
+      '<div id="tplList">' + S.templates.map(function (x) {
+        var role = TPL_ROLES[String(x.name).toLowerCase()];
+        return '<button class="card cust" data-id="' + esc(x.id) + '"><div class="name">' + esc(x.name) + '</div>' +
+          (role ? '<div class="meta"><span class="pill stage">' + esc(role) + '</span></div>' : '') +
+          '<div class="muted small tpl-peek">' + esc(x.body) + '</div></button>';
+      }).join('') + '</div>' +
+      '<button class="btn accent block" id="tNew">+ New template</button>';
+    document.getElementById('tplList').addEventListener('click', function (e) {
+      var b = e.target.closest('.cust[data-id]');
+      if (b) go('template', { id: b.getAttribute('data-id') });
+    });
+    document.getElementById('tNew').onclick = function () { go('template', { id: '' }); };
+  }
+
+  function viewTemplate() {
+    var x = S.params.id ? templateById(S.params.id) : { id: '', name: '', body: '' };
+    if (!x) { go('templates', {}, true); return; }
+    var sample = S.customers.filter(function (c) { return c.nickname || c.full_name; })[0] ||
+      { full_name: 'Tan Ah Kow', nickname: 'Ah Kow', income_type: 'Salary', docs_status: '{}' };
+    var role = TPL_ROLES[String(x.name).toLowerCase()];
+    $app.innerHTML =
+      '<div class="card">' +
+      '<label class="f"><span>Name</span><input type="text" id="tName" value="' + esc(x.name) + '" placeholder="e.g. Follow-up (BM)">' +
+      (role ? '<div class="hint">' + esc(role) + '. Keep this name, or that button will fall back to another template.</div>' : '') + '</label>' +
+      '<label class="f"><span>Message</span><textarea id="tBody" rows="9">' + esc(x.body) + '</textarea></label>' +
+      '<div class="hint" style="margin:-4px 0 6px">Tap to insert:</div>' +
+      '<div class="chips">' + TPL_VARS.map(function (v) { return '<button type="button" data-v="' + v + '">' + v + '</button>'; }).join('') + '</div>' +
+      '</div>' +
+      '<div class="section-title">Preview — ' + esc(displayName(sample)) + '</div>' +
+      '<div class="card bubble" id="tPrev"></div>' +
+      '<div class="btn-row">' + (x.id ? '<button class="btn" id="tDel">Delete</button>' : '') +
+      '<button class="btn primary" id="tSave">Save</button></div>';
+    var name = document.getElementById('tName'), body = document.getElementById('tBody'), prev = document.getElementById('tPrev');
+    function draw() { prev.textContent = L.fillTemplate(body.value, sample, S.settings) || ' '; }
+    body.addEventListener('input', draw); draw();
+    $app.querySelector('.chips').onclick = function (e) {
+      var b = e.target.closest('button[data-v]');
+      if (!b) return;
+      var v = b.getAttribute('data-v'), a = body.selectionStart || body.value.length, z = body.selectionEnd || a;
+      body.value = body.value.slice(0, a) + v + body.value.slice(z);
+      body.focus(); body.selectionStart = body.selectionEnd = a + v.length;
+      draw();
+    };
+    document.getElementById('tSave').onclick = function () {
+      busy(true);
+      call('saveTemplate', { id: x.id, name: name.value, body: body.value }).then(function (res) {
+        busy(false);
+        if (!res.ok) { toast(res.error, true); return; }
+        var i = S.templates.findIndex(function (y) { return y.id === res.template.id; });
+        if (i === -1) S.templates.push(res.template); else S.templates[i] = res.template;
+        toast('Template saved');
+        goBack();
+      }).catch(fail);
+    };
+    var del = document.getElementById('tDel');
+    if (del) del.onclick = function () {
+      ask('Delete the template "' + x.name + '"?', 'Delete').then(function (yes) {
+        if (!yes) return;
+        busy(true);
+        call('deleteTemplate', x.id).then(function (res) {
+          busy(false);
+          if (!res.ok) { toast(res.error, true); return; }
+          S.templates = S.templates.filter(function (y) { return y.id !== x.id; });
+          toast('Deleted');
+          goBack();
+        }).catch(fail);
+      });
+    };
+  }
+
+  // ------------------------------------------------------------ queue mode
+  function startQueue(ids, templateId, title) {
+    if (!ids.length) { toast('Nobody in the queue.', true); return; }
+    S.queue = { ids: ids.slice(), i: 0, templateId: templateId || '', title: title, step: 'msg', text: null, sent: 0, skipped: 0 };
+    go('queue');
+  }
+
+  function viewQueue() {
+    var q = S.queue;
+    if (!q) { go('home', {}, true); return; }
+    var n = q.ids.length;
+    if (q.i >= n) {
+      $app.innerHTML = '<div class="card empty" style="padding:28px 14px"><div style="font-size:40px">✅</div>' +
+        '<div class="name" style="font-size:20px;font-weight:700;margin:8px 0">Queue finished</div>' +
+        '<div class="muted">' + q.sent + ' sent · ' + q.skipped + ' skipped · ' + n + ' total</div></div>' +
+        '<button class="btn primary block" id="qHome">Back to Home</button>';
+      document.getElementById('qHome').onclick = function () { S.queue = null; go('home', {}, true); };
+      return;
+    }
+    var c = byId(q.ids[q.i]);
+    if (!c) { q.i++; viewQueue(); return; }
+    $title.textContent = q.title;
+
+    var last = S.followups.filter(function (x) { return x.customer_id === c.id && x.note; })
+      .sort(function (a, b) { return a.date < b.date ? 1 : -1; })[0];
+    var od = c.next_followup_date ? L.daysBetween(c.next_followup_date, today()) : null;
+    var miss = L.missingInfo(c, S.settings).count;
+
+    var head =
+      '<div class="q-progress"><div style="width:' + Math.round(q.i / n * 100) + '%"></div></div>' +
+      '<div class="row" style="margin:6px 2px 10px"><span class="muted small">Customer ' + (q.i + 1) + ' of ' + n + '</span><span class="spacer"></span>' +
+      '<button class="btn small-btn" id="qEnd">End queue</button></div>' +
+      '<div class="card">' +
+      '<div class="name" style="font-weight:700;font-size:19px">' + esc(displayName(c)) + '</div>' +
+      '<div class="muted">' + esc(c.phone ? L.formatPhone(c.phone) : 'No phone') + '</div>' +
+      '<div class="meta" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' +
+      (c.product ? '<span class="pill">' + esc(c.product) + '</span>' : '') +
+      '<span class="pill ' + (isFinal(c.stage) ? 'final' : 'stage') + '">' + esc(c.stage) + '</span>' +
+      (od > 0 ? '<span class="pill over">' + overdueText(od) + '</span>' : '') +
+      (miss ? '<span class="pill miss">' + miss + ' missing</span>' : '') + '</div>' +
+      (last ? '<div class="small" style="margin-top:8px"><span class="muted">Last note (' + esc(L.fmtDMY(last.date.slice(0, 10))) + '):</span> ' + esc(last.note) + '</div>' : '') +
+      (c.inquiry && !last ? '<div class="small" style="margin-top:8px"><span class="muted">Inquiry:</span> ' + esc(c.inquiry) + '</div>' : '') +
+      '<a href="#" id="qOpen" class="small" style="display:inline-block;margin-top:8px">Open customer ›</a>' +
+      '</div>';
+
+    var body = '';
+    if (q.step === 'msg') {
+      if (q.text === null) q.text = tplText(q.templateId, c);
+      body = c.phone
+        ? '<div class="card"><label class="f"><span>Template</span>' + tplSelect('qTpl', q.templateId) + '</label>' +
+          '<label class="f"><span>Message (edit before sending)</span><textarea id="qText" rows="7">' + esc(q.text) + '</textarea>' +
+          '<div class="hint">Photos or PDFs: attach them inside WhatsApp.</div></label></div>' +
+          '<div class="btn-row"><button class="btn" id="qSkip">Skip</button><button class="btn wa" id="qGo">Open WhatsApp</button></div>'
+        : '<div class="card hint warn" style="margin-top:0">No phone number, so WhatsApp cannot open.</div>' +
+          '<div class="btn-row"><button class="btn" id="qSkip">Skip</button><button class="btn primary" id="qLogOnly">Log without message</button></div>';
+    } else if (q.step === 'sent') {
+      body = '<div class="card" style="text-align:center"><div style="font-size:18px;font-weight:700;margin-bottom:12px">Sent?</div>' +
+        '<div class="btn-row"><button class="btn" id="qNo">Not sent</button><button class="btn primary" id="qYes">Yes, sent</button></div></div>';
+    } else {
+      body = '<div class="card">' + logFormHtml(c, q.note || '') + '</div>' +
+        '<div class="btn-row"><button class="btn" id="qNoLog">Next without logging</button><button class="btn primary" id="qSave">Save &amp; next</button></div>';
+    }
+    $app.innerHTML = head + body;
+
+    function next(skipped) {
+      if (skipped) q.skipped++;
+      q.i++; q.step = 'msg'; q.text = null; q.note = '';
+      viewQueue(); window.scrollTo(0, 0);
+    }
+    document.getElementById('qEnd').onclick = function () {
+      ask('End the queue? ' + (n - q.i) + ' customer(s) not done yet.', 'End queue').then(function (yes) {
+        if (yes) { S.queue = null; go('home', {}, true); }
+      });
+    };
+    document.getElementById('qOpen').onclick = function (e) { e.preventDefault(); go('detail', { id: c.id }); };
+
+    if (q.step === 'msg') {
+      document.getElementById('qSkip').onclick = function () { next(true); };
+      var lo = document.getElementById('qLogOnly');
+      if (lo) lo.onclick = function () { q.step = 'log'; q.note = ''; viewQueue(); };
+      var sel = document.getElementById('qTpl'), txt = document.getElementById('qText');
+      if (sel) {
+        sel.onchange = function () { q.templateId = sel.value; q.text = tplText(sel.value, c); txt.value = q.text; };
+        txt.oninput = function () { q.text = txt.value; };
+        document.getElementById('qGo').onclick = function () {
+          q.text = txt.value;
+          window.open(L.waLink(c.phone, q.text), '_blank');
+          q.step = 'sent'; viewQueue();
+        };
+      }
+    } else if (q.step === 'sent') {
+      document.getElementById('qNo').onclick = function () { q.step = 'msg'; viewQueue(); };
+      document.getElementById('qYes').onclick = function () {
+        var used = templateById(q.templateId);
+        q.sent++; q.step = 'log'; q.note = 'WhatsApp' + (used ? ' (' + used.name + ')' : '');
+        viewQueue();
+      };
+    } else {
+      document.getElementById('qNoLog').onclick = function () { next(false); };
+      bindLogForm($app, c, document.getElementById('qSave'), function () { next(false); });
+    }
+  }
+
+  // ------------------------------------------------------------ customer list
+  function filteredCustomers() {
+    var f = S.filters, q = f.q.trim().toLowerCase(), qDigits = q.replace(/\D/g, '');
+    return S.customers.filter(function (c) {
+      if (q) {
+        var hay = (c.full_name + ' ' + c.nickname).toLowerCase();
+        var phoneHit = qDigits.length >= 3 && (c.phone.indexOf(qDigits) !== -1 || c.phone.indexOf(L.normalizePhone(qDigits) || '#') !== -1 ||
+          ('0' + c.phone.slice(2)).indexOf(qDigits) !== -1);
+        if (hay.indexOf(q) === -1 && !phoneHit) return false;
+      }
+      if (f.stage && c.stage !== f.stage) return false;
+      if (f.product && c.product !== f.product) return false;
+      if (f.income_type && c.income_type !== f.income_type) return false;
+      if (f.lead_source && c.lead_source !== f.lead_source) return false;
+      if (f.platform && c.platform !== f.platform) return false;
+      if (f.missing && L.missingInfo(c, S.settings).count === 0) return false;
+      return true;
+    }).sort(function (a, b) {
+      // active customers by next follow-up date (soonest first), blanks and final stages last
+      var ka = (isFinal(a.stage) ? '2' : a.next_followup_date ? '0' + a.next_followup_date : '1') + (a.updated_at || '');
+      var kb = (isFinal(b.stage) ? '2' : b.next_followup_date ? '0' + b.next_followup_date : '1') + (b.updated_at || '');
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
+  }
+
+  function customerCard(c) {
+    var picked = S.picking && S.picking.indexOf(c.id) !== -1;
+    var t = today();
+    var miss = L.missingInfo(c, S.settings).count;
+    var fu = '';
+    if (c.next_followup_date) {
+      var d = L.daysBetween(c.next_followup_date, t);
+      fu = d > 0
+        ? '<span class="pill over">' + d + ' day' + (d > 1 ? 's' : '') + ' overdue</span>'
+        : '<span class="pill">Next: ' + esc(L.fmtDMY(c.next_followup_date)) + (d === 0 ? ' (today)' : '') + '</span>';
+    }
+    return '<button class="card cust' + (S.picking ? ' pickable' : '') + (picked ? ' picked' : '') + '" data-id="' + esc(c.id) + '">' +
+      (S.picking ? '<span class="pick-box">' + (picked ? '✓' : '') + '</span>' : '') +
+      '<div class="name">' + esc(displayName(c)) + '</div>' +
+      (c.inquiry ? '<div class="inq">' + esc(c.inquiry) + '</div>' : '') +
+      '<div class="meta">' +
+      (c.product ? '<span class="pill">' + esc(c.product) + '</span>' : '') +
+      '<span class="pill ' + (isFinal(c.stage) ? 'final' : 'stage') + '">' + esc(c.stage) + '</span>' +
+      fu +
+      (miss ? '<span class="pill miss">' + miss + ' missing</span>' : '') +
+      '</div></button>';
+  }
+
+  function viewList() {
+    var s = S.settings, f = S.filters;
+    $app.innerHTML =
+      '<div class="searchbar">' +
+      '<div class="row" style="flex-wrap:nowrap"><input type="search" id="q" placeholder="Search name, nickname or phone" value="' + esc(f.q) + '">' +
+      '<button class="btn small-btn' + (S.picking ? ' primary' : '') + '" id="lPick">' + (S.picking ? 'Done' : 'Select') + '</button></div>' +
+      '<div class="filters" style="margin-top:8px">' +
+      '<select data-f="stage">' + opts(s.stages, f.stage, 'All stages') + '</select>' +
+      '<select data-f="product">' + opts(s.products, f.product, 'All products') + '</select>' +
+      '<select data-f="income_type">' + opts(s.income_types, f.income_type, 'All income') + '</select>' +
+      '<select data-f="lead_source">' + opts(s.lead_sources, f.lead_source, 'All lead sources') + '</select>' +
+      '<select data-f="platform">' + opts(s.platforms, f.platform, 'All platforms') + '</select>' +
+      '<label class="chip-check"><input type="checkbox" id="fMissing"' + (f.missing ? ' checked' : '') + '>Has missing info</label>' +
+      '</div></div>' +
+      '<div id="results"></div>' +
+      (S.picking ? '<div class="pick-bar"><span id="pickCount"></span><button class="btn small-btn" id="pickAll">All shown</button>' +
+        '<button class="btn wa small-btn" id="pickSend">Message</button></div>' : '');
+
+    var results = document.getElementById('results');
+    function draw() {
+      var list = filteredCustomers();
+      results.innerHTML = S.customers.length === 0
+        ? '<div class="empty">No customers yet.<br><br><button class="btn accent" id="lAdd">+ Add your first customer</button></div>'
+        : '<div class="count">' + list.length + ' of ' + S.customers.length + ' customers</div>' +
+          (list.length ? list.map(customerCard).join('') : '<div class="empty">No match.</div>');
+      var a = document.getElementById('lAdd');
+      if (a) a.onclick = function () { go('add'); };
+      var pc = document.getElementById('pickCount');
+      if (pc) pc.textContent = S.picking.length + ' selected';
+    }
+    draw();
+    document.getElementById('q').addEventListener('input', function (e) { f.q = e.target.value; draw(); });
+    Array.prototype.forEach.call($app.querySelectorAll('select[data-f]'), function (sel) {
+      sel.addEventListener('change', function () { f[sel.getAttribute('data-f')] = sel.value; draw(); });
+    });
+    document.getElementById('fMissing').addEventListener('change', function (e) { f.missing = e.target.checked; draw(); });
+    results.addEventListener('click', function (e) {
+      var b = e.target.closest('.cust');
+      if (!b) return;
+      var id = b.getAttribute('data-id');
+      if (!S.picking) { go('detail', { id: id }); return; }
+      var i = S.picking.indexOf(id);
+      if (i === -1) S.picking.push(id); else S.picking.splice(i, 1);
+      draw();
+    });
+    document.getElementById('lPick').onclick = function () { S.picking = S.picking ? null : []; viewList(); };
+    if (S.picking) {
+      document.getElementById('pickAll').onclick = function () {
+        filteredCustomers().forEach(function (c) { if (S.picking.indexOf(c.id) === -1) S.picking.push(c.id); });
+        draw();
+      };
+      document.getElementById('pickSend').onclick = function () {
+        var ids = S.picking.filter(function (id) { var c = byId(id); return c && c.phone; });
+        var noPhone = S.picking.length - ids.length;
+        if (!ids.length) { toast(S.picking.length ? 'None of them has a phone number.' : 'Select customers first.', true); return; }
+        var m = sheet('<div class="sheet-title">Message ' + ids.length + ' customer' + (ids.length > 1 ? 's' : '') + '</div>' +
+          '<label class="f"><span>Template</span>' + tplSelect('pkTpl', (templateByName('Follow-up') || {}).id) + '</label>' +
+          '<div class="hint" style="margin-bottom:12px">You will send them one by one in WhatsApp. ' +
+          (noPhone ? noPhone + ' without a phone number will be left out.' : '') + '</div>' +
+          '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="pkGo">Start queue</button></div>');
+        m.el.querySelector('#pkGo').onclick = function () {
+          var tpl = m.el.querySelector('#pkTpl').value;
+          m.close(); S.picking = null;
+          startQueue(ids, tpl, 'Message queue');
+        };
+      };
+    }
+  }
+
+  // ------------------------------------------------------------ customer form (add + edit)
+  function blankCustomer() {
+    return {
+      full_name: '', nickname: '', phone: '', ic_number: '', lead_source: '', platform: '', referrer_id: '', referrer_name: '',
+      product: '', income_type: '', inquiry: '', notes: '',
+      next_followup_date: L.addDays(today(), Number(S.settings.first_followup_days) || 3)
+    };
+  }
+
+  /**
+   * Renders the editable customer form into `el`.
+   * opts.isNew, opts.onSaved(customer)
+   */
+  function renderForm(el, c, o) {
+    var s = S.settings;
+    var showStage = !o.isNew;
+    el.innerHTML =
+      '<div class="card">' +
+      '<label class="f"><span>Phone</span><input type="tel" name="phone" inputmode="tel" value="' + esc(c.phone ? (L.normalizePhone(c.phone) ? '0' + L.normalizePhone(c.phone).slice(2) : c.phone) : '') + '" placeholder="012-345 6789"><div class="hint" id="phHint"></div></label>' +
+      '<label class="f"><span>Full name</span><input type="text" name="full_name" value="' + esc(c.full_name) + '"></label>' +
+      '<label class="f"><span>Nickname</span><input type="text" name="nickname" value="' + esc(c.nickname) + '"></label>' +
+      '<label class="f"><span>IC number</span><input type="text" name="ic_number" inputmode="numeric" value="' + esc(c.ic_number) + '" placeholder="YYMMDD-PB-####"><div class="hint" id="icHint"></div></label>' +
+      '<div class="two">' +
+      '<label class="f"><span>Product</span><select name="product">' + opts(s.products, c.product, '—') + '</select></label>' +
+      '<label class="f"><span>Income type</span><select name="income_type">' + opts(s.income_types, c.income_type, '—') + '</select></label>' +
+      '</div>' +
+      '<label class="f"><span>Lead source</span><select name="lead_source">' + opts(s.lead_sources, c.lead_source, '—') + '</select></label>' +
+      '<label class="f" id="platBox"><span>Platform</span><select name="platform">' + opts(s.platforms, c.platform, '—') + '</select></label>' +
+      '<div id="refBox"></div>' +
+      '<label class="f"><span>Inquiry</span><textarea name="inquiry" rows="3">' + esc(c.inquiry) + '</textarea></label>' +
+      '<label class="f"><span>Notes</span><textarea name="notes" rows="3">' + esc(c.notes) + '</textarea></label>' +
+      (showStage ? '<label class="f"><span>Stage</span><select name="stage">' + opts(s.stages.filter(function (x) { return x !== s.closed_stage || c.stage === x; }), c.stage) + '</select>' +
+        '<div class="hint" id="stHint"></div>' + (c.stage !== s.closed_stage ? '<div class="hint">To close a deal, use "Change stage → ' + esc(s.closed_stage) + '" on the customer page.</div>' : '') + '</label>' : '') +
+      '<label class="f" id="fuBox"><span>Next follow-up</span><input type="date" name="next_followup_date" value="' + esc(c.next_followup_date) + '">' +
+      '<div class="quick-days">' + [1, 3, 7, 14, 30].map(function (n) { return '<button type="button" data-days="' + n + '">+' + n + 'd</button>'; }).join('') + '</div></label>' +
+      '</div>' +
+      '<div class="sticky-save"><button class="btn primary block" id="saveBtn">' + (o.isNew ? 'Save customer' : 'Save changes') + '</button></div>';
+
+    var f = function (n) { return el.querySelector('[name="' + n + '"]'); };
+    var ref = { id: c.referrer_id || '', name: c.referrer_name || '' };
+
+    // phone: live normalise + duplicate check
+    function checkPhone() {
+      var hint = el.querySelector('#phHint'), raw = f('phone').value.trim();
+      if (!raw) { hint.className = 'hint warn'; hint.textContent = 'No phone: WhatsApp will not work.'; return; }
+      var p = L.normalizePhone(raw);
+      if (!p) { hint.className = 'hint err'; hint.textContent = 'Not a valid Malaysian number.'; return; }
+      var dup = byPhone(p);
+      if (dup && dup.id !== c.id) {
+        hint.className = 'hint err';
+        hint.innerHTML = 'Customer already exists: <a href="#" id="dupOpen">' + esc(displayName(dup)) + ' ›</a>';
+        el.querySelector('#dupOpen').onclick = function (e) { e.preventDefault(); go('detail', { id: dup.id }); };
+        return;
+      }
+      hint.className = 'hint ok'; hint.textContent = 'Saved as ' + L.formatPhone(p);
+    }
+    // IC: live birthday
+    function checkIC() {
+      var hint = el.querySelector('#icHint'), r = L.parseIC(f('ic_number').value, today());
+      if (!f('ic_number').value.trim()) { hint.className = 'hint'; hint.textContent = 'Optional for now. Birthday comes from the IC.'; return; }
+      if (r.ok) { hint.className = 'hint ok'; hint.textContent = 'Birthday: ' + L.fmtDMY(r.birthday); }
+      else { hint.className = 'hint warn'; hint.textContent = r.error + ' Birthday will be left blank.'; }
+    }
+    // Referrer picker (only when lead source = Referral)
+    function drawRef() {
+      var box = el.querySelector('#refBox');
+      if (f('lead_source').value !== s.referral_source) { box.innerHTML = ''; return; }
+      var linked = ref.id ? byId(ref.id) : null;
+      box.innerHTML = '<label class="f"><span>Referred by (required)</span>' +
+        '<input type="text" id="refInput" placeholder="Search a customer or type a name" value="' + esc(linked ? '' : ref.name) + '">' +
+        (linked ? '<div class="linked">Linked to <b>' + esc(displayName(linked)) + '</b><button type="button" id="refClear" aria-label="Remove">×</button></div>' : '') +
+        '<div id="refSug"></div><div class="hint">Pick an existing customer, or just type the name.</div></label>';
+      var input = box.querySelector('#refInput'), sug = box.querySelector('#refSug');
+      input.addEventListener('input', function () {
+        ref.id = ''; ref.name = input.value.trim();
+        var q = ref.name.toLowerCase();
+        var hits = q.length < 1 ? [] : S.customers.filter(function (x) {
+          return x.id !== c.id && (x.full_name + ' ' + x.nickname).toLowerCase().indexOf(q) !== -1;
+        }).slice(0, 6);
+        sug.innerHTML = hits.length ? '<div class="suggest">' + hits.map(function (x) {
+          return '<button type="button" data-id="' + esc(x.id) + '">' + esc(displayName(x)) + ' <span class="muted small">' + esc(L.formatPhone(x.phone)) + '</span></button>';
+        }).join('') + '</div>' : '';
+      });
+      sug.addEventListener('click', function (e) {
+        var b = e.target.closest('button[data-id]');
+        if (!b) return;
+        var x = byId(b.getAttribute('data-id'));
+        ref.id = x.id; ref.name = x.full_name || x.nickname;
+        drawRef();
+      });
+      var clr = box.querySelector('#refClear');
+      if (clr) clr.onclick = function () { ref.id = ''; ref.name = ''; drawRef(); };
+    }
+    // Stage: final stages switch off follow-ups
+    function checkStage() {
+      var st = f('stage'), hint = el.querySelector('#stHint'), fu = el.querySelector('#fuBox');
+      var fin = st ? isFinal(st.value) : false;
+      fu.hidden = fin;
+      if (!hint) return;
+      hint.className = 'hint';
+      hint.textContent = fin ? 'Final stage: follow-up reminders will stop.' : '';
+    }
+
+    // If Quick Add gave a referrer name that matches exactly one customer, link it.
+    if (!ref.id && ref.name) {
+      var exact = S.customers.filter(function (x) {
+        var n = ref.name.toLowerCase();
+        return x.full_name.toLowerCase() === n || x.nickname.toLowerCase() === n;
+      });
+      if (exact.length === 1) { ref.id = exact[0].id; ref.name = exact[0].full_name || exact[0].nickname; }
+    }
+
+    f('phone').addEventListener('input', checkPhone);
+    f('ic_number').addEventListener('input', checkIC);
+    function drawPlatform() {
+      var show = !!s.platform_for && f('lead_source').value === s.platform_for;
+      el.querySelector('#platBox').hidden = !show;
+      if (!show) f('platform').value = '';
+    }
+    f('lead_source').addEventListener('change', function () { drawRef(); drawPlatform(); });
+    drawPlatform();
+    if (f('stage')) f('stage').addEventListener('change', checkStage);
+    el.querySelector('.quick-days').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-days]');
+      if (b) f('next_followup_date').value = L.addDays(today(), +b.getAttribute('data-days'));
+    });
+    checkPhone(); checkIC(); drawRef(); checkStage();
+
+    el.querySelector('#saveBtn').onclick = function () {
+      var data = {
+        full_name: f('full_name').value, nickname: f('nickname').value, phone: f('phone').value,
+        ic_number: f('ic_number').value, product: f('product').value, income_type: f('income_type').value,
+        lead_source: f('lead_source').value, platform: f('platform').value, referrer_id: ref.id, referrer_name: ref.name,
+        inquiry: f('inquiry').value, notes: f('notes').value,
+        next_followup_date: f('next_followup_date').value
+      };
+      if (f('stage')) data.stage = f('stage').value;
+      if (c.id) data.id = c.id;
+      if (!data.full_name.trim() && !data.nickname.trim()) { toast('Please enter a full name or nickname.', true); return; }
+      if (data.lead_source === s.referral_source && !data.referrer_id && !data.referrer_name) { toast('Please enter who referred this customer.', true); return; }
+      busy(true);
+      call('saveCustomer', data).then(function (res) {
+        busy(false);
+        if (!res.ok) {
+          if (res.duplicateId) {
+            toast('Customer already exists', true);
+            go('detail', { id: res.duplicateId });
+            return;
+          }
+          toast(res.error, true);
+          return;
+        }
+        upsertLocal(res.customer);
+        toast(res.warnings && res.warnings.length ? 'Saved. ' + res.warnings.join(' ') : 'Saved', !!(res.warnings && res.warnings.length));
+        o.onSaved(res.customer);
+      }).catch(fail);
+    };
+  }
+
+  // ------------------------------------------------------------ add (Quick Add + form)
+  function viewAdd() {
+    if (!S.draft) S.draft = { line: '', parsed: null };
+    var d = S.draft;
+    $app.innerHTML =
+      '<div class="seg"><button data-m="quick"' + (S.addMode === 'quick' ? ' class="on"' : '') + '>Quick Add</button>' +
+      '<button data-m="form"' + (S.addMode === 'form' ? ' class="on"' : '') + '>Full Form</button></div>' +
+      '<div id="quickBox"></div><div id="formBox"></div>';
+
+    $app.querySelector('.seg').onclick = function (e) {
+      var b = e.target.closest('button[data-m]');
+      if (!b) return;
+      S.addMode = b.getAttribute('data-m');
+      if (S.addMode === 'form' && !d.parsed) d.parsed = blankCustomer();
+      viewAdd();
+    };
+
+    var formBox = document.getElementById('formBox');
+    function showForm() {
+      renderForm(formBox, d.parsed, {
+        isNew: true,
+        onSaved: function (c) { S.draft = null; go('detail', { id: c.id }, true); }
+      });
+    }
+
+    if (S.addMode === 'quick') {
+      document.getElementById('quickBox').innerHTML =
+        '<div class="card">' +
+        '<label class="f"><span>Type one line, parts separated by "/"</span>' +
+        '<textarea class="big" id="qLine" autocapitalize="sentences" placeholder="0123456789 / Tan Ah Kow / Ah Kow / NL / FB / PL / wants to clear credit cards, salary 4k">' + esc(d.line) + '</textarea></label>' +
+        '<div class="hint" style="margin:-4px 0 10px">phone / full name / nickname / lead source / platform / product / inquiry. Missing parts are fine. Lead source: Normal (NL), Marketing (ML), Ref:Name. Platform (Normal Lead only): FB, TT, XHS, DY. Products: ' + esc(S.settings.products.join(', ')) + ', AKPK.</div>' +
+        '<button class="btn accent block" id="qParse">Fill in the form ↓</button>' +
+        '</div>';
+      var qLine = document.getElementById('qLine');
+      qLine.addEventListener('input', function () { d.line = qLine.value; });
+      document.getElementById('qParse').onclick = function () {
+        if (!qLine.value.trim()) { toast('Type something first.', true); return; }
+        var p = L.parseQuickAdd(qLine.value, S.settings);
+        if (p.phone) {
+          var dup = byPhone(p.phone);
+          if (dup) { toast('Customer already exists'); go('detail', { id: dup.id }); return; }
+        }
+        var c = blankCustomer();
+        c.phone = p.phone || p.phone_raw;
+        c.full_name = p.full_name; c.nickname = p.nickname;
+        c.lead_source = p.lead_source; c.platform = p.platform; c.referrer_name = p.referrer_name;
+        c.product = p.product; c.inquiry = p.inquiry;
+        d.parsed = c;
+        showForm();
+        if (p.phone_invalid) toast('Phone number looks invalid. Please check it.', true);
+        formBox.scrollIntoView({ behavior: 'smooth' });
+      };
+      if (d.parsed) showForm();
+    } else {
+      if (!d.parsed) d.parsed = blankCustomer();
+      showForm();
+    }
+  }
+
+  // ------------------------------------------------------------ edit
+  function viewEdit() {
+    var c = byId(S.params.id);
+    if (!c) { go('list', {}, true); return; }
+    $title.textContent = 'Edit: ' + (c.nickname || c.full_name);
+    renderForm($app, Object.assign({}, c), { isNew: false, onSaved: function () { goBack(); } });
+  }
+
+  // ------------------------------------------------------------ detail
+  function historyHtml(c) {
+    // newest first; same timestamp -> the one saved later first
+    var list = S.followups.map(function (x, i) { return { x: x, i: i }; })
+      .filter(function (o) { return o.x.customer_id === c.id; })
+      .sort(function (a, b) { return a.x.date < b.x.date ? 1 : a.x.date > b.x.date ? -1 : b.i - a.i; })
+      .map(function (o) { return o.x; });
+    if (!list.length) return '<div class="card muted small">No follow-ups yet. Tap "Log Follow-up" after you contact this customer.</div>';
+    return '<div class="card"><ol class="timeline">' + list.map(function (x) {
+      var stage = x.stage_before !== x.stage_after
+        ? '<span class="pill">' + esc(x.stage_before) + '</span> → <span class="pill stage">' + esc(x.stage_after) + '</span>' : '';
+      return '<li><div class="tl-date">' + esc(fmtStamp(x.date)) + '</div>' +
+        (x.note ? '<div class="tl-note">' + esc(x.note) + '</div>' : '') +
+        (stage ? '<div class="tl-stage">' + stage + '</div>' : '') +
+        (x.next_followup_date ? '<div class="muted small">Next: ' + esc(L.fmtDMY(x.next_followup_date)) + '</div>' : '') + '</li>';
+    }).join('') + '</ol></div>';
+  }
+
+  function deleteCustomerFlow(c) {
+    var nFu = S.followups.filter(function (x) { return x.customer_id === c.id; }).length;
+    var deals = S.deals.filter(function (d) { return d.customer_id === c.id; });
+    var nRef = S.customers.filter(function (x) { return x.referrer_id === c.id; }).length;
+    var com = deals.reduce(function (a, d) { return a + (Number(d.commission_amount) || 0); }, 0);
+    var msg = 'Delete ' + displayName(c) + '?\n\nThis also deletes ' + nFu + ' follow-up record' + (nFu === 1 ? '' : 's') + '.' +
+      (nRef ? '\n' + nRef + ' customer' + (nRef === 1 ? '' : 's') + ' they referred ' + (nRef === 1 ? 'keeps' : 'keep') + ' the name, but the link is removed.' : '') +
+      '\n\nThis cannot be undone. If you might need it later, download a backup first (Settings → Backup & restore).';
+    ask(msg, 'Delete').then(function (yes) {
+      if (!yes) return false;
+      if (!deals.length) return true;
+      return ask('This customer has ' + deals.length + ' deal' + (deals.length === 1 ? '' : 's') + ' (commission ' + L.fmtRM(com) + ').\n\n' +
+        'The deal' + (deals.length === 1 ? ' is' : 's are') + ' deleted too, so Stats will show less commission.', 'Delete with deals');
+    }).then(function (yes) {
+      if (!yes) return;
+      busy(true);
+      call('deleteCustomer', c.id, { withDeals: deals.length > 0 }).then(function (res) {
+        busy(false);
+        if (!res.ok) { toast(res.error, true); return; }
+        S.customers = S.customers.filter(function (x) { return x.id !== c.id; });
+        S.followups = S.followups.filter(function (x) { return x.customer_id !== c.id; });
+        S.deals = S.deals.filter(function (d) { return d.customer_id !== c.id; });
+        (res.referred || []).forEach(upsertLocal);
+        if (S.picking) S.picking = S.picking.filter(function (id) { return id !== c.id; });
+        if (S.queue) {
+          var at = S.queue.ids.indexOf(c.id);
+          if (at !== -1) { S.queue.ids.splice(at, 1); if (at < S.queue.i) S.queue.i--; }
+        }
+        toast('Deleted ' + displayName(c));
+        go('list', {}, true);
+      }).catch(fail);
+    });
+  }
+
+  function viewDetail() {
+    var c = byId(S.params.id);
+    if (!c) { go('list', {}, true); return; }
+    var s = S.settings, t = today();
+    $title.textContent = c.nickname || c.full_name || 'Customer';
+
+    var miss = L.missingInfo(c, s);
+    var checklist = s.doc_checklists[c.income_type] || [];
+    var docs = L.parseJSON(c.docs_status, {});
+    var referred = S.customers.filter(function (x) { return x.referrer_id === c.id; });
+    var referrer = c.referrer_id ? byId(c.referrer_id) : null;
+
+    var fuText = '—';
+    if (isFinal(c.stage)) fuText = 'None (final stage)';
+    else if (c.next_followup_date) {
+      var od = L.daysBetween(c.next_followup_date, t);
+      fuText = L.fmtDMY(c.next_followup_date) + (od > 0 ? ' — <span style="color:var(--red);font-weight:700">' + od + ' day' + (od > 1 ? 's' : '') + ' overdue</span>' : od === 0 ? ' (today)' : '');
+    }
+
+    var lastFu = S.followups.filter(function (x) { return x.customer_id === c.id; })
+      .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })[0];
+
+    function kv(label, value, raw) {
+      return '<dt>' + label + '</dt><dd>' + (raw ? value : esc(value || '—')) + '</dd>';
+    }
+
+    $app.innerHTML =
+      '<div class="card hero">' +
+      '<div class="name">' + esc(c.full_name || c.nickname) + '</div>' +
+      (c.full_name && c.nickname ? '<div class="muted">"' + esc(c.nickname) + '"</div>' : '') +
+      (c.phone ? '<a class="phone" href="tel:+' + esc(c.phone) + '" target="_blank" rel="noopener">' + esc(L.formatPhone(c.phone)) + '</a>' : '<div class="phone muted">No phone</div>') +
+      '<div class="cust"><div class="meta">' +
+      (c.product ? '<span class="pill">' + esc(c.product) + '</span>' : '') +
+      '<span class="pill ' + (isFinal(c.stage) ? 'final' : 'stage') + '">' + esc(c.stage) + '</span></div></div>' +
+      '<div class="glance">' +
+      '<div><span>Next follow-up</span><b>' + fuText + '</b></div>' +
+      (c.inquiry ? '<div><span>Inquiry</span><b class="clamp">' + esc(c.inquiry) + '</b></div>' : '') +
+      (lastFu ? '<div><span>Last note · ' + esc(L.fmtDMY(lastFu.date.slice(0, 10))) + '</span><b class="clamp">' + esc(lastFu.note || '—') + '</b></div>' : '') +
+      '</div>' +
+      '<div class="btn-row" style="margin-top:12px">' +
+      '<button class="btn wa" id="dWa"' + (c.phone ? '' : ' disabled') + '>WhatsApp</button>' +
+      (c.phone ? '<a class="btn" href="tel:+' + esc(c.phone) + '" target="_blank" rel="noopener">Call</a>' : '') + '</div>' +
+      '<div class="btn-row" style="margin-top:8px"><button class="btn primary" id="dLog">Log Follow-up</button>' +
+      '<button class="btn" id="dEdit">Edit</button></div>' +
+      '<label class="f" style="margin:12px 0 0"><span>Change stage</span><select id="dStage">' + opts(s.stages, c.stage) + '</select></label>' +
+      '</div>' +
+
+      // Missing
+      (miss.count
+        ? '<div class="section-title">Missing (' + miss.count + ')</div><div class="card">' +
+          (miss.fields.length ? '<div><b>Info:</b> ' + esc(miss.fields.join(', ')) + '</div>' : '') +
+          (miss.docs.length ? '<div style="margin-top:6px"><b>Documents:</b><ul class="miss-list">' + miss.docs.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : '') +
+          (miss.docs.length && c.phone ? '<button class="btn wa block" id="dReqDocs" style="margin-top:8px">Request Documents</button>' : '') +
+          '</div>'
+        : '<div class="section-title">Missing</div><div class="card hint ok" style="margin-top:0">Nothing missing.</div>') +
+
+      // Documents checklist
+      '<div class="section-title">Documents' + (c.income_type ? ' — ' + esc(c.income_type) : '') + '</div>' +
+      '<div class="card" id="docs">' +
+      (checklist.length
+        ? checklist.map(function (doc) {
+            return '<label class="check"><input type="checkbox" data-doc="' + esc(doc) + '"' + (docs[doc] ? ' checked' : '') + '>' + esc(doc) + '</label>';
+          }).join('')
+        : '<div class="muted small">Set the income type to see the document checklist.</div>') +
+      '</div>' +
+
+      // Details
+      '<div class="section-title">Details</div>' +
+      '<div class="card"><dl class="kv">' +
+      kv('Next follow-up', fuText, true) +
+      kv('Last contact', L.fmtDMY(c.last_contact_date)) +
+      kv('IC', c.ic_number) +
+      kv('Birthday', L.fmtDMY(c.birthday)) +
+      kv('Income type', c.income_type) +
+      kv('Lead source', c.lead_source) +
+      (c.lead_source === s.platform_for ? kv('Platform', c.platform) : '') +
+      (c.lead_source === s.referral_source
+        ? kv('Referred by', referrer ? '<a href="#" id="dRef">' + esc(displayName(referrer)) + ' ›</a>' : esc(c.referrer_name || '—'), true)
+        : '') +
+      kv('Inquiry', c.inquiry) +
+      kv('Notes', c.notes) +
+      kv('Created', L.fmtDMY((c.created_at || '').slice(0, 10))) +
+      '</dl></div>' +
+
+      dealsHtml(c) +
+
+      // Referrals
+      (referred.length
+        ? '<div class="section-title">Customers referred (' + referred.length + ')</div><div class="card" id="refList">' +
+          referred.map(function (x) {
+            return '<div class="link-row" data-id="' + esc(x.id) + '"><span>' + esc(displayName(x)) + '</span><span class="pill">' + esc(x.stage) + '</span></div>';
+          }).join('') + '</div>'
+        : '') +
+
+      '<div class="section-title">Follow-up history</div>' + historyHtml(c) +
+      '<div class="card danger-zone"><div class="hint" style="margin:0 0 10px">Customer not going anywhere? Change the stage to ' +
+      esc(s.final_stages.filter(function (x) { return x !== s.closed_stage; }).slice(0, 2).join(' or ') || 'a final stage') +
+      ' instead. That keeps the history and the lead source numbers. Delete is for typos, duplicates and test data.</div>' +
+      '<button class="btn danger block" id="dDelete">Delete customer</button></div>';
+
+    document.getElementById('dEdit').onclick = function () { go('edit', { id: c.id }); };
+    document.getElementById('dDelete').onclick = function () { deleteCustomerFlow(c); };
+    document.getElementById('dLog').onclick = function () { openLogFollowUp(c); };
+    var rq = document.getElementById('dReqDocs');
+    if (rq) rq.onclick = function () {
+      openMessage(c, {
+        template: 'Document request', title: 'Request documents',
+        afterSent: function () { openLogFollowUp(c, { note: 'Requested documents: ' + miss.docs.join(', ') }); }
+      });
+    };
+    document.getElementById('dWa').onclick = function () {
+      openMessage(c, {
+        template: 'Follow-up', title: 'WhatsApp',
+        afterSent: function (text, name) { openLogFollowUp(c, { note: 'WhatsApp' + (name ? ' (' + name + ')' : '') }); }
+      });
+    };
+    var dDeals = document.getElementById('dDeals');
+    if (dDeals) dDeals.onclick = function (e) {
+      var r = e.target.closest('[data-deal]');
+      if (r) showDeal(dealById(r.getAttribute('data-deal')), { fromCustomer: true });
+    };
+    var dRef = document.getElementById('dRef');
+    if (dRef) dRef.onclick = function (e) { e.preventDefault(); go('detail', { id: referrer.id }); };
+    var refList = document.getElementById('refList');
+    if (refList) refList.onclick = function (e) {
+      var r = e.target.closest('[data-id]');
+      if (r) go('detail', { id: r.getAttribute('data-id') });
+    };
+
+    document.getElementById('dStage').onchange = function (e) {
+      var next = e.target.value, sel = e.target;
+      if (next === s.closed_stage) {
+        sel.value = c.stage;
+        openDealForm(c, { onSaved: function () { viewDetail(); } });
+        return;
+      }
+      var msg = 'Change stage to "' + next + '"?' + (isFinal(next) ? '\nThis is a final stage: follow-up reminders will stop.' : '');
+      ask(msg, 'Change stage').then(function (yes) {
+        if (!yes) { sel.value = c.stage; return; }
+        busy(true);
+        call('saveCustomer', { id: c.id, stage: next }).then(function (res) {
+          busy(false);
+          if (!res.ok) { toast(res.error, true); sel.value = c.stage; return; }
+          upsertLocal(res.customer);
+          if (res.followup) S.followups.push(res.followup);
+          toast('Stage: ' + next + (res.warnings && res.warnings.length ? '. ' + res.warnings.join(' ') : ''));
+          viewDetail();
+        }).catch(function (err) { sel.value = c.stage; fail(err); });
+      });
+    };
+
+    document.getElementById('docs').addEventListener('change', function (e) {
+      var box = e.target;
+      if (!box.matches('input[data-doc]')) return;
+      var next = L.parseJSON(c.docs_status, {});
+      next[box.getAttribute('data-doc')] = box.checked;
+      box.disabled = true;
+      call('saveCustomer', { id: c.id, docs_status: JSON.stringify(next) }).then(function (res) {
+        box.disabled = false;
+        if (!res.ok) { box.checked = !box.checked; toast(res.error, true); return; }
+        upsertLocal(res.customer);
+        viewDetail(); // refresh the Missing section
+      }).catch(function (err) { box.disabled = false; box.checked = !box.checked; fail(err); });
+    });
+  }
+})();
+</script>
+
+</body>
+</html>

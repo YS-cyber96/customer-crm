@@ -1,0 +1,154 @@
+/**
+ * Customers.js — create / update customers.
+ * All validation happens here too, so the Sheet stays clean even if the
+ * browser sends something unexpected.
+ */
+
+var CUSTOMER_TEXT_FIELDS_ = [
+  'full_name', 'nickname', 'phone', 'ic_number', 'lead_source', 'platform', 'referrer_id', 'referrer_name',
+  'product', 'income_type', 'inquiry', 'notes', 'stage', 'next_followup_date'
+];
+
+/**
+ * input: customer fields; include "id" to update, omit it to create.
+ * Returns { ok: true, customer, warnings } or { ok: false, error, duplicateId? }.
+ */
+function saveCustomer(input) {
+  input = input || {};
+  return withLock_(function () {
+    var settings = readSettings_();
+    var all = readTable_('Customers');
+    var isNew = !input.id;
+    var existing = null;
+    if (!isNew) {
+      existing = all.filter(function (x) { return x.id === input.id; })[0];
+      if (!existing) return { ok: false, error: 'Customer not found. Reload the app.' };
+    }
+
+    var c = {};
+    SCHEMA_.Customers.forEach(function (h) { c[h] = existing ? existing[h] : ''; });
+    CUSTOMER_TEXT_FIELDS_.forEach(function (k) {
+      if (k in input) c[k] = String(input[k] == null ? '' : input[k]).trim();
+    });
+    if ('docs_status' in input) {
+      var docs = Logic.parseJSON(input.docs_status, null);
+      if (!docs || typeof docs !== 'object') return { ok: false, error: 'Invalid document checklist.' };
+      c.docs_status = JSON.stringify(docs);
+    }
+    var warnings = [];
+
+    // Name
+    if (!c.full_name && !c.nickname) return { ok: false, error: 'Please enter a full name or nickname.' };
+
+    // Phone: normalised and unique
+    if (c.phone) {
+      var phone = Logic.normalizePhone(c.phone);
+      if (!phone) return { ok: false, error: 'Phone number looks invalid: ' + c.phone };
+      c.phone = phone;
+      var dup = all.filter(function (x) { return x.phone === phone && x.id !== c.id; })[0];
+      if (dup) return { ok: false, error: 'Customer already exists', duplicateId: dup.id };
+    } else {
+      warnings.push('No phone number saved. WhatsApp will not work for this customer.');
+    }
+
+    // IC -> birthday
+    var ic = Logic.parseIC(c.ic_number, todayIso_());
+    c.ic_number = ic.ic;
+    c.birthday = ic.birthday;
+    if (!ic.ok) warnings.push('IC looks invalid (' + ic.error + ') Birthday left blank.');
+
+    // Lead source + platform must be from the Settings lists (or blank)
+    if (c.lead_source && settings.lead_sources.indexOf(c.lead_source) === -1) return { ok: false, error: 'Unknown lead source: ' + c.lead_source };
+    if (c.platform && settings.platforms.indexOf(c.platform) === -1) return { ok: false, error: 'Unknown platform: ' + c.platform };
+    c.platform = Logic.cleanPlatform(c, settings); // platform only for Normal Lead
+
+    // Referral
+    if (c.lead_source === settings.referral_source) {
+      if (c.referrer_id) {
+        if (c.referrer_id === c.id) return { ok: false, error: 'A customer cannot refer themself.' };
+        var ref = all.filter(function (x) { return x.id === c.referrer_id; })[0];
+        if (ref) c.referrer_name = ref.full_name || ref.nickname;
+        else c.referrer_id = '';
+      }
+      if (!c.referrer_id && !c.referrer_name) {
+        return { ok: false, error: 'Lead source is Referral: please pick the referrer or type their name.' };
+      }
+    } else {
+      c.referrer_id = '';
+      c.referrer_name = '';
+    }
+
+    // Stage + follow-up date
+    if (isNew) c.stage = c.stage || settings.stages[0];
+    if (settings.stages.indexOf(c.stage) === -1) return { ok: false, error: 'Unknown stage: ' + c.stage };
+    if (c.stage === settings.closed_stage && (isNew || existing.stage !== c.stage)) {
+      return { ok: false, error: 'Use the Closed Deal form to close a deal.' };
+    }
+    if (c.next_followup_date && !Logic.isISODate(c.next_followup_date)) {
+      return { ok: false, error: 'Next follow-up date is invalid.' };
+    }
+    if (Logic.isFinalStage(c.stage, settings)) c.next_followup_date = '';
+    else if (!isNew && !c.next_followup_date && Logic.isFinalStage(existing.stage, settings)) {
+      // re-opened from a final stage: give it a follow-up date so it shows up again
+      c.next_followup_date = Logic.addDays(todayIso_(), Number(settings.default_next_days) || 7);
+      warnings.push('Next follow-up set to ' + Logic.fmtDMY(c.next_followup_date) + '.');
+    }
+
+    // Docs default
+    if (!c.docs_status) c.docs_status = '{}';
+
+    // Timestamps
+    if (isNew) {
+      c.id = newId_();
+      c.created_at = nowStamp_();
+    }
+    c.updated_at = nowStamp_();
+
+    upsertRecord_('Customers', c);
+
+    // Stage changes show up in the follow-up history
+    var followup = null;
+    if (!isNew && existing.stage !== c.stage) {
+      followup = {
+        id: newId_(), customer_id: c.id, date: nowStamp_(), note: '',
+        stage_before: existing.stage, stage_after: c.stage, next_followup_date: c.next_followup_date
+      };
+      appendRecord_('FollowUps', followup);
+    }
+    return { ok: true, customer: c, warnings: warnings, followup: followup };
+  });
+}
+
+/**
+ * Deletes a customer and their follow-ups.
+ * If they have deals, opts.withDeals must be true (the deals are deleted too, so Stats change).
+ * Customers they referred keep the referrer's name as text; only the link is removed.
+ * Returns { ok, followups, deals, referred: [updated customers] } or { ok: false, error, needsDealConfirm? }.
+ */
+function deleteCustomer(id, opts) {
+  opts = opts || {};
+  return withLock_(function () {
+    var row = findRow_('Customers', id);
+    if (row === -1) return { ok: false, error: 'Customer not found. Reload the app.' };
+    var deals = readTable_('Deals');
+    var mine = deals.filter(function (d) { return d.customer_id === id; });
+    if (mine.length && !opts.withDeals) {
+      return { ok: false, needsDealConfirm: true, error: 'This customer has ' + mine.length + ' deal(s). Confirm to delete them too.' };
+    }
+    var fus = readTable_('FollowUps');
+    var keepFu = fus.filter(function (f) { return f.customer_id !== id; });
+    if (keepFu.length !== fus.length) replaceRows_('FollowUps', keepFu);
+    if (mine.length) replaceRows_('Deals', deals.filter(function (d) { return d.customer_id !== id; }));
+
+    var all = readTable_('Customers'), referred = [];
+    all.forEach(function (c, i) {
+      if (c.referrer_id !== id) return;
+      c.referrer_id = '';            // referrer_name (a snapshot) stays
+      c.updated_at = nowStamp_();
+      writeRow_('Customers', i + 2, c);
+      referred.push(c);
+    });
+    getSheet_('Customers').deleteRow(row);
+    return { ok: true, followups: fus.length - keepFu.length, deals: mine.length, referred: referred };
+  });
+}

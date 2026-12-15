@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_blank">
+  <style>
+    body { font: 14px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; color: #2b2b2b; margin: 4px; }
+    ol { padding-left: 20px; margin: 6px 0 12px; }
+    input { width: 100%; box-sizing: border-box; padding: 9px; font-size: 13px; border: 1px solid #ccc; border-radius: 8px; }
+    button, a.btn { display: inline-block; margin-top: 8px; padding: 10px 16px; border-radius: 8px; border: 0; background: #1f4d3a; color: #fff;
+      font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none; }
+    .err { color: #b3261e; margin-top: 6px; }
+    .box { background: #f3ede4; border-radius: 10px; padding: 12px; margin-top: 12px; }
+    .muted { color: #666; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div id="step1">
+    <b>1. Web app URL</b>
+    <ol>
+      <li>Extensions → Apps Script → <b>Deploy → Manage deployments</b></li>
+      <li>Copy the <b>Web app URL</b> (ends with <code>/exec</code>) and paste it here</li>
+    </ol>
+    <input id="url" placeholder="https://script.google.com/macros/s/…/exec" value="<?= apiUrl ?>">
+    <button id="save">Save</button>
+    <div id="err" class="err"></div>
+  </div>
+
+  <div id="step2" class="box" <?= link ? '' : 'hidden' ?>>
+    <b>2. Connect your devices</b>
+    <div style="margin-top:6px"><b>This computer:</b> <a class="btn" id="open" href="<?= link ?>">Open Customer CRM</a></div>
+    <div style="margin-top:10px"><b>Phone:</b> open this Sheet in the <b>Google Sheets app</b> → <b>Connect</b> tab → tap the link.</div>
+    <div class="muted" style="margin-top:10px">The link works like a password. Don't send it to anyone.</div>
+  </div>
+
+  <script>
+    document.getElementById('save').onclick = function () {
+      var b = this; b.disabled = true; document.getElementById('err').textContent = '';
+      google.script.run.withSuccessHandler(function (res) {
+        b.disabled = false;
+        if (!res.ok) { document.getElementById('err').textContent = res.error; return; }
+        document.getElementById('open').href = res.link;
+        document.getElementById('step2').hidden = false;
+        b.textContent = 'Saved ✓';
+      }).withFailureHandler(function (e) { b.disabled = false; document.getElementById('err').textContent = e.message; })
+        .saveApiUrl(document.getElementById('url').value);
+    };
+  </script>
+</body>
+</html>

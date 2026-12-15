@@ -1,0 +1,12 @@
+  /* standalone app only */
+  #offlineBar { background: #fff3cd; color: #6b4e00; font-size: 13px; padding: 8px 14px; text-align: center; }
+  #connectScreen { position: fixed; inset: 0; z-index: 60; background: var(--beige); overflow-y: auto; }
+  #connectScreen .cs-inner { max-width: 480px; margin: 0 auto; padding: 32px 20px calc(32px + env(safe-area-inset-bottom)); }
+  #connectScreen h2 { color: var(--green); margin: 0 0 14px; }
+  #connectScreen p { margin: 0 0 12px; }
+  #connectScreen .cs-muted { color: var(--muted); font-size: 14px; }
+  #connectScreen .cs-err { color: var(--red); margin: 8px 0; }
+  #connectScreen details { margin: 8px 0 16px; }
+  #connectScreen summary { cursor: pointer; color: var(--green); font-weight: 600; padding: 6px 0; }
+  #connectScreen label { display: block; margin-top: 10px; font-size: 14px; }
+  #connectScreen input { margin-top: 4px; width: 100%; box-sizing: border-box; }
