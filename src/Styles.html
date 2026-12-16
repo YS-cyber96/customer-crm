@@ -376,4 +376,17 @@
   input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
   /* anything scrolled into view clears the floating Save bar + bottom tabs */
   .card .hint, label.f { scroll-margin-bottom: calc(230px + env(safe-area-inset-bottom)); scroll-margin-top: 80px; }
+
+  /* hide bars while scrolling down (body.bars-hidden is set by the scroll handler) */
+  #topbar, #tabbar { transition: transform .25s ease; }
+  #fab { transition: transform .25s ease, opacity .2s ease; }
+  .searchbar, .dtabs { transition: top .25s ease; }
+  .sticky-save, .pick-bar { transition: bottom .25s ease; }
+  #toast { transition: bottom .25s ease; }
+  body.bars-hidden #topbar { transform: translateY(calc(-100% + env(safe-area-inset-top))); }
+  body.bars-hidden #tabbar { transform: translateY(100%); }
+  body.bars-hidden #fab { transform: translateY(calc(100% + 90px)); opacity: 0; pointer-events: none; }
+  body.bars-hidden .searchbar, body.bars-hidden .dtabs { top: env(safe-area-inset-top); }
+  body.bars-hidden .sticky-save, body.bars-hidden .pick-bar { bottom: calc(8px + env(safe-area-inset-bottom)); }
+  body.bars-hidden #toast { bottom: calc(20px + env(safe-area-inset-bottom)); }
 </style>

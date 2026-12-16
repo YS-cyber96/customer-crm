@@ -337,8 +337,23 @@
     if (b) go(b.getAttribute('data-view'));
   });
 
+  // Scrolling down tucks away the top bar, tab bar and + button; scrolling up (or reaching the top) brings them back.
+  var barsLastY = window.scrollY, barsRun = 0;
+  function setBars(show) { document.body.classList.toggle('bars-hidden', !show); barsRun = 0; }
+  window.addEventListener('scroll', function () {
+    var y = window.scrollY, d = y - barsLastY;
+    barsLastY = y;
+    if (y < 60) { if (document.body.classList.contains('bars-hidden')) setBars(true); return; }
+    if (document.querySelector('.modal')) return;
+    if ((d > 0) !== (barsRun > 0)) barsRun = 0; // direction changed: start counting again
+    barsRun += d;
+    if (barsRun > 14) setBars(false);
+    else if (barsRun < -14) setBars(true);
+  }, { passive: true });
+
   function render() {
     var v = S.view;
+    setBars(true);
     $title.textContent = TITLES[v] || 'LeadBook';
     // the top bar always shows the brand; the page name sits under it (not on Home or a customer: they have their own header)
     document.getElementById('pageHead').hidden = ['home', 'detail', 'wizard'].indexOf(v) !== -1;
