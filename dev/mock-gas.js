@@ -148,6 +148,12 @@
       var n = { id: id(), customer_id: cid, date: stamp(), note: String(text).trim(), stage_before: c.stage, stage_after: c.stage, next_followup_date: '', kind: 'note' };
       db.followups.push(n); save(); return { ok: true, note: n };
     },
+    editNote: function (nid, text) {
+      var n = db.followups.filter(function (x) { return x.id === nid && x.kind === 'note'; })[0];
+      if (!n) return { ok: false, error: 'Note not found.' };
+      if (!String(text || '').trim()) return { ok: false, error: 'Note is empty.' };
+      n.note = String(text).trim(); save(); return { ok: true, note: n };
+    },
     deleteNote: function (nid) {
       var n = db.followups.length;
       db.followups = db.followups.filter(function (x) { return !(x.id === nid && x.kind === 'note'); });

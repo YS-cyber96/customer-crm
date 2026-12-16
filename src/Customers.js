@@ -146,10 +146,34 @@ function addNote(customerId, text) {
   });
 }
 
-/** Deletes a note (only plain notes; follow-ups stay as a record). */
+/** Notes can be edited or deleted for 24 hours after they are written. */
+var NOTE_EDIT_HOURS_ = 24;
+function noteLocked_(n) {
+  var cutoff = Utilities.formatDate(new Date(Date.now() - NOTE_EDIT_HOURS_ * 3600000), TZ_, 'yyyy-MM-dd HH:mm:ss');
+  return String(n.date) <= cutoff;
+}
+
+/** Changes the text of a note. The date stays the same. */
+function editNote(id, text) {
+  text = String(text || '').trim();
+  if (!text) return { ok: false, error: 'Note is empty.' };
+  return withLock_(function () {
+    var fus = readTable_('FollowUps');
+    var n = fus.filter(function (x) { return x.id === String(id) && x.kind === 'note'; })[0];
+    if (!n) return { ok: false, error: 'Note not found. Reload the app.' };
+    if (noteLocked_(n)) return { ok: false, error: 'Notes can only be changed within 24 hours.' };
+    n.note = text.slice(0, 5000);
+    replaceRows_('FollowUps', fus);
+    return { ok: true, note: n };
+  });
+}
+
+/** Deletes a note (only plain notes, within 24 hours; follow-ups stay as a record). */
 function deleteNote(id) {
   return withLock_(function () {
     var fus = readTable_('FollowUps');
+    var n = fus.filter(function (x) { return x.id === String(id) && x.kind === 'note'; })[0];
+    if (n && noteLocked_(n)) return { ok: false, error: 'Notes can only be deleted within 24 hours.' };
     var keep = fus.filter(function (x) { return !(x.id === String(id) && x.kind === 'note'); });
     if (keep.length === fus.length) return { ok: false, error: 'Note not found. Reload the app.' };
     replaceRows_('FollowUps', keep);

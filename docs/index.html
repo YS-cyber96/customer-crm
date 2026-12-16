@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612151533">
-  <link rel="icon" href="icon-192.png?v=202612151533">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612151533">
+  <link rel="manifest" href="manifest.webmanifest?v=202612160733">
+  <link rel="icon" href="icon-192.png?v=202612160733">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612160733">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -213,6 +213,10 @@
   .tl-date { font-size: 13px; color: var(--muted); }
   .tl-stage { margin-top: 4px; font-size: 13px; }
   .tl-text { white-space: pre-wrap; margin-top: 2px; }
+  .tl-acts { float: right; }
+  .tl-acts .tl-del { float: none; }
+  .tl-text textarea { width: 100%; white-space: pre-wrap; }
+  .note-edit-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
   .tl-kind { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
     padding: 1px 7px; border-radius: 999px; background: #e3efe8; color: var(--green); margin-right: 4px; }
   .timeline li.tl-note::before { background: var(--orange); }
@@ -437,7 +441,7 @@
  */
 (function () {
   var LS_CONN = 'crm_conn', LS_CACHE = 'crm_cache';
-  var FNS = ['ping', 'getBootstrap', 'runSetup', 'saveCustomer', 'saveDocs', 'addNote', 'deleteNote', 'deleteCustomer', 'logFollowUp', 'saveTemplate', 'deleteTemplate',
+  var FNS = ['ping', 'getBootstrap', 'runSetup', 'saveCustomer', 'saveDocs', 'addNote', 'editNote', 'deleteNote', 'deleteCustomer', 'logFollowUp', 'saveTemplate', 'deleteTemplate',
     'saveDeal', 'deleteDeal', 'saveSettings', 'importContacts', 'exportData', 'importData'];
 
   function readConn() {
@@ -2899,6 +2903,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
 
   // ------------------------------------------------------------ detail
   // One timeline: notes, follow-ups, stage changes and deals, newest first.
+  // Notes can be edited or deleted for 24 hours (the server checks this too). Stamps are Malaysia time.
+  var NOTE_EDIT_MS = 24 * 3600000;
+  function noteEditable(x) {
+    var t = Date.parse(String(x.date || '').replace(' ', 'T') + '+08:00');
+    return !isNaN(t) && Date.now() - t < NOTE_EDIT_MS;
+  }
   function historyHtml(c) {
     var list = S.followups.map(function (x, i) { return { x: x, i: i }; })
       .filter(function (o) { return o.x.customer_id === c.id; })
@@ -2910,8 +2920,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
         ? '<span class="pill">' + esc(x.stage_before) + '</span> → <span class="pill stage">' + esc(x.stage_after) + '</span>' : '';
       var kind = isNote ? 'Note' : /^Deal closed/.test(x.note) ? 'Deal' : (!x.note && stage) ? 'Stage' : 'Follow-up';
       return '<li class="tl-' + kind.toLowerCase() + '"><div class="tl-date"><span class="tl-kind">' + kind + '</span> ' + esc(fmtStamp(x.date)) +
-        (isNote ? '<button class="tl-del" data-del-note="' + esc(x.id) + '" aria-label="Delete note">Delete</button>' : '') + '</div>' +
-        (x.note ? '<div class="tl-text">' + esc(x.note) + '</div>' : '') +
+        (isNote && noteEditable(x) ? '<span class="tl-acts"><button class="tl-del" data-edit-note="' + esc(x.id) + '">Edit</button>' +
+          '<button class="tl-del" data-del-note="' + esc(x.id) + '">Delete</button></span>' : '') + '</div>' +
+        (x.note ? '<div class="tl-text" data-note-text="' + esc(x.id) + '">' + esc(x.note) + '</div>' : '') +
         (stage ? '<div class="tl-stage">' + stage + '</div>' : '') +
         (!isNote && x.next_followup_date ? '<div class="muted small">Next: ' + esc(L.fmtDMY(x.next_followup_date)) + '</div>' : '') + '</li>';
     });
@@ -3087,6 +3098,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     };
     var tl = document.getElementById('timeline');
     if (tl) tl.onclick = function (e) {
+      var ed = e.target.closest('[data-edit-note]');
+      if (ed) { editNoteInline(ed.getAttribute('data-edit-note')); return; }
       var b = e.target.closest('[data-del-note]');
       if (!b) return;
       var nid = b.getAttribute('data-del-note');
@@ -3101,6 +3114,33 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
         }).catch(fail);
       });
     };
+    function editNoteInline(nid) {
+      var n = S.followups.filter(function (x) { return x.id === nid; })[0];
+      var box = tl.querySelector('[data-note-text="' + nid + '"]');
+      if (!n || !box || box.querySelector('textarea')) return;
+      if (!noteEditable(n)) { toast('Notes can only be changed within 24 hours.', true); redrawDetail(); return; }
+      box.innerHTML = '<textarea rows="3"></textarea><div class="note-edit-btns">' +
+        '<button class="btn" data-x="cancel">Cancel</button><button class="btn primary" data-x="save">Save</button></div>';
+      var ta = box.querySelector('textarea');
+      ta.value = n.note; noAutofill(box); ta.focus();
+      box.onclick = function (ev) {
+        ev.stopPropagation();
+        var x = ev.target.closest('[data-x]');
+        if (!x) return;
+        if (x.getAttribute('data-x') === 'cancel') { redrawDetail(); return; }
+        var text = ta.value.trim();
+        if (!text) { ta.focus(); return; }
+        if (text === n.note) { redrawDetail(); return; }
+        busy(true);
+        call('editNote', nid, text).then(function (res) {
+          busy(false);
+          if (!res.ok) { toast(res.error, true); return; }
+          n.note = res.note.note;
+          toast('Note saved');
+          redrawDetail();
+        }).catch(fail);
+      };
+    }
     var rq = document.getElementById('dReqDocs');
     if (rq) rq.onclick = function () {
       openMessage(c, {
