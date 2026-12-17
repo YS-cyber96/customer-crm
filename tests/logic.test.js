@@ -173,3 +173,20 @@ test('fillTemplate fills variables and lists missing docs', () => {
   assert.equal(out, 'Hi Tan Ah Kow, need:\n- Bank Statement 6 months\n- Latest CTOS Report\nMe, Co {unknown}');
   assert.equal(L.waLink('60123456789', 'a b&c'), 'https://wa.me/60123456789?text=a%20b%26c');
 });
+
+test('phone field also takes a WhatsApp username', () => {
+  assert.equal(L.normalizeContact('012-345 6789'), '60123456789');
+  assert.equal(L.normalizeContact('@Ali.Tan_88'), 'ali.tan_88');
+  assert.equal(L.normalizeContact('ali.tan'), 'ali.tan');
+  assert.equal(L.normalizeContact('@ab'), '');          // too short
+  assert.equal(L.normalizeContact('@ali tan'), '');     // space
+  assert.equal(L.normalizeContact('@12345'), '');       // needs a letter
+  assert.equal(L.normalizeContact(''), '');
+  assert.equal(L.isUsername('ali.tan'), true);
+  assert.equal(L.isUsername('60123456789'), false);
+  assert.equal(L.formatPhone('ali.tan'), '@ali.tan');
+  assert.equal(L.waLink('ali.tan'), 'https://wa.me/ali.tan');
+  const p = L.parseQuickAdd('@ali.tan / Ali Tan / FB / PL', S);
+  assert.equal(p.phone, 'ali.tan');
+  assert.equal(p.full_name, 'Ali Tan');
+});

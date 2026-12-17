@@ -29,8 +29,8 @@
       var ex = db.customers.filter(function (x) { return x.id === input.id; })[0];
       var c = Object.assign({}, ex || {}, input), warnings = [], fu = null;
       if (c.phone) {
-        var p = Logic.normalizePhone(c.phone);
-        if (!p) return { ok: false, error: 'Phone number looks invalid: ' + c.phone };
+        var p = Logic.normalizeContact(c.phone);
+        if (!p) return { ok: false, error: 'Phone number or WhatsApp username looks invalid: ' + c.phone };
         c.phone = p;
         var dup = db.customers.filter(function (x) { return x.phone === p && x.id !== c.id; })[0];
         if (dup) return { ok: false, error: 'Customer already exists', duplicateId: dup.id };

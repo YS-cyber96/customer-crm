@@ -42,8 +42,8 @@ function saveCustomer(input) {
 
     // Phone: normalised and unique
     if (c.phone) {
-      var phone = Logic.normalizePhone(c.phone);
-      if (!phone) return { ok: false, error: 'Phone number looks invalid: ' + c.phone };
+      var phone = Logic.normalizeContact(c.phone);
+      if (!phone) return { ok: false, error: 'Phone number or WhatsApp username looks invalid: ' + c.phone };
       c.phone = phone;
       var dup = all.filter(function (x) { return x.phone === phone && x.id !== c.id; })[0];
       if (dup) return { ok: false, error: 'Customer already exists', duplicateId: dup.id };

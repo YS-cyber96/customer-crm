@@ -190,10 +190,23 @@
     sel.onchange = function () { box.value = tplText(sel.value, c); };
     m.el.querySelector('#msgGo').onclick = function () {
       var text = box.value, used = templateById(sel.value);
-      window.open(L.waLink(c.phone, text), '_blank');
+      openWa(c.phone, text);
       m.close();
       if (o.afterSent) ask('Sent?', 'Yes, sent').then(function (yes) { if (yes) o.afterSent(text, used ? used.name : ''); });
     };
+  }
+
+  /**
+   * Opens a WhatsApp chat. For a username, it is copied first: wa.me/username is still being rolled out
+   * by WhatsApp, so if the chat does not open you can paste the name into WhatsApp's search.
+   */
+  function openWa(phone, text) {
+    if (L.isUsername(phone)) {
+      var name = '@' + phone;
+      try { if (navigator.clipboard) navigator.clipboard.writeText(name).catch(function () {}); } catch (e) { /* not allowed: fine */ }
+      toast(name + ' copied. If the chat does not open, search it in WhatsApp.');
+    }
+    window.open(L.waLink(phone, text), '_blank');
   }
 
   function fail(err) { busy(false); toast((err && err.message) || String(err), true); }
@@ -1203,7 +1216,7 @@
         txt.oninput = function () { q.text = txt.value; };
         document.getElementById('qGo').onclick = function () {
           q.text = txt.value;
-          window.open(L.waLink(c.phone, q.text), '_blank');
+          openWa(c.phone, q.text);
           q.step = 'sent'; viewQueue();
         };
       }
@@ -1251,8 +1264,8 @@
     var f = S.filters, q = f.q.trim().toLowerCase(), qDigits = q.replace(/\D/g, '');
     return S.customers.filter(function (c) {
       if (q) {
-        var hay = (c.full_name + ' ' + c.nickname + ' ' + (c.company_name || '')).toLowerCase();
-        var phoneHit = qDigits.length >= 3 && (c.phone.indexOf(qDigits) !== -1 || c.phone.indexOf(L.normalizePhone(qDigits) || '#') !== -1 ||
+        var hay = (c.full_name + ' ' + c.nickname + ' ' + (c.company_name || '') + (L.isUsername(c.phone) ? ' @' + c.phone : '')).toLowerCase();
+        var phoneHit = qDigits.length >= 3 && !L.isUsername(c.phone) && (c.phone.indexOf(qDigits) !== -1 || c.phone.indexOf(L.normalizePhone(qDigits) || '#') !== -1 ||
           ('0' + c.phone.slice(2)).indexOf(qDigits) !== -1);
         if (hay.indexOf(q) === -1 && !phoneHit) return false;
       }
@@ -1384,7 +1397,8 @@
     var showStage = !o.isNew;
     el.innerHTML =
       '<div class="card">' +
-      '<label class="f"><span>Phone</span><input type="tel" data-k="phone" inputmode="tel" value="' + esc(c.phone ? (L.normalizePhone(c.phone) ? '0' + L.normalizePhone(c.phone).slice(2) : c.phone) : '') + '" placeholder="012-345 6789"><div class="hint" id="phHint"></div></label>' +
+      '<div class="f"><div class="f-head"><span>Phone or WhatsApp username</span><button type="button" class="kb-toggle" id="phKb"></button></div>' +
+      '<input type="text" data-k="phone" value="' + esc(c.phone ? (L.isUsername(c.phone) ? '@' + c.phone : L.normalizePhone(c.phone) ? '0' + L.normalizePhone(c.phone).slice(2) : c.phone) : '') + '" placeholder="012-345 6789 or @username"><div class="hint" id="phHint"></div></div>' +
       '<label class="f" id="coBox"><span>Company name</span><input type="text" data-k="company_name" value="' + esc(c.company_name) + '" placeholder="e.g. ABC Trading Sdn Bhd"></label>' +
       '<label class="f"><span>Full name</span><input type="text" data-k="full_name" value="' + esc(c.full_name) + '"></label>' +
       '<label class="f"><span>Nickname</span><input type="text" data-k="nickname" value="' + esc(c.nickname) + '"></label>' +
@@ -1413,9 +1427,13 @@
     // phone: live normalise + duplicate check
     function checkPhone() {
       var hint = el.querySelector('#phHint'), raw = f('phone').value.trim();
-      if (!raw) { hint.className = 'hint warn'; hint.textContent = 'No phone: WhatsApp will not work.'; return; }
-      var p = L.normalizePhone(raw);
-      if (!p) { hint.className = 'hint err'; hint.textContent = 'Not a valid Malaysian number.'; return; }
+      if (!raw) { hint.className = 'hint warn'; hint.textContent = 'No phone or username: WhatsApp will not work.'; return; }
+      var p = L.normalizeContact(raw);
+      if (!p) {
+        hint.className = 'hint err';
+        hint.textContent = /[a-z@_]/i.test(raw) ? 'Username: letters, numbers, . and _ only (3-35 characters).' : 'Not a valid Malaysian number.';
+        return;
+      }
       var dup = byPhone(p);
       if (dup && dup.id !== c.id) {
         hint.className = 'hint err';
@@ -1423,8 +1441,24 @@
         el.querySelector('#dupOpen').onclick = function (e) { e.preventDefault(); go('detail', { id: dup.id }); };
         return;
       }
-      hint.className = 'hint ok'; hint.textContent = 'Saved as ' + L.formatPhone(p);
+      hint.className = 'hint ok'; hint.textContent = 'Saved as ' + L.formatPhone(p) + (L.isUsername(p) ? ' (WhatsApp username, no calls)' : '');
     }
+    // the phone box opens the number pad; "abc" switches to letters for a username (and back)
+    function setPhoneKb(letters) {
+      var inp = f('phone');
+      inp.setAttribute('inputmode', letters ? 'text' : 'tel');
+      inp.setAttribute('autocapitalize', 'off');
+      el.querySelector('#phKb').textContent = letters ? '123 Number' : 'abc Username';
+    }
+    setPhoneKb(L.isUsername(c.phone));
+    el.querySelector('#phKb').onclick = function () {
+      var inp = f('phone'), letters = inp.getAttribute('inputmode') !== 'text';
+      setPhoneKb(letters);
+      if (letters && !inp.value.trim()) inp.value = '@';
+      if (!letters && inp.value.trim() === '@') inp.value = '';
+      inp.blur(); inp.focus(); // reopen the keyboard in the new mode
+      checkPhone();
+    };
     // IC: live birthday
     function checkIC() {
       var hint = el.querySelector('#icHint'), r = L.parseIC(f('ic_number').value, today());
@@ -1714,13 +1748,13 @@
       (c.company_name ? '<div class="co">' + esc(c.company_name) + '</div>' : '') +
       '<div class="name">' + esc(c.full_name || c.nickname) + '</div>' +
       (c.full_name && c.nickname ? '<div class="muted">"' + esc(c.nickname) + '"</div>' : '') +
-      (c.phone ? '<a class="phone" href="tel:+' + esc(c.phone) + '" target="_blank" rel="noopener">' + esc(L.formatPhone(c.phone)) + '</a>' : '<div class="phone muted">No phone</div>') +
+      (L.isUsername(c.phone) ? '<div class="phone">' + esc(L.formatPhone(c.phone)) + ' <span class="muted small">WhatsApp</span></div>' : c.phone ? '<a class="phone" href="tel:+' + esc(c.phone) + '" target="_blank" rel="noopener">' + esc(L.formatPhone(c.phone)) + '</a>' : '<div class="phone muted">No phone</div>') +
       '<div class="cust"><div class="meta">' +
       (c.product ? '<span class="pill">' + esc(c.product) + '</span>' : '') +
       '<span class="pill ' + (isFinal(c.stage) ? 'final' : 'stage') + '">' + esc(c.stage) + '</span></div></div>' +
       '</div><div class="acts">' +
       '<button class="act wa" id="dWa"' + (c.phone ? '' : ' disabled') + ' aria-label="WhatsApp"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2c0 1.3.9 2.5 1.1 2.7.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2l-.4-.2z"/></svg></i><span>WhatsApp</span></button>' +
-      (c.phone ? '<a class="act call" href="tel:+' + esc(c.phone) + '" target="_blank" rel="noopener" aria-label="Call"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg></i><span>Call</span></a>'
+      (c.phone && !L.isUsername(c.phone) ? '<a class="act call" href="tel:+' + esc(c.phone) + '" target="_blank" rel="noopener" aria-label="Call"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg></i><span>Call</span></a>'
         : '<button class="act call" disabled aria-label="Call"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg></i><span>Call</span></button>') +
       '<button class="act log" id="dLog" aria-label="Log follow-up"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 3h-4.2A3 3 0 0 0 12 1a3 3 0 0 0-2.8 2H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm-2 14-4-4 1.4-1.4 2.6 2.6 6.6-6.6L18 9l-8 8z"/></svg></i><span>Log</span></button>' +
       '<button class="act edit" id="dEdit" aria-label="Edit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17.2V21h3.8l11-11-3.8-3.8-11 11zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.8 3.8L20.7 7z"/></svg></i><span>Edit</span></button>' +

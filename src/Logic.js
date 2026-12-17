@@ -104,8 +104,25 @@ var Logic = (function () {
     // mobile 601X + 7-8 digits, landline 60[3-9] + 7-8 digits
     return /^60(1\d{8,9}|[3-9]\d{7,8})$/.test(d) ? d : '';
   }
-  /** "60123456789" -> "+60 12-345 6789" */
+  /**
+   * WhatsApp username (for people who give no number). Stored lowercase, without "@", in the phone column.
+   * Letters, digits, "." and "_", 3-35 characters, at least one letter. Returns "" if invalid.
+   */
+  function normalizeUsername(input) {
+    var s = String(input == null ? '' : input).trim().replace(/^@/, '').toLowerCase();
+    return /^[a-z0-9._]{3,35}$/.test(s) && /[a-z]/.test(s) ? s : '';
+  }
+  /** A stored phone value is a username when it has a letter (numbers are digits only). */
+  function isUsername(v) { return /[a-z]/i.test(String(v == null ? '' : v)); }
+  /** Phone number or WhatsApp username: "60XXXXXXXXX", "username", or "" if neither is valid. */
+  function normalizeContact(input) {
+    var s = String(input == null ? '' : input).trim();
+    if (!s) return '';
+    return /[a-z@_]/i.test(s) ? normalizeUsername(s) : normalizePhone(s);
+  }
+  /** "60123456789" -> "+60 12-345 6789"; "ali.tan" -> "@ali.tan" */
   function formatPhone(p) {
+    if (isUsername(p)) return '@' + p;
     if (!/^60\d+$/.test(String(p))) return p || '';
     var r = p.slice(2);
     if (r.charAt(0) === '1') return '+60 ' + r.slice(0, 2) + '-' + r.slice(2, r.length - 4) + ' ' + r.slice(-4);
@@ -165,6 +182,14 @@ var Logic = (function () {
 
     parts.forEach(function (p) {
       var lower = p.toLowerCase();
+
+      // WhatsApp username, written as "@name"
+      if (!out.phone_raw && /^@\S+$/.test(p)) {
+        out.phone_raw = p;
+        out.phone = normalizeUsername(p);
+        out.phone_invalid = !out.phone;
+        return;
+      }
 
       // phone
       if (!out.phone_raw && /^\+?[\d\s\-().]+$/.test(p) && p.replace(/\D/g, '').length >= 8) {
@@ -318,7 +343,7 @@ var Logic = (function () {
     return String(body || '').replace(/\{(\w+)\}/g, function (m, k) { return k in vars ? vars[k] : m; });
   }
 
-  /** wa.me link. phone must already be 60XXXXXXXXX. */
+  /** wa.me link. phone must already be 60XXXXXXXXX, or a username (wa.me/username). */
   function waLink(phone, text) {
     return 'https://wa.me/' + phone + (text ? '?text=' + encodeURIComponent(text) : '');
   }
@@ -675,6 +700,9 @@ var Logic = (function () {
     daysBetween: daysBetween,
     fmtDMY: fmtDMY,
     normalizePhone: normalizePhone,
+    normalizeUsername: normalizeUsername,
+    normalizeContact: normalizeContact,
+    isUsername: isUsername,
     formatPhone: formatPhone,
     parseIC: parseIC,
     parseQuickAdd: parseQuickAdd,
