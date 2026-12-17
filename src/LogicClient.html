@@ -203,15 +203,18 @@ var Logic = (function () {
 
       // "Ref:Name" (any keyword that maps to the referral source)
       var m = p.match(/^([^:：]+)[:：]\s*(.+)$/);
-      if (m && !out.lead_source && srcMap[m[1].trim().toLowerCase()] === referral) {
-        out.lead_source = referral;
+      if (m && !out.referrer_name && srcMap[m[1].trim().toLowerCase()] === referral) {
+        if (!out.lead_source) out.lead_source = referral;
         out.referrer_name = m[2].trim();
         namesClosed = true;
         return;
       }
 
       // whole part is a lead source, platform or product keyword
-      if (!out.lead_source && srcMap[lower]) { out.lead_source = srcMap[lower]; namesClosed = true; return; }
+      // (a source after "Ref:Name", e.g. "ref:Ah Kow / ML", replaces the Referral that Ref: set)
+      if (srcMap[lower] && (!out.lead_source || (out.lead_source === referral && out.referrer_name && srcMap[lower] !== referral))) {
+        out.lead_source = srcMap[lower]; namesClosed = true; return;
+      }
       if (!out.platform && platMap[lower]) { out.platform = platMap[lower]; namesClosed = true; return; }
       if (!out.product && prodMap[lower]) { out.product = prodMap[lower]; namesClosed = true; return; }
 
@@ -343,6 +346,16 @@ var Logic = (function () {
       company: settings.company || ''
     };
     return String(body || '').replace(/\{(\w+)\}/g, function (m, k) { return k in vars ? vars[k] : m; });
+  }
+
+  /**
+   * Does this lead source take a "Referred by"? 'required' for the referral source,
+   * 'optional' for the others (e.g. a Marketing Lead that came through someone), '' for the platform source (Normal Lead) and blank.
+   */
+  function referrerMode(source, settings) {
+    if (!source) return '';
+    if (source === (settings.referral_source || 'Referral')) return 'required';
+    return source === settings.platform_for ? '' : 'optional';
   }
 
   /** wa.me link. phone must already be 60XXXXXXXXX, or a username (wa.me/username). */
@@ -701,6 +714,7 @@ var Logic = (function () {
     addDays: addDays,
     daysBetween: daysBetween,
     fmtDMY: fmtDMY,
+    referrerMode: referrerMode,
     normalizePhone: normalizePhone,
     normalizeUsername: normalizeUsername,
     normalizeContact: normalizeContact,

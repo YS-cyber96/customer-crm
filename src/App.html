@@ -1469,12 +1469,13 @@
     // Referrer picker (only when lead source = Referral)
     function drawRef() {
       var box = el.querySelector('#refBox');
-      if (f('lead_source').value !== s.referral_source) { box.innerHTML = ''; return; }
+      var mode = L.referrerMode(f('lead_source').value, s);
+      if (!mode) { box.innerHTML = ''; return; }
       var linked = ref.id ? byId(ref.id) : null;
-      box.innerHTML = '<label class="f"><span>Referred by (required)</span>' +
+      box.innerHTML = '<label class="f"><span>Referred by (' + mode + ')</span>' +
         '<input type="text" id="refInput" placeholder="Search a customer or type a name" value="' + esc(linked ? '' : ref.name) + '">' +
         (linked ? '<div class="linked">Linked to <b>' + esc(displayName(linked)) + '</b><button type="button" id="refClear" aria-label="Remove">×</button></div>' : '') +
-        '<div id="refSug"></div><div class="hint">Pick an existing customer, or just type the name.</div></label>';
+        '<div id="refSug"></div><div class="hint">Pick an existing customer, or just type the name.' + (mode === 'optional' ? ' Leave blank if nobody referred them.' : '') + '</div></label>';
       var input = box.querySelector('#refInput'), sug = box.querySelector('#refSug');
       input.addEventListener('input', function () {
         ref.id = ''; ref.name = input.value.trim();
@@ -1556,7 +1557,7 @@
       if (f('stage')) data.stage = f('stage').value;
       if (c.id) data.id = c.id;
       if (!data.full_name.trim() && !data.nickname.trim()) { toast('Please enter a full name or nickname.', true); return; }
-      if (data.lead_source === s.referral_source && !data.referrer_id && !data.referrer_name) { toast('Please enter who referred this customer.', true); return; }
+      if (L.referrerMode(data.lead_source, s) === 'required' && !data.referrer_id && !data.referrer_name) { toast('Please enter who referred this customer.', true); return; }
       busy(true);
       call('saveCustomer', data).then(function (res) {
         busy(false);
@@ -1608,7 +1609,7 @@
         '<div class="card">' +
         '<label class="f"><span>Type one line, parts separated by "/"</span>' +
         '<textarea class="big" id="qLine" autocapitalize="sentences" placeholder="0123456789 / Tan Ah Kow / Ah Kow / NL / FB / PL / wants to clear credit cards, salary 4k">' + esc(d.line) + '</textarea></label>' +
-        '<div class="hint" style="margin:-4px 0 10px">phone / full name / nickname / lead source / platform / product / inquiry. Missing parts are fine. Lead source: Normal (NL), Marketing (ML), Ref:Name. Platform (Normal Lead only): FB, TT, XHS, DY. Products: ' + esc(S.settings.products.join(', ')) + ', AKPK.</div>' +
+        '<div class="hint" style="margin:-4px 0 10px">phone / full name / nickname / lead source / platform / product / inquiry. Missing parts are fine. Lead source: Normal (NL), Marketing (ML), Ref:Name, or ML / Ref:Name for a marketing lead someone referred. Platform (Normal Lead only): FB, TT, XHS, DY. Products: ' + esc(S.settings.products.join(', ')) + ', AKPK.</div>' +
         '<button class="btn accent block" id="qParse">Fill in the form ↓</button>' +
         '</div>';
       var qLine = document.getElementById('qLine');
@@ -1801,7 +1802,7 @@
       kv('Income type', c.income_type) +
       kv('Lead source', c.lead_source) +
       (c.lead_source === s.platform_for ? kv('Platform', c.platform) : '') +
-      (c.lead_source === s.referral_source
+      (c.lead_source === s.referral_source || c.referrer_id || c.referrer_name
         ? kv('Referred by', referrer ? '<a href="#" id="dRef">' + esc(displayName(referrer)) + ' ›</a>' : esc(c.referrer_name || '—'), true)
         : '') +
       kv('Inquiry', c.inquiry) +

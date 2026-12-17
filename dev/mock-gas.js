@@ -38,7 +38,7 @@
       var ic = Logic.parseIC(c.ic_number, today());
       c.ic_number = ic.ic; c.birthday = ic.birthday;
       c.platform = Logic.cleanPlatform(c, s);
-      if (c.lead_source !== s.referral_source) { c.referrer_id = ''; c.referrer_name = ''; }
+      if (!Logic.referrerMode(c.lead_source, s)) { c.referrer_id = ''; c.referrer_name = ''; }
       if (isNew) { c.id = id(); c.created_at = today() + ' 00:00:00'; c.stage = s.stages[0]; c.docs_status = '{}'; c.last_contact_date = ''; }
       if (Logic.isFinalStage(c.stage, s)) c.next_followup_date = '';
       else if (ex && !c.next_followup_date && Logic.isFinalStage(ex.stage, s)) { c.next_followup_date = Logic.addDays(today(), 7); warnings.push('Next follow-up set to ' + Logic.fmtDMY(c.next_followup_date) + '.'); }

@@ -190,3 +190,19 @@ test('phone field also takes a WhatsApp username', () => {
   assert.equal(p.phone, 'ali.tan');
   assert.equal(p.full_name, 'Ali Tan');
 });
+
+test('Marketing Lead can have a referrer (optional); Referral needs one', () => {
+  assert.equal(L.referrerMode('Referral', S), 'required');
+  assert.equal(L.referrerMode('Marketing Lead', S), 'optional');
+  assert.equal(L.referrerMode('Normal Lead', S), '');
+  assert.equal(L.referrerMode('', S), '');
+  let p = L.parseQuickAdd('0123456789 / Tan / ML / ref:Ah Kow / PL', S);
+  assert.equal(p.lead_source, 'Marketing Lead');
+  assert.equal(p.referrer_name, 'Ah Kow');
+  p = L.parseQuickAdd('0123456789 / Tan / ref:Ah Kow / ML', S);
+  assert.equal(p.lead_source, 'Marketing Lead');
+  assert.equal(p.referrer_name, 'Ah Kow');
+  p = L.parseQuickAdd('0123456789 / Tan / ref:Ah Kow', S);
+  assert.equal(p.lead_source, 'Referral');
+  assert.equal(p.referrer_name, 'Ah Kow');
+});

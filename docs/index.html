@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612170732">
-  <link rel="icon" href="icon-192.png?v=202612170732">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612170732">
+  <link rel="manifest" href="manifest.webmanifest?v=202612170916">
+  <link rel="icon" href="icon-192.png?v=202612170916">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612170916">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -833,15 +833,18 @@ var Logic = (function () {
 
       // "Ref:Name" (any keyword that maps to the referral source)
       var m = p.match(/^([^:：]+)[:：]\s*(.+)$/);
-      if (m && !out.lead_source && srcMap[m[1].trim().toLowerCase()] === referral) {
-        out.lead_source = referral;
+      if (m && !out.referrer_name && srcMap[m[1].trim().toLowerCase()] === referral) {
+        if (!out.lead_source) out.lead_source = referral;
         out.referrer_name = m[2].trim();
         namesClosed = true;
         return;
       }
 
       // whole part is a lead source, platform or product keyword
-      if (!out.lead_source && srcMap[lower]) { out.lead_source = srcMap[lower]; namesClosed = true; return; }
+      // (a source after "Ref:Name", e.g. "ref:Ah Kow / ML", replaces the Referral that Ref: set)
+      if (srcMap[lower] && (!out.lead_source || (out.lead_source === referral && out.referrer_name && srcMap[lower] !== referral))) {
+        out.lead_source = srcMap[lower]; namesClosed = true; return;
+      }
       if (!out.platform && platMap[lower]) { out.platform = platMap[lower]; namesClosed = true; return; }
       if (!out.product && prodMap[lower]) { out.product = prodMap[lower]; namesClosed = true; return; }
 
@@ -973,6 +976,16 @@ var Logic = (function () {
       company: settings.company || ''
     };
     return String(body || '').replace(/\{(\w+)\}/g, function (m, k) { return k in vars ? vars[k] : m; });
+  }
+
+  /**
+   * Does this lead source take a "Referred by"? 'required' for the referral source,
+   * 'optional' for the others (e.g. a Marketing Lead that came through someone), '' for the platform source (Normal Lead) and blank.
+   */
+  function referrerMode(source, settings) {
+    if (!source) return '';
+    if (source === (settings.referral_source || 'Referral')) return 'required';
+    return source === settings.platform_for ? '' : 'optional';
   }
 
   /** wa.me link. phone must already be 60XXXXXXXXX, or a username (wa.me/username). */
@@ -1331,6 +1344,7 @@ var Logic = (function () {
     addDays: addDays,
     daysBetween: daysBetween,
     fmtDMY: fmtDMY,
+    referrerMode: referrerMode,
     normalizePhone: normalizePhone,
     normalizeUsername: normalizeUsername,
     normalizeContact: normalizeContact,
@@ -2819,12 +2833,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     // Referrer picker (only when lead source = Referral)
     function drawRef() {
       var box = el.querySelector('#refBox');
-      if (f('lead_source').value !== s.referral_source) { box.innerHTML = ''; return; }
+      var mode = L.referrerMode(f('lead_source').value, s);
+      if (!mode) { box.innerHTML = ''; return; }
       var linked = ref.id ? byId(ref.id) : null;
-      box.innerHTML = '<label class="f"><span>Referred by (required)</span>' +
+      box.innerHTML = '<label class="f"><span>Referred by (' + mode + ')</span>' +
         '<input type="text" id="refInput" placeholder="Search a customer or type a name" value="' + esc(linked ? '' : ref.name) + '">' +
         (linked ? '<div class="linked">Linked to <b>' + esc(displayName(linked)) + '</b><button type="button" id="refClear" aria-label="Remove">×</button></div>' : '') +
-        '<div id="refSug"></div><div class="hint">Pick an existing customer, or just type the name.</div></label>';
+        '<div id="refSug"></div><div class="hint">Pick an existing customer, or just type the name.' + (mode === 'optional' ? ' Leave blank if nobody referred them.' : '') + '</div></label>';
       var input = box.querySelector('#refInput'), sug = box.querySelector('#refSug');
       input.addEventListener('input', function () {
         ref.id = ''; ref.name = input.value.trim();
@@ -2906,7 +2921,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       if (f('stage')) data.stage = f('stage').value;
       if (c.id) data.id = c.id;
       if (!data.full_name.trim() && !data.nickname.trim()) { toast('Please enter a full name or nickname.', true); return; }
-      if (data.lead_source === s.referral_source && !data.referrer_id && !data.referrer_name) { toast('Please enter who referred this customer.', true); return; }
+      if (L.referrerMode(data.lead_source, s) === 'required' && !data.referrer_id && !data.referrer_name) { toast('Please enter who referred this customer.', true); return; }
       busy(true);
       call('saveCustomer', data).then(function (res) {
         busy(false);
@@ -2958,7 +2973,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
         '<div class="card">' +
         '<label class="f"><span>Type one line, parts separated by "/"</span>' +
         '<textarea class="big" id="qLine" autocapitalize="sentences" placeholder="0123456789 / Tan Ah Kow / Ah Kow / NL / FB / PL / wants to clear credit cards, salary 4k">' + esc(d.line) + '</textarea></label>' +
-        '<div class="hint" style="margin:-4px 0 10px">phone / full name / nickname / lead source / platform / product / inquiry. Missing parts are fine. Lead source: Normal (NL), Marketing (ML), Ref:Name. Platform (Normal Lead only): FB, TT, XHS, DY. Products: ' + esc(S.settings.products.join(', ')) + ', AKPK.</div>' +
+        '<div class="hint" style="margin:-4px 0 10px">phone / full name / nickname / lead source / platform / product / inquiry. Missing parts are fine. Lead source: Normal (NL), Marketing (ML), Ref:Name, or ML / Ref:Name for a marketing lead someone referred. Platform (Normal Lead only): FB, TT, XHS, DY. Products: ' + esc(S.settings.products.join(', ')) + ', AKPK.</div>' +
         '<button class="btn accent block" id="qParse">Fill in the form ↓</button>' +
         '</div>';
       var qLine = document.getElementById('qLine');
@@ -3151,7 +3166,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       kv('Income type', c.income_type) +
       kv('Lead source', c.lead_source) +
       (c.lead_source === s.platform_for ? kv('Platform', c.platform) : '') +
-      (c.lead_source === s.referral_source
+      (c.lead_source === s.referral_source || c.referrer_id || c.referrer_name
         ? kv('Referred by', referrer ? '<a href="#" id="dRef">' + esc(displayName(referrer)) + ' ›</a>' : esc(c.referrer_name || '—'), true)
         : '') +
       kv('Inquiry', c.inquiry) +
