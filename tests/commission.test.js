@@ -82,7 +82,7 @@ test('Breakdown lines add up to the commission', () => {
 test('stats: totals, by product, by lead source, period filter', () => {
   const customers = [
     { id: 'a', lead_source: 'Normal Lead', platform: 'Facebook', created_at: '2026-12-01 10:00:00' },
-    { id: 'b', lead_source: 'Referral', platform: '', created_at: '2026-12-05 10:00:00' },
+    { id: 'b', lead_source: 'Marketing Lead', platform: '', created_at: '2026-12-05 10:00:00' },
     { id: 'c', lead_source: 'Normal Lead', platform: 'TikTok', created_at: '2026-11-05 10:00:00' }
   ];
   const deals = [
@@ -93,7 +93,7 @@ test('stats: totals, by product, by lead source, period filter', () => {
   const m = L.stats(deals, customers, S, { type: 'month', value: '2026-12' });
   assert.deepEqual(m.totals, { deals: 2, loan: 830000, fee: 76000, commission: 17300 });
   assert.deepEqual(m.byProduct.map(x => [x.key, x.deals]), [['SME', 1], ['PL', 1]]); // sorted by commission
-  assert.deepEqual(m.bySource.map(x => [x.key, x.deals, x.leads]), [['Referral', 1, 1], ['Normal Lead · Facebook', 1, 1]]);
+  assert.deepEqual(m.bySource.map(x => [x.key, x.deals, x.leads]), [['Marketing Lead', 1, 1], ['Normal Lead · Facebook', 1, 1]]);
   assert.deepEqual(m.list.map(x => x.id), ['d2', 'd1']); // newest first
 
   const y = L.stats(deals, customers, S, { type: 'year', value: '2026' });

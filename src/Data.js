@@ -75,6 +75,7 @@ function importData(payload, opts) {
   if (saved.sources && !saved.lead_sources) { delete saved.sources; delete saved.source_keywords; } // backup from v0.1
   delete saved.platform_lead_source;
   Object.keys(saved).forEach(function (k) { merged[k] = saved[k]; });
+  var oldRef = Logic.dropReferralSource(merged); // backup from before v2.3
   var r = Logic.normalizeSettings(merged);
   if (!r.ok) return { ok: false, error: 'The settings in this backup are not valid:\n' + r.errors.join('\n') };
 
@@ -85,6 +86,7 @@ function importData(payload, opts) {
       c.lead_source = !v ? '' : v === 'Referral' ? 'Referral' : 'Normal Lead';
       c.platform = !v || v === 'Referral' ? '' : v;
     }
+    if (oldRef && oldRef.from && c.lead_source === oldRef.from) c.lead_source = oldRef.to;
     return c;
   });
 

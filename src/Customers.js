@@ -62,17 +62,13 @@ function saveCustomer(input) {
     if (c.platform && settings.platforms.indexOf(c.platform) === -1) return { ok: false, error: 'Unknown platform: ' + c.platform };
     c.platform = Logic.cleanPlatform(c, settings); // platform only for Normal Lead
 
-    // Referral
-    var refMode = Logic.referrerMode(c.lead_source, settings);
-    if (refMode) {
+    // Referred by: optional, for any lead source
+    if (c.lead_source) {
       if (c.referrer_id) {
         if (c.referrer_id === c.id) return { ok: false, error: 'A customer cannot refer themself.' };
         var ref = all.filter(function (x) { return x.id === c.referrer_id; })[0];
         if (ref) c.referrer_name = ref.full_name || ref.nickname;
         else c.referrer_id = '';
-      }
-      if (refMode === 'required' && !c.referrer_id && !c.referrer_name) {
-        return { ok: false, error: 'Lead source is Referral: please pick the referrer or type their name.' };
       }
     } else {
       c.referrer_id = '';

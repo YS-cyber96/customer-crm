@@ -61,7 +61,7 @@ test('Quick Add: full example from the spec', () => {
 
 test('Quick Add: case-insensitive keywords, AKPK -> CCS, Ref:Name', () => {
   const p = L.parseQuickAdd('012-888 1234 / Lim / ref:Ah Kow / akpk / 3 cards maxed', S);
-  assert.equal(p.lead_source, 'Referral');
+  assert.equal(p.lead_source, 'Normal Lead'); // referred, no source given
   assert.equal(p.platform, '');
   assert.equal(p.referrer_name, 'Ah Kow');
   assert.equal(p.product, 'CCS');
@@ -104,8 +104,9 @@ test('Quick Add: lead source and platform tags work together', () => {
   assert.equal(q.lead_source, 'Normal Lead');
   assert.equal(q.platform, '');
   const r = L.parseQuickAdd('0123456789 / Ali / ref:Ah Kow / FB', S);
-  assert.equal(r.lead_source, 'Referral'); // explicit lead source wins
-  assert.equal(r.platform, ''); // platform only belongs to Normal Lead
+  assert.equal(r.lead_source, 'Normal Lead');
+  assert.equal(r.platform, 'Facebook'); // a referred Normal Lead can have a platform too
+  assert.equal(r.referrer_name, 'Ah Kow');
   const m = L.parseQuickAdd('0123456789 / Ali / ML / FB', S);
   assert.equal(m.lead_source, 'Marketing Lead');
   assert.equal(m.platform, '');
@@ -120,12 +121,12 @@ test('Quick Add: invalid phone is flagged, raw kept', () => {
 });
 
 test('missingInfo lists fields and unchecked docs', () => {
-  const c = { ic_number: '', income_type: 'Salary', product: 'PL', lead_source: 'Referral', referrer_id: '', referrer_name: '',
+  const c = { ic_number: '', income_type: 'Salary', product: 'PL', lead_source: 'Normal Lead', referrer_id: '', referrer_name: '',
     docs_status: JSON.stringify({ 'Payslip 6 months': true }) };
   const m = L.missingInfo(c, S);
-  assert.deepEqual(m.fields, ['IC', 'Referrer']);
+  assert.deepEqual(m.fields, ['IC']);
   assert.deepEqual(m.docs, ['Bank Statement 6 months', 'EPF 2 years', 'Latest CTOS Report']);
-  assert.equal(m.count, 5);
+  assert.equal(m.count, 4); // a missing referrer is fine: it is optional
 });
 
 test('dates', () => {
@@ -193,11 +194,7 @@ test('phone field also takes a WhatsApp username', () => {
   assert.equal(p.full_name, 'Ali Tan');
 });
 
-test('Marketing Lead can have a referrer (optional); Referral needs one', () => {
-  assert.equal(L.referrerMode('Referral', S), 'required');
-  assert.equal(L.referrerMode('Marketing Lead', S), 'optional');
-  assert.equal(L.referrerMode('Normal Lead', S), '');
-  assert.equal(L.referrerMode('', S), '');
+test('Quick Add: any lead source can have a referrer', () => {
   let p = L.parseQuickAdd('0123456789 / Tan / ML / ref:Ah Kow / PL', S);
   assert.equal(p.lead_source, 'Marketing Lead');
   assert.equal(p.referrer_name, 'Ah Kow');
@@ -205,8 +202,33 @@ test('Marketing Lead can have a referrer (optional); Referral needs one', () => 
   assert.equal(p.lead_source, 'Marketing Lead');
   assert.equal(p.referrer_name, 'Ah Kow');
   p = L.parseQuickAdd('0123456789 / Tan / ref:Ah Kow', S);
-  assert.equal(p.lead_source, 'Referral');
+  assert.equal(p.lead_source, 'Normal Lead');
   assert.equal(p.referrer_name, 'Ah Kow');
+  p = L.parseQuickAdd('0123456789 / Tan / 介绍：阿明', S);
+  assert.equal(p.referrer_name, '阿明');
+  p = L.parseQuickAdd('0123456789 / Tan / ref', S);
+  assert.deepEqual([p.full_name, p.nickname, p.lead_source, p.referrer_name], ['Tan', '', 'Normal Lead', '']);
+});
+
+test('upgrade: Referral stops being a lead source', () => {
+  assert.equal(L.dropReferralSource(S), null); // new sheets: nothing to do
+  const old = Object.assign(L.defaultSettings(), {
+    profile_name: 'Me', referral_source: 'Referral', lead_sources: ['Normal Lead', 'Marketing Lead', 'Referral', 'Walk-in'],
+    lead_source_keywords: { nl: 'Normal Lead', ml: 'Marketing Lead', ref: 'Referral' }
+  });
+  const up = L.dropReferralSource(old);
+  assert.deepEqual([up.from, up.to], ['Referral', 'Normal Lead']);
+  assert.deepEqual(up.settings.lead_sources, ['Normal Lead', 'Marketing Lead', 'Walk-in']);
+  assert.deepEqual(up.settings.lead_source_keywords, { nl: 'Normal Lead', ml: 'Marketing Lead' });
+  assert.equal('referral_source' in up.settings, false);
+  assert.equal(old.lead_sources.length, 4); // input untouched
+  assert.equal(L.dropReferralSource(up.settings), null); // runs once
+  const r = L.normalizeSettings(old); // old backup, or an old app version saving settings
+  assert.equal(r.ok, true, r.errors.join('; '));
+  assert.equal(r.settings.lead_sources.indexOf('Referral'), -1);
+  // renamed source, and "(none)"
+  assert.equal(L.dropReferralSource({ referral_source: 'Intro', lead_sources: ['A', 'Intro'], platform_for: '' }).to, 'A');
+  assert.deepEqual(L.dropReferralSource({ referral_source: '', lead_sources: ['A', 'Referral'] }).settings.lead_sources, ['A', 'Referral']);
 });
 
 test('Singapore numbers (+65) are accepted, WhatsApp only', () => {

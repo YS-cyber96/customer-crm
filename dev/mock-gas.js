@@ -12,6 +12,12 @@
   var api = {
     getBootstrap: function () {
       if (!db.setupDone) return { setupDone: false };
+      var up = Logic.dropReferralSource(db.settings);
+      if (up) {
+        db.settings = up.settings;
+        db.customers.forEach(function (c) { if (up.from && c.lead_source === up.from) c.lead_source = up.to; });
+        save();
+      }
       db.settings = Object.assign(Logic.defaultSettings(), db.settings);
       if (!db.templates.length) db.templates = [
         { id: id(), name: 'Follow-up', body: 'Hi {nickname}, this is {my_name} from {company}. Just checking in on your financing enquiry.' },
@@ -38,7 +44,7 @@
       var ic = Logic.parseIC(c.ic_number, today());
       c.ic_number = ic.ic; c.birthday = ic.birthday;
       c.platform = Logic.cleanPlatform(c, s);
-      if (!Logic.referrerMode(c.lead_source, s)) { c.referrer_id = ''; c.referrer_name = ''; }
+      if (!c.lead_source) { c.referrer_id = ''; c.referrer_name = ''; }
       if (isNew) { c.id = id(); c.created_at = today() + ' 00:00:00'; c.stage = s.stages[0]; c.docs_status = '{}'; c.last_contact_date = ''; }
       if (Logic.isFinalStage(c.stage, s)) c.next_followup_date = '';
       else if (ex && !c.next_followup_date && Logic.isFinalStage(ex.stage, s)) { c.next_followup_date = Logic.addDays(today(), 7); warnings.push('Next follow-up set to ' + Logic.fmtDMY(c.next_followup_date) + '.'); }

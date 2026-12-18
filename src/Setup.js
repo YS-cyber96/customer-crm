@@ -71,6 +71,7 @@ function ensureSettingsDefaults_() {
  * v0.2: "source" column -> "lead_source" + "platform".
  *   Facebook/TikTok/XHS/Douyin -> Normal Lead + that platform; Referral stays Referral.
  * v0.3: platform belongs to Normal Lead. Fixes rows v0.2 marked "Marketing Lead + platform".
+ * v2.3: "Referral" is no longer a lead source; those customers become Normal Lead and keep their referrer.
  */
 function migrate_() {
   var sh = SpreadsheetApp.getActive().getSheetByName('Customers');
@@ -79,6 +80,7 @@ function migrate_() {
   var col = hdr.indexOf('source') + 1;
   if (col >= 1) migrateSourceColumn_(sh, col);
   migratePlatformOwner_(sh);
+  migrateReferralSource_(sh);
   addMissingColumns_(sh, 'Customers');
   var fsh = SpreadsheetApp.getActive().getSheetByName('FollowUps');
   if (fsh && fsh.getLastColumn() >= 1) addMissingColumns_(fsh, 'FollowUps');
@@ -144,6 +146,32 @@ function migratePlatformOwner_(sh) {
       }));
     }
     st.deleteRow(k + 2);
+  });
+}
+
+/** v2.3: the old "referral_source" setting marks sheets that still have Referral as a lead source. */
+function migrateReferralSource_(sh) {
+  if (!('referral_source' in readSettingsRaw_())) return;
+  withLock_(function () {
+    var up = Logic.dropReferralSource(readSettings_());
+    if (!up) return; // another device just did it
+    if (up.from) {
+      var hdr = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+      var ls = hdr.indexOf('lead_source') + 1, last = sh.getLastRow();
+      if (ls >= 1 && last >= 2) {
+        var rng = sh.getRange(2, ls, last - 1, 1);
+        rng.setValues(rng.getValues().map(function (r) { return [String(r[0]) === up.from ? up.to : r[0]]; }));
+      }
+      writeSettings_({
+        lead_sources: up.settings.lead_sources,
+        lead_source_keywords: up.settings.lead_source_keywords,
+        platform_for: up.settings.platform_for
+      });
+    }
+    // last: without this row the upgrade does not run again
+    var st = getSheet_('Settings');
+    var keys = st.getRange(2, 1, st.getLastRow() - 1, 1).getValues();
+    for (var i = keys.length - 1; i >= 0; i--) if (String(keys[i][0]) === 'referral_source') st.deleteRow(i + 2);
   });
 }
 

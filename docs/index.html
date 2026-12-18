@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612180904">
-  <link rel="icon" href="icon-192.png?v=202612180904">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612180904">
+  <link rel="manifest" href="manifest.webmanifest?v=202612181057">
+  <link rel="icon" href="icon-192.png?v=202612181057">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612181057">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -648,10 +648,9 @@ var Logic = (function () {
       // keyword -> product (product names themselves always match too)
       product_keywords: { akpk: 'CCS' },
       // Lead source = what kind of lead. Platform = where they found you.
-      lead_sources: ['Normal Lead', 'Marketing Lead', 'Referral'],
+      lead_sources: ['Normal Lead', 'Marketing Lead'],
       // keyword -> lead source (names themselves always match too)
-      lead_source_keywords: { normal: 'Normal Lead', nl: 'Normal Lead', marketing: 'Marketing Lead', ml: 'Marketing Lead', ref: 'Referral' },
-      referral_source: 'Referral',
+      lead_source_keywords: { normal: 'Normal Lead', nl: 'Normal Lead', marketing: 'Marketing Lead', ml: 'Marketing Lead' },
       platforms: ['Facebook', 'TikTok', 'XHS', 'Douyin'],
       platform_keywords: { fb: 'Facebook', tt: 'TikTok', dy: 'Douyin' },
       // Platform only applies to this lead source (hidden and cleared for the others)
@@ -815,7 +814,7 @@ var Logic = (function () {
     var srcMap = keywordMap(settings.lead_sources, settings.lead_source_keywords);
     var platMap = keywordMap(settings.platforms, settings.platform_keywords);
     var prodMap = keywordMap(settings.products, settings.product_keywords);
-    var referral = settings.referral_source || 'Referral';
+    var refWords = ['ref', 'referral', 'referrer', 'referred by', '介绍', '介绍人'], referred = false;
     var parts = String(line || '').split(/[\/／]/).map(trim).filter(Boolean);
     var names = [], rest = [], namesClosed = false;
 
@@ -838,20 +837,17 @@ var Logic = (function () {
         return;
       }
 
-      // "Ref:Name" (any keyword that maps to the referral source)
+      // "Ref:Name" = who referred them. Goes with any lead source.
       var m = p.match(/^([^:：]+)[:：]\s*(.+)$/);
-      if (m && !out.referrer_name && srcMap[m[1].trim().toLowerCase()] === referral) {
-        if (!out.lead_source) out.lead_source = referral;
+      if (m && !out.referrer_name && refWords.indexOf(m[1].trim().toLowerCase()) !== -1) {
         out.referrer_name = m[2].trim();
-        namesClosed = true;
+        referred = namesClosed = true;
         return;
       }
+      if (!srcMap[lower] && refWords.indexOf(lower) !== -1) { referred = namesClosed = true; return; } // "ref" without a name
 
       // whole part is a lead source, platform or product keyword
-      // (a source after "Ref:Name", e.g. "ref:Ah Kow / ML", replaces the Referral that Ref: set)
-      if (srcMap[lower] && (!out.lead_source || (out.lead_source === referral && out.referrer_name && srcMap[lower] !== referral))) {
-        out.lead_source = srcMap[lower]; namesClosed = true; return;
-      }
+      if (!out.lead_source && srcMap[lower]) { out.lead_source = srcMap[lower]; namesClosed = true; return; }
       if (!out.platform && platMap[lower]) { out.platform = platMap[lower]; namesClosed = true; return; }
       if (!out.product && prodMap[lower]) { out.product = prodMap[lower]; namesClosed = true; return; }
 
@@ -880,6 +876,7 @@ var Logic = (function () {
     out.full_name = names[0] || '';
     out.nickname = names[1] || '';
     out.inquiry = rest.join(' / ');
+    if (referred && !out.lead_source) out.lead_source = normalSource(settings); // referred, no source given
     out.platform = cleanPlatform(out, settings);
     return out;
   }
@@ -914,9 +911,6 @@ var Logic = (function () {
     if (!trim(c.income_type)) fields.push('Income type');
     if (!trim(c.product)) fields.push('Product');
     if (hasCompany(c, settings) && !trim(c.company_name)) fields.push('Company name');
-    if (c.lead_source === (settings.referral_source || 'Referral') && !trim(c.referrer_id) && !trim(c.referrer_name)) {
-      fields.push('Referrer');
-    }
     var docsDone = parseJSON(c.docs_status, {});
     var list = (settings.doc_checklists || {})[c.income_type] || [];
     var docs = list.filter(function (d) { return !docsDone[d]; });
@@ -985,14 +979,30 @@ var Logic = (function () {
     return String(body || '').replace(/\{(\w+)\}/g, function (m, k) { return k in vars ? vars[k] : m; });
   }
 
+  /** The everyday lead source ("Normal Lead"): the one platforms belong to, else the first in the list. */
+  function normalSource(settings) {
+    var all = settings.lead_sources || [];
+    return all.indexOf(settings.platform_for) !== -1 ? settings.platform_for : (all[0] || 'Normal Lead');
+  }
+
   /**
-   * Does this lead source take a "Referred by"? 'required' for the referral source,
-   * 'optional' for the others (e.g. a Marketing Lead that came through someone), '' for the platform source (Normal Lead) and blank.
+   * Upgrade from before v2.3, when "Referral" was a lead source of its own (settings.referral_source).
+   * Now any lead source can have a referrer. Returns null when there is nothing to upgrade, else
+   * { settings: upgraded copy, from: old source name ('' if none was set), to: source those customers move to }.
    */
-  function referrerMode(source, settings) {
-    if (!source) return '';
-    if (source === (settings.referral_source || 'Referral')) return 'required';
-    return source === settings.platform_for ? '' : 'optional';
+  function dropReferralSource(settings) {
+    if (!settings || !('referral_source' in settings)) return null;
+    var s = parseJSON(JSON.stringify(settings), {});
+    var from = trim(s.referral_source);
+    delete s.referral_source;
+    if (!from) return { settings: s, from: '', to: '' };
+    if (s.platform_for === from) s.platform_for = '';
+    s.lead_sources = (s.lead_sources || []).filter(function (x) { return x !== from; });
+    if (!s.lead_sources.length) s.lead_sources = ['Normal Lead'];
+    Object.keys(s.lead_source_keywords || {}).forEach(function (k) {
+      if (s.lead_source_keywords[k] === from) delete s.lead_source_keywords[k];
+    });
+    return { settings: s, from: from, to: normalSource(s) };
   }
 
   /** wa.me link. phone must already be 60XXXXXXXXX / 65XXXXXXXX, or a username (wa.me/username). */
@@ -1232,6 +1242,8 @@ var Logic = (function () {
    */
   function normalizeSettings(input) {
     var s = parseJSON(JSON.stringify(input || {}), {});
+    var old = dropReferralSource(s);
+    if (old) s = old.settings;
     var errors = [];
     function list(key, label, required) {
       var seen = {}, outL = [];
@@ -1270,8 +1282,6 @@ var Logic = (function () {
     keywords('lead_source_keywords', 'Lead source', leadSources);
     var platforms = list('platforms', 'Platforms', false);
     keywords('platform_keywords', 'Platform', platforms);
-    s.referral_source = trim(s.referral_source);
-    if (s.referral_source && leadSources.indexOf(s.referral_source) === -1) errors.push('Referral lead source "' + s.referral_source + '" is not in the lead source list.');
     s.platform_for = trim(s.platform_for);
     if (s.platform_for && leadSources.indexOf(s.platform_for) === -1) errors.push('"Platform is for" must be one of the lead sources.');
     var incomes = list('income_types', 'Income types', true);
@@ -1351,7 +1361,8 @@ var Logic = (function () {
     addDays: addDays,
     daysBetween: daysBetween,
     fmtDMY: fmtDMY,
-    referrerMode: referrerMode,
+    normalSource: normalSource,
+    dropReferralSource: dropReferralSource,
     normalizePhone: normalizePhone,
     normalizeUsername: normalizeUsername,
     normalizeContact: normalizeContact,
@@ -2150,9 +2161,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       ta('lProdKw', 'Product keywords', kwLines(s.product_keywords), kw, 3) + '</div>' +
       '<div class="card">' + ta('lSrc', 'Lead sources', s.lead_sources.join('\n'), 'One per line.', 4) +
       ta('lSrcKw', 'Lead source keywords', kwLines(s.lead_source_keywords), kw, 4) +
-      '<div class="two"><label class="f"><span>Which one is "Referral"?</span><select id="lRef">' + opts(s.lead_sources, s.referral_source, '(none)') + '</select>' +
-      '<div class="hint">Asks who referred them.</div></label>' +
-      '<label class="f"><span>Platform is for</span><select id="lPlatFor">' + opts(s.lead_sources, s.platform_for, '(every lead source)') + '</select></label></div></div>' +
+      '<label class="f"><span>Platform is for</span><select id="lPlatFor">' + opts(s.lead_sources, s.platform_for, '(every lead source)') + '</select></label></div>' +
       '<div class="card">' + ta('lPlat', 'Platforms', s.platforms.join('\n'), 'One per line.', 4) +
       ta('lPlatKw', 'Platform keywords', kwLines(s.platform_keywords), kw, 3) + '</div>' +
       '<div class="card">' + ta('lInc', 'Income types', s.income_types.join('\n'), 'One per line. Each has its own document checklist.', 4) +
@@ -2162,7 +2171,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       saveSettingsPart({
         products: linesOf(val('lProd')), product_keywords: kwParse(val('lProdKw')),
         lead_sources: linesOf(val('lSrc')), lead_source_keywords: kwParse(val('lSrcKw')),
-        referral_source: val('lRef'), platform_for: val('lPlatFor'),
+        platform_for: val('lPlatFor'),
         platforms: linesOf(val('lPlat')), platform_keywords: kwParse(val('lPlatKw')),
         income_types: linesOf(val('lInc')), company_income_types: linesOf(val('lCo'))
       });
@@ -2838,16 +2847,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       if (r.ok) { hint.className = 'hint ok'; hint.textContent = 'Birthday: ' + L.fmtDMY(r.birthday); }
       else { hint.className = 'hint warn'; hint.textContent = r.error + ' Birthday will be left blank.'; }
     }
-    // Referrer picker (only when lead source = Referral)
+    // Referrer picker (optional, once a lead source is chosen)
     function drawRef() {
       var box = el.querySelector('#refBox');
-      var mode = L.referrerMode(f('lead_source').value, s);
-      if (!mode) { box.innerHTML = ''; return; }
+      if (!f('lead_source').value) { box.innerHTML = ''; return; }
       var linked = ref.id ? byId(ref.id) : null;
-      box.innerHTML = '<label class="f"><span>Referred by (' + mode + ')</span>' +
+      box.innerHTML = '<label class="f"><span>Referred by (optional)</span>' +
         '<input type="text" id="refInput" placeholder="Search a customer or type a name" value="' + esc(linked ? '' : ref.name) + '">' +
         (linked ? '<div class="linked">Linked to <b>' + esc(displayName(linked)) + '</b><button type="button" id="refClear" aria-label="Remove">×</button></div>' : '') +
-        '<div id="refSug"></div><div class="hint">Pick an existing customer, or just type the name.' + (mode === 'optional' ? ' Leave blank if nobody referred them.' : '') + '</div></label>';
+        '<div id="refSug"></div><div class="hint">Pick an existing customer, or just type the name. Leave blank if nobody referred them.</div></label>';
       var input = box.querySelector('#refInput'), sug = box.querySelector('#refSug');
       input.addEventListener('input', function () {
         ref.id = ''; ref.name = input.value.trim();
@@ -2929,7 +2937,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       if (f('stage')) data.stage = f('stage').value;
       if (c.id) data.id = c.id;
       if (!data.full_name.trim() && !data.nickname.trim()) { toast('Please enter a full name or nickname.', true); return; }
-      if (L.referrerMode(data.lead_source, s) === 'required' && !data.referrer_id && !data.referrer_name) { toast('Please enter who referred this customer.', true); return; }
       busy(true);
       call('saveCustomer', data).then(function (res) {
         busy(false);
@@ -2981,7 +2988,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
         '<div class="card">' +
         '<label class="f"><span>Type one line, parts separated by "/"</span>' +
         '<textarea class="big" id="qLine" autocapitalize="sentences" placeholder="0123456789 / Tan Ah Kow / Ah Kow / NL / FB / PL / wants to clear credit cards, salary 4k">' + esc(d.line) + '</textarea></label>' +
-        '<div class="hint" style="margin:-4px 0 10px">phone / full name / nickname / lead source / platform / product / inquiry. Missing parts are fine. Lead source: Normal (NL), Marketing (ML), Ref:Name, or ML / Ref:Name for a marketing lead someone referred. Platform (Normal Lead only): FB, TT, XHS, DY. Products: ' + esc(S.settings.products.join(', ')) + ', AKPK.</div>' +
+        '<div class="hint" style="margin:-4px 0 10px">phone / full name / nickname / lead source / platform / product / inquiry. Missing parts are fine. Lead source: Normal (NL), Marketing (ML). Referred by someone: add Ref:Name. Platform (Normal Lead only): FB, TT, XHS, DY. Products: ' + esc(S.settings.products.join(', ')) + ', AKPK.</div>' +
         '<button class="btn accent block" id="qParse">Fill in the form ↓</button>' +
         '</div>';
       var qLine = document.getElementById('qLine');
@@ -3174,7 +3181,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       kv('Income type', c.income_type) +
       kv('Lead source', c.lead_source) +
       (c.lead_source === s.platform_for ? kv('Platform', c.platform) : '') +
-      (c.lead_source === s.referral_source || c.referrer_id || c.referrer_name
+      (c.referrer_id || c.referrer_name
         ? kv('Referred by', referrer ? '<a href="#" id="dRef">' + esc(displayName(referrer)) + ' ›</a>' : esc(c.referrer_name || '—'), true)
         : '') +
       kv('Inquiry', c.inquiry) +
