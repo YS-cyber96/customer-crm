@@ -15,7 +15,8 @@ const NEW_CSV = [
   'First Name,Middle Name,Last Name,Nickname,Phone 1 - Label,Phone 1 - Value,Phone 2 - Label,Phone 2 - Value',
   'CustSBH Tan,,Ah Kow,Ah Kow,Mobile,012-345 6789,,',
   'custsbh - 陈大明,,,,Work,03-1234 5678 ::: 019-888 7777,Mobile,019-888 7777',
-  'CustSBH Lim,,,,Mobile,+65 9123 4567,,',            // not Malaysian
+  'CustSBH Lim,,,,Mobile,+44 7700 900123,,',          // not Malaysian or Singapore
+  'CustSBH Goh,,,,Mobile,+65 9123 4567,,',            // Singapore
   'CustSBH Dup,,,,Mobile,0123456789,,',               // duplicate of row 1 in file
   'Mum,,,,Mobile,0111111111,,',                       // no prefix
   'CustSBH Old,,,,Mobile,017-222 3333,,'              // already in the CRM
@@ -23,14 +24,15 @@ const NEW_CSV = [
 
 test('contactsFromCSV: prefix filter, prefix stripped, phones normalised, duplicates skipped', () => {
   const r = L.contactsFromCSV(NEW_CSV, 'CustSBH', ['60172223333']);
-  assert.equal(r.total, 6);
+  assert.equal(r.total, 7);
   assert.equal(r.noPrefix, 1);
   assert.deepEqual(r.items.map(x => [x.full_name, x.nickname, x.phone]), [
     ['Tan Ah Kow', 'Ah Kow', '60123456789'],
-    ['陈大明', '', '60198887777'] // mobile number preferred
+    ['陈大明', '', '60198887777'], // mobile number preferred
+    ['Goh', '', '6591234567']
   ]);
   assert.deepEqual(r.skipped.map(x => [x.name, x.reason]), [
-    ['Lim', 'No valid Malaysian phone'],
+    ['Lim', 'No valid Malaysian or Singapore phone'],
     ['Dup', 'Duplicate in this file'],
     ['Old', 'Already in your CRM']
   ]);
@@ -43,7 +45,7 @@ test('contactsFromCSV: old export format ("Name", "Given Name", "Phone 1 - Type"
 });
 
 test('contactsFromCSV: empty prefix imports everyone; unreadable file is an error', () => {
-  assert.equal(L.contactsFromCSV(NEW_CSV, '', []).items.length, 4);
+  assert.equal(L.contactsFromCSV(NEW_CSV, '', []).items.length, 5);
   assert.equal(L.contactsFromCSV('hello,world\n1,2', 'x', []).error.length > 0, true);
 });
 

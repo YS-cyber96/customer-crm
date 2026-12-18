@@ -21,7 +21,9 @@ test('normalizePhone accepts common Malaysian formats', () => {
 test('normalizePhone rejects bad input', () => {
   assert.equal(L.normalizePhone(''), '');
   assert.equal(L.normalizePhone('12345'), '');
-  assert.equal(L.normalizePhone('+65 9123 4567'), '');
+  assert.equal(L.normalizePhone('9123 4567'), '');       // Singapore without +65
+  assert.equal(L.normalizePhone('+65 1234 5678'), '');   // not a Singapore number
+  assert.equal(L.normalizePhone('+65 9123 456'), '');    // too short
   assert.equal(L.normalizePhone('0123'), '');
 });
 
@@ -110,10 +112,10 @@ test('Quick Add: lead source and platform tags work together', () => {
 });
 
 test('Quick Add: invalid phone is flagged, raw kept', () => {
-  const p = L.parseQuickAdd('+65 9123 4567 / John', S);
+  const p = L.parseQuickAdd('+44 7700 900123 / John', S);
   assert.equal(p.phone, '');
   assert.equal(p.phone_invalid, true);
-  assert.equal(p.phone_raw, '+65 9123 4567');
+  assert.equal(p.phone_raw, '+44 7700 900123');
   assert.equal(p.full_name, 'John');
 });
 
@@ -205,4 +207,17 @@ test('Marketing Lead can have a referrer (optional); Referral needs one', () => 
   p = L.parseQuickAdd('0123456789 / Tan / ref:Ah Kow', S);
   assert.equal(p.lead_source, 'Referral');
   assert.equal(p.referrer_name, 'Ah Kow');
+});
+
+test('Singapore numbers (+65) are accepted, WhatsApp only', () => {
+  ['+65 9123 4567', '6591234567', '0065 9123-4567'].forEach((x) => assert.equal(L.normalizeContact(x), '6591234567'));
+  assert.equal(L.formatPhone('6591234567'), '+65 9123 4567');
+  assert.equal(L.waLink('6591234567'), 'https://wa.me/6591234567');
+  assert.equal(L.canCall('6591234567'), false);
+  assert.equal(L.canCall('60123456789'), true);
+  assert.equal(L.canCall('ali.tan'), false);
+  assert.equal(L.canCall(''), false);
+  // a Malaysian number that happens to contain 65 stays Malaysian
+  assert.equal(L.normalizePhone('016-512 3456'), '60165123456');
+  assert.equal(L.parseQuickAdd('+65 9123 4567 / Lim / FB / PL', S).phone, '6591234567');
 });

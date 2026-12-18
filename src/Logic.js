@@ -91,11 +91,15 @@ var Logic = (function () {
   }
 
   // ---------------------------------------------------------------- phone
-  /** Returns "60XXXXXXXXX" or "" if it is not a valid Malaysian number. */
+  /**
+   * Returns "60XXXXXXXXX" (Malaysia), "65XXXXXXXX" (Singapore) or "" if it is neither.
+   * Singapore numbers need the country code (+65 / 65 / 0065).
+   */
   function normalizePhone(input) {
     var d = String(input == null ? '' : input).replace(/\D/g, '');
     if (!d) return '';
     if (d.slice(0, 2) === '00') d = d.slice(2);           // 0060...
+    if (/^65[3689]\d{7}$/.test(d)) return d;               // Singapore: 65 + 8 digits
     if (d.slice(0, 2) !== '60') {
       if (d.charAt(0) === '0') d = '6' + d;               // 012... -> 6012...
       else if (d.charAt(0) === '1') d = '60' + d;         // 12...  -> 6012...
@@ -114,7 +118,9 @@ var Logic = (function () {
   }
   /** A stored phone value is a username when it has a letter (numbers are digits only). */
   function isUsername(v) { return /[a-z]/i.test(String(v == null ? '' : v)); }
-  /** Phone number or WhatsApp username: "60XXXXXXXXX", "username", or "" if neither is valid. */
+  /** Only Malaysian numbers can be called from the app; Singapore numbers and usernames are WhatsApp only. */
+  function canCall(v) { return /^60\d+$/.test(String(v == null ? '' : v)); }
+  /** Phone number or WhatsApp username: "60XXXXXXXXX", "65XXXXXXXX", "username", or "" if neither is valid. */
   function normalizeContact(input) {
     var s = String(input == null ? '' : input).trim();
     if (!s) return '';
@@ -123,6 +129,7 @@ var Logic = (function () {
   /** "60123456789" -> "+60 12-345 6789"; "ali.tan" -> "@ali.tan" */
   function formatPhone(p) {
     if (isUsername(p)) return '@' + p;
+    if (/^65\d{8}$/.test(String(p))) return '+65 ' + p.slice(2, 6) + ' ' + p.slice(6);
     if (!/^60\d+$/.test(String(p))) return p || '';
     var r = p.slice(2);
     if (r.charAt(0) === '1') return '+60 ' + r.slice(0, 2) + '-' + r.slice(2, r.length - 4) + ' ' + r.slice(-4);
@@ -356,7 +363,7 @@ var Logic = (function () {
     return source === settings.platform_for ? '' : 'optional';
   }
 
-  /** wa.me link. phone must already be 60XXXXXXXXX, or a username (wa.me/username). */
+  /** wa.me link. phone must already be 60XXXXXXXXX / 65XXXXXXXX, or a username (wa.me/username). */
   function waLink(phone, text) {
     return 'https://wa.me/' + phone + (text ? '?text=' + encodeURIComponent(text) : '');
   }
@@ -574,7 +581,7 @@ var Logic = (function () {
         });
       });
       nums.sort(function (a, b) { return a.rank - b.rank; });
-      if (!nums.length) { out.skipped.push({ name: clean, reason: 'No valid Malaysian phone' }); return; }
+      if (!nums.length) { out.skipped.push({ name: clean, reason: 'No valid Malaysian or Singapore phone' }); return; }
       var phone = nums[0].p;
       if (seen[phone]) {
         out.skipped.push({ name: clean, reason: seen[phone] === 'crm' ? 'Already in your CRM' : 'Duplicate in this file' });
@@ -717,6 +724,7 @@ var Logic = (function () {
     normalizeUsername: normalizeUsername,
     normalizeContact: normalizeContact,
     isUsername: isUsername,
+    canCall: canCall,
     formatPhone: formatPhone,
     parseIC: parseIC,
     parseQuickAdd: parseQuickAdd,
