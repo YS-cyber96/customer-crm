@@ -227,8 +227,8 @@
   // ------------------------------------------------------------ navigation
   var TITLES = { home: 'Home', list: 'Customers', add: 'Add Customer', detail: 'Customer', edit: 'Edit Customer', stats: 'Stats', settings: 'Settings', wizard: 'Welcome',
     queue: 'Follow-up Queue', templates: 'WhatsApp Templates', template: 'Edit Template',
-    set: 'Settings', csv: 'Import Google Contacts', backup: 'Backup & Restore' };
-  var TOP_LEVEL = ['home', 'list', 'stats']; // the bottom bar; Settings (top right) and Add (round button) get a back button
+    tools: 'Tools', tool: 'Tools', set: 'Settings', csv: 'Import Google Contacts', backup: 'Backup & Restore' };
+  var TOP_LEVEL = ['home', 'list', 'stats', 'tools']; // the bottom bar; Settings (top right) and Add (round button) get a back button
 
   // The app keeps its own page stack: history.back() inside the Apps Script
   // iframe often does nothing on phones (home-screen app, after a reload).
@@ -260,6 +260,7 @@
   function parentOf(view, params) {
     if (view === 'edit' && params.id && byId(params.id)) return { view: 'detail', params: { id: params.id } };
     if (view === 'template') return { view: 'templates', params: {} };
+    if (view === 'tool') return { view: 'tools', params: {} };
     if (['templates', 'set', 'csv', 'backup'].indexOf(view) !== -1) return { view: 'settings', params: {} };
     if (view === 'queue' || view === 'settings' || view === 'add') return { view: 'home', params: {} };
     return { view: 'list', params: {} };
@@ -278,10 +279,10 @@
   $back.addEventListener('click', goBack);
 
   // Swipe sideways to change page. The page follows your finger, then slides out and the next one slides in.
-  //  Home / Customers / Stats -> next or previous tab;  other pages -> swipe right = back.
+  //  Home / Customers / Stats / Tools -> next or previous tab;  other pages -> swipe right = back.
   //  Forms are left out (a stray swipe would throw away what you typed), and so are places
   //  that scroll sideways themselves (customer Details/Timeline, filter chips, tables) and pop-ups.
-  var SWIPE_TABS = ['home', 'list', 'stats'], NO_SWIPE = ['add', 'edit', 'template', 'set', 'wizard'];
+  var SWIPE_TABS = ['home', 'list', 'stats', 'tools'], NO_SWIPE = ['add', 'edit', 'template', 'set', 'wizard', 'tool'];
   var $pageHead = document.getElementById('pageHead');
   var sw = null, swBusy = false;
   function swipeTarget(dir) { // dir -1 = finger moves left (next), +1 = right (previous / back)
@@ -378,7 +379,7 @@
     });
     ({ wizard: viewWizard, home: viewHome, list: viewList, add: viewAdd, detail: viewDetail, edit: viewEdit,
        stats: viewStats, settings: viewSettings, queue: viewQueue, templates: viewTemplates, template: viewTemplate,
-       set: viewSetPage, csv: viewCsv, backup: viewBackup })[v]();
+       tools: viewTools, tool: viewTool, set: viewSetPage, csv: viewCsv, backup: viewBackup })[v]();
   }
 
   // Customer data typed here must not end up in Chrome's autofill (saved addresses, suggestions above the keyboard).
@@ -683,6 +684,108 @@
       var r = e.target.closest('[data-deal]');
       if (r) showDeal(dealById(r.getAttribute('data-deal')));
     };
+  }
+
+  // ------------------------------------------------------------ tools
+  // To add a tool: one more entry here. render() draws into $app. Nothing typed in a tool is saved or sent anywhere.
+  var TOOLS = [
+    { id: 'arrears', name: 'Loan arrears checker', desc: 'Estimate missed instalments from CCRIS', render: toolArrears }
+  ];
+  function viewTools() {
+    $app.innerHTML = '<div id="toolList">' + TOOLS.map(function (t) {
+      return '<button class="card cust set-item" data-tool="' + t.id + '"><div class="name">' + esc(t.name) + ' ›</div><div class="muted small">' + esc(t.desc) + '</div></button>';
+    }).join('') + '</div>';
+    document.getElementById('toolList').onclick = function (e) {
+      var b = e.target.closest('[data-tool]');
+      if (b) go('tool', { id: b.getAttribute('data-tool') });
+    };
+  }
+  function viewTool() {
+    var t = TOOLS.filter(function (x) { return x.id === S.params.id; })[0];
+    if (!t) { go('tools'); return; }
+    $title.textContent = t.name;
+    t.render();
+  }
+
+  var arDraft = null; // what was typed, kept only until the app is closed
+  function toolArrears() {
+    var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var d = arDraft || (arDraft = { loan: '', years: '', rate: '', type: 'flat', pay: '', start: '', moratorium: '', ccris: '', report: today() });
+    function rm(v) { return L.fmtRM(Math.round(v)); }
+    function plain(v) { return rm(v).replace('RM', ''); }
+    function mon(x) { return MON[x.m] + ' ' + x.y; }
+    function fld(k, label, ph) {
+      return '<label class="f"><span>' + label + '</span><input type="text" inputmode="decimal" data-ar="' + k + '" value="' + esc(d[k]) + '" placeholder="' + ph + '"></label>';
+    }
+    function dateFld(k, label) {
+      return '<label class="f"><span>' + label + '</span><input type="date" data-ar="' + k + '" value="' + esc(d[k]) + '"><div class="hint" data-day="' + k + '"></div></label>';
+    }
+    $app.innerHTML = '<div class="card" id="arForm">' +
+      '<div class="two">' + fld('loan', 'Loan amount (RM)', '100000') + fld('years', 'Tenure (years)', '5') + '</div>' +
+      '<div class="two">' + fld('rate', 'Interest (% p.a.)', '10') +
+      '<label class="f"><span>Rate type</span><select data-ar="type"><option value="flat">Flat rate</option><option value="reducing"' + (d.type === 'reducing' ? ' selected' : '') + '>Reducing / effective</option></select></label></div>' +
+      '<div class="two">' + fld('pay', 'Monthly payment (RM)', 'Auto') + fld('moratorium', 'Moratorium (months)', '0') + '</div>' +
+      '<div class="hint" style="margin:-6px 0 12px">Fill in the payment or the interest rate. The real monthly payment gives a better estimate.</div>' +
+      '<div class="two">' + dateFld('start', 'Loan start date') + dateFld('report', 'CCRIS report date') + '</div>' +
+      fld('ccris', 'CCRIS balance (RM)', '106336') +
+      '<button class="btn small-btn" id="arClear">Clear</button></div><div id="arOut" aria-live="polite"></div>';
+    var form = document.getElementById('arForm'), out = document.getElementById('arOut');
+    function num(s) { var t = String(s).replace(/rm|[,\s%]/gi, ''); return t === '' ? null : Number(t); }
+    function note(t) { return '<div class="card ar-note">' + t + '</div>'; }
+    function update() {
+      Array.prototype.forEach.call(form.querySelectorAll('[data-ar]'), function (x) { d[x.getAttribute('data-ar')] = x.value; });
+      form.querySelector('[data-day="start"]').textContent = d.start ? L.fmtDMY(d.start) + ' · first payment 1 month later' : 'First payment is 1 month later';
+      form.querySelector('[data-day="report"]').textContent = L.fmtDMY(d.report);
+      var payBox = form.querySelector('[data-ar="pay"]');
+      payBox.placeholder = 'Auto';
+      var q = { type: d.type, start: d.start, report: d.report }, bad = [];
+      [['loan', 'Loan amount'], ['years', 'Tenure'], ['rate', 'Interest'], ['pay', 'Monthly payment'], ['moratorium', 'Moratorium'], ['ccris', 'CCRIS balance']].forEach(function (x) {
+        q[x[0]] = num(d[x[0]]);
+        if (q[x[0]] != null && !isFinite(q[x[0]])) bad.push(x[1]);
+      });
+      if (bad.length) { out.innerHTML = note('Not a number: ' + esc(bad.join(', ')) + '.'); return; }
+      var miss = [];
+      if (q.loan == null) miss.push('loan amount');
+      if (q.years == null) miss.push('tenure');
+      if (q.rate == null && q.pay == null) miss.push('interest or monthly payment');
+      if (!d.start) miss.push('loan start date');
+      if (!d.report) miss.push('CCRIS report date');
+      if (q.ccris == null) miss.push('CCRIS balance');
+      if (miss.length) { out.innerHTML = '<div class="hint" style="margin:0 4px">Still needed: ' + miss.join(', ') + '.</div>'; return; }
+      var x = L.calcArrears(q);
+      if (!x.ok) { out.innerHTML = note(esc(x.error)); return; }
+      if (q.pay == null) payBox.placeholder = 'Auto: ' + rm(x.payment);
+
+      var b = Math.round(x.behind * 10) / 10;
+      var lv = x.behind > 3 ? ['bad', 'High risk', 'More than 3 instalments behind. Verify with bank statements.']
+        : x.behind >= 1 ? ['mid', 'Watch', 'About 1 to 3 instalments behind. Ask the customer, then check the bank statements.']
+        : x.behind > -1 ? ['good', 'About on time', 'Less than 1 instalment apart. It may only be the report date or posting time.']
+        : ['good', 'Ahead', 'The balance is lower than on-time payment would give. There may have been early repayment.'];
+      var notes = [];
+      if (q.type !== 'reducing') notes.push('<b>Check if the CCRIS balance includes future interest.</b> The result above assumes it does not. If it does, the customer is ' +
+        (x.behindGross >= 0.05 ? 'about <b>' + x.behindGross.toFixed(1) + '</b> months behind.' : '<b>not behind</b>.'));
+      if (q.ccris > q.loan) notes.push('The CCRIS balance is higher than the original loan. It may include future interest or late charges, or the loan was restructured. Ask first.');
+      if (x.mismatch) notes.push('The payment does not match the interest rate: at that rate it should be ' + rm(x.mismatch) + '. Check the rate type and tenure.');
+      if (x.unpaid) notes.push('With this payment and rate, ' + rm(x.unpaid) + ' is still unpaid at the end of the tenure.');
+      if (q.moratorium) notes.push('Moratorium only moves the payments later. Extra interest for those months is not included, so the months behind may be overstated.');
+      function tile(l, v, sub) { return '<div class="tile"><b>' + v + '</b><span>' + l + (sub ? '<br>' + sub : '') + '</span></div>'; }
+      out.innerHTML = '<div class="card ar-verdict ' + lv[0] + '"><span class="pill">' + lv[1] + '</span><div class="ar-h">' +
+        (b >= 0.1 ? b.toFixed(1) + ' months behind' : b <= -0.1 ? (-b).toFixed(1) + ' months ahead' : 'On time') + '</div><div class="small">' + lv[2] + '</div></div>' +
+        notes.map(note).join('') +
+        '<div class="tiles tiles-2">' + tile('Expected balance', rm(x.expected)) + tile('CCRIS balance', rm(q.ccris)) +
+        tile('Difference', (Math.round(x.diff) > 0 ? '+' : '') + rm(x.diff)) + tile('Instalments due', x.due + ' / ' + x.n) +
+        tile('Monthly instalment', rm(x.payment)) + tile('Flat rate', x.flat.toFixed(2) + '%', '≈ ' + x.effective.toFixed(2) + '% effective') + '</div>' +
+        '<div class="section-title">Yearly breakdown (RM)</div><div class="card"><table class="bd ar-tbl"><tr><th>Year</th><th class="num">Paid</th><th class="num">Interest</th><th class="num">Principal</th><th class="num">Balance</th></tr>' +
+        x.yearly.map(function (y) {
+          return '<tr' + (y.current ? ' class="on"' : '') + '><td colspan="5" class="ar-per">Year ' + y.year + ' · ' + mon(y.from) + ' – ' + mon(y.to) + '</td></tr>' +
+            '<tr class="ar-row' + (y.current ? ' on' : '') + '"><td></td><td class="num">' + plain(y.paid) + '</td><td class="num">' + plain(y.interest) + '</td><td class="num">' + plain(y.principal) + '</td><td class="num"><b>' + plain(y.balance) + '</b></td></tr>';
+        }).join('') + '</table><div class="hint">If paid on time. Total interest: ' + rm(x.interest) + '. The highlighted year is the one on the CCRIS report date.</div></div>' +
+        '<div class="hint" style="margin:0 4px">Estimate only: restructuring (R&amp;R), early repayment or rate changes will shift the result. Confirm with the 12-month CCRIS record.</div>';
+    }
+    form.addEventListener('input', update);
+    form.addEventListener('change', update);
+    document.getElementById('arClear').onclick = function () { arDraft = null; toolArrears(); };
+    update();
   }
 
   // ------------------------------------------------------------ settings (Phase 3: templates only)

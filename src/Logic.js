@@ -603,6 +603,81 @@ var Logic = (function () {
     return out;
   }
 
+  // ---------------------------------------------------------------- tools: loan arrears checker
+  // Same maths as YS Studio's loan-arrears.js. Change both together.
+  function ymd(iso) { return { y: +iso.slice(0, 4), m: +iso.slice(5, 7) - 1, d: +iso.slice(8, 10) }; }
+  /** Full months from a to b. A 31st start counts as reached on the last day of a shorter month. */
+  function monthsBetween(fromIso, toIso) {
+    var a = ymd(fromIso), b = ymd(toIso);
+    var n = (b.y - a.y) * 12 + b.m - a.m, last = new Date(Date.UTC(b.y, b.m + 1, 0)).getUTCDate();
+    return b.d < Math.min(a.d, last) ? n - 1 : n;
+  }
+  function instalment(loan, r, n) { return r ? (loan * r) / (1 - Math.pow(1 + r, -n)) : loan / n; }
+  /** Monthly effective rate that gives this instalment. */
+  function solveRate(loan, pay, n) {
+    var lo = 0, hi = 1;
+    for (var i = 0; i < 100; i++) { var mid = (lo + hi) / 2; if (instalment(loan, mid, n) > pay) hi = mid; else lo = mid; }
+    return (lo + hi) / 2;
+  }
+  /**
+   * Compares the CCRIS balance with the balance if every instalment had been paid on time.
+   * in: { loan, years, pay (or null), rate (% a year, or null), type 'flat'|'reducing', moratorium (months), start, report (ISO), ccris }
+   * Returns { ok: false, error } or { ok: true, ... }. behind = instalments behind (negative = ahead).
+   */
+  function calcArrears(q) {
+    function fail(m) { return { ok: false, error: m }; }
+    var loan = q.loan, n = Math.round(q.years * 12), mor = q.moratorium || 0, flat = q.type !== 'reducing';
+    var hasPay = q.pay != null, hasRate = q.rate != null;
+    if (!(loan > 0)) return fail('Enter the loan amount.');
+    if (!(n > 0 && n <= 600)) return fail('Enter the tenure (50 years at most).');
+    if (!hasPay && !hasRate) return fail('Enter the monthly payment or the interest rate.');
+    if (hasPay && !(q.pay > 0)) return fail('The monthly payment must be more than 0.');
+    if (hasRate && !(q.rate >= 0 && q.rate <= 100)) return fail('The interest rate must be from 0 to 100.');
+    if (!(mor >= 0) || mor !== Math.floor(mor)) return fail('Moratorium must be a whole number of months.');
+    if (!isISODate(q.start)) return fail('Enter the loan start date.');
+    if (!isISODate(q.report)) return fail('Enter the CCRIS report date.');
+    if (q.ccris == null || !(q.ccris >= 0)) return fail('Enter the CCRIS balance.');
+    var elapsed = monthsBetween(q.start, q.report);
+    if (elapsed < 0) return fail('The CCRIS report date cannot be before the loan start date.');
+
+    var byRate = !hasRate ? null : flat ? (loan * (1 + (q.rate / 100) * (n / 12))) / n : instalment(loan, q.rate / 1200, n);
+    var p = hasPay ? q.pay : byRate;
+    if (p * n < loan - n * 0.01) return fail('The monthly payment is too low: the full tenure would not even repay the loan amount.');
+    // reducing with a rate: use it. Otherwise work it out from the instalment.
+    var r = !flat && hasRate ? q.rate / 1200 : solveRate(loan, p, n);
+
+    var rows = [], bal = loan, total = 0, i;
+    for (i = 0; i < n; i++) {
+      var interest = bal * r, paid = Math.min(p, bal + interest);
+      bal = Math.max(0, bal + interest - paid);
+      total += paid;
+      rows.push({ paid: paid, interest: interest, principal: paid - interest, balance: bal });
+    }
+    var due = Math.min(n, Math.max(0, elapsed - mor));
+    var expected = due ? rows[due - 1].balance : loan, diff = q.ccris - expected;
+    var s = ymd(q.start);
+    function month(k) { return { y: s.y + Math.floor((s.m + k) / 12), m: (s.m + k) % 12 }; }
+    var yearly = [];
+    for (i = 0; i < n; i += 12) {
+      var part = rows.slice(i, i + 12), y = { paid: 0, interest: 0, principal: 0 };
+      part.forEach(function (x) { y.paid += x.paid; y.interest += x.interest; y.principal += x.principal; });
+      y.year = i / 12 + 1;
+      y.from = month(mor + i + 1);
+      y.to = month(mor + i + part.length);
+      y.balance = part[part.length - 1].balance;
+      y.current = due < n && due >= i && due < i + 12;
+      yearly.push(y);
+    }
+    var left = rows[n - 1].balance;
+    return {
+      ok: true, n: n, due: due, expected: expected, diff: diff, yearly: yearly, payment: p, behind: diff / p,
+      effective: r * 1200, flat: ((p * n - loan) / loan / (n / 12)) * 100, interest: total - loan,
+      behindGross: (q.ccris - (n - due) * p) / p,        // if the CCRIS balance already includes future interest
+      mismatch: hasPay && byRate != null && Math.abs(p - byRate) / byRate > 0.01 ? byRate : null,
+      unpaid: left > p * 0.05 ? left : 0
+    };
+  }
+
   // ---------------------------------------------------------------- settings validation
   /**
    * Cleans and checks a full settings object before it is saved.
@@ -729,6 +804,8 @@ var Logic = (function () {
     addDays: addDays,
     daysBetween: daysBetween,
     fmtDMY: fmtDMY,
+    monthsBetween: monthsBetween,
+    calcArrears: calcArrears,
     normalSource: normalSource,
     dropReferralSource: dropReferralSource,
     normalizePhone: normalizePhone,

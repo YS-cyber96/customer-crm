@@ -243,3 +243,25 @@ test('Singapore numbers (+65) are accepted, WhatsApp only', () => {
   assert.equal(L.normalizePhone('016-512 3456'), '60165123456');
   assert.equal(L.parseQuickAdd('+65 9123 4567 / Lim / FB / PL', S).phone, '6591234567');
 });
+
+test('loan arrears checker: the YS Studio example', () => {
+  const q = { loan: 100000, years: 5, pay: null, rate: 10, type: 'flat', moratorium: 0, start: '2023-10-02', report: '2026-11-06', ccris: 106336 };
+  const x = L.calcArrears(q);
+  assert.equal(x.ok, true);
+  assert.deepEqual([x.payment, x.due, x.n].map(Math.round), [2500, 37, 60]);
+  assert.equal(x.behind.toFixed(1), '23.1');
+  assert.equal(x.effective.toFixed(2), '17.27');
+  assert.deepEqual([x.expected, x.diff, x.interest].map(Math.round), [48656, 57680, 50000]);
+  assert.deepEqual(x.yearly.map((y) => [y.interest, y.principal, y.balance].map(Math.round)),
+    [[16216, 13784, 86216], [13637, 16363, 69854], [10576, 19424, 50430], [6942, 23058, 27372], [2628, 27372, 0]]);
+  assert.deepEqual(x.yearly.map((y) => y.current), [false, false, false, true, false]);
+  assert.deepEqual([x.yearly[0].from, x.yearly[4].to], [{ y: 2023, m: 10 }, { y: 2028, m: 9 }]);
+});
+
+test('loan arrears checker: bad input gives a message', () => {
+  const q = { loan: 100000, years: 5, pay: null, rate: 10, type: 'flat', moratorium: 0, start: '2023-10-02', report: '2026-11-06', ccris: 1 };
+  [{ loan: null }, { years: 0 }, { rate: null }, { pay: 100 }, { moratorium: 1.5 }, { start: '' }, { report: '2020-01-01' }, { ccris: null }]
+    .forEach((bad) => { const r = L.calcArrears(Object.assign({}, q, bad)); assert.equal(r.ok, false); assert.ok(r.error); });
+  assert.equal(L.monthsBetween('2026-01-31', '2026-02-28'), 1);
+  assert.equal(L.monthsBetween('2026-01-31', '2026-02-27'), 0);
+});

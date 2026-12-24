@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612181057">
-  <link rel="icon" href="icon-192.png?v=202612181057">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612181057">
+  <link rel="manifest" href="manifest.webmanifest?v=202612240513">
+  <link rel="icon" href="icon-192.png?v=202612240513">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612240513">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -407,6 +407,20 @@
   .f-head > span { font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: .01em; }
   .f-head { margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .kb-toggle { background: none; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; padding: 3px 10px; cursor: pointer; }
+
+  /* tools: loan arrears checker */
+  #tabbar .ico svg { display: block; margin: 0 auto; }
+  .two > label.f { min-width: 0; }
+  .ar-verdict { border-left: 5px solid var(--ok); }
+  .ar-verdict.mid { border-left-color: var(--orange); }
+  .ar-verdict.bad { border-left-color: var(--red); }
+  .ar-verdict.bad .pill { background: var(--red); color: #fff; }
+  .ar-h { font-family: var(--font-display); font-size: 27px; font-weight: 700; line-height: 1.25; margin: 6px 0 2px; font-variant-numeric: lining-nums; }
+  .ar-note { background: var(--gold-soft); font-size: 14px; padding: 10px 14px; }
+  .ar-tbl { font-variant-numeric: tabular-nums; }
+  .ar-tbl .ar-per { border-bottom: 0; padding-bottom: 0; font-size: 12.5px; color: var(--muted); }
+  .ar-tbl .ar-row td { padding-top: 2px; }
+  .ar-tbl tr.on td { background: var(--gold-soft); color: var(--ink); }
   /* standalone app only */
   #offlineBar { background: #fff3cd; color: #6b4e00; font-size: 13px; padding: 8px 14px; text-align: center; }
   #connectScreen { position: fixed; inset: 0; z-index: 60; background: var(--beige); overflow-y: auto; }
@@ -438,6 +452,7 @@
     <button data-view="home"><span class="ico">&#8962;</span>Home</button>
     <button data-view="list"><span class="ico">&#9776;</span>Customers</button>
     <button data-view="stats"><span class="ico">&#9636;</span>Stats</button>
+    <button data-view="tools"><span class="ico"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8.5 6.5h7v3h-7zM8.5 13h.01M12 13h.01M15.5 13h.01M8.5 17h.01M12 17h.01M15.5 17h.01"/></svg></span>Tools</button>
   </nav>
   <button id="fab" aria-label="Add customer" hidden>+</button>
 
@@ -1235,6 +1250,81 @@ var Logic = (function () {
     return out;
   }
 
+  // ---------------------------------------------------------------- tools: loan arrears checker
+  // Same maths as YS Studio's loan-arrears.js. Change both together.
+  function ymd(iso) { return { y: +iso.slice(0, 4), m: +iso.slice(5, 7) - 1, d: +iso.slice(8, 10) }; }
+  /** Full months from a to b. A 31st start counts as reached on the last day of a shorter month. */
+  function monthsBetween(fromIso, toIso) {
+    var a = ymd(fromIso), b = ymd(toIso);
+    var n = (b.y - a.y) * 12 + b.m - a.m, last = new Date(Date.UTC(b.y, b.m + 1, 0)).getUTCDate();
+    return b.d < Math.min(a.d, last) ? n - 1 : n;
+  }
+  function instalment(loan, r, n) { return r ? (loan * r) / (1 - Math.pow(1 + r, -n)) : loan / n; }
+  /** Monthly effective rate that gives this instalment. */
+  function solveRate(loan, pay, n) {
+    var lo = 0, hi = 1;
+    for (var i = 0; i < 100; i++) { var mid = (lo + hi) / 2; if (instalment(loan, mid, n) > pay) hi = mid; else lo = mid; }
+    return (lo + hi) / 2;
+  }
+  /**
+   * Compares the CCRIS balance with the balance if every instalment had been paid on time.
+   * in: { loan, years, pay (or null), rate (% a year, or null), type 'flat'|'reducing', moratorium (months), start, report (ISO), ccris }
+   * Returns { ok: false, error } or { ok: true, ... }. behind = instalments behind (negative = ahead).
+   */
+  function calcArrears(q) {
+    function fail(m) { return { ok: false, error: m }; }
+    var loan = q.loan, n = Math.round(q.years * 12), mor = q.moratorium || 0, flat = q.type !== 'reducing';
+    var hasPay = q.pay != null, hasRate = q.rate != null;
+    if (!(loan > 0)) return fail('Enter the loan amount.');
+    if (!(n > 0 && n <= 600)) return fail('Enter the tenure (50 years at most).');
+    if (!hasPay && !hasRate) return fail('Enter the monthly payment or the interest rate.');
+    if (hasPay && !(q.pay > 0)) return fail('The monthly payment must be more than 0.');
+    if (hasRate && !(q.rate >= 0 && q.rate <= 100)) return fail('The interest rate must be from 0 to 100.');
+    if (!(mor >= 0) || mor !== Math.floor(mor)) return fail('Moratorium must be a whole number of months.');
+    if (!isISODate(q.start)) return fail('Enter the loan start date.');
+    if (!isISODate(q.report)) return fail('Enter the CCRIS report date.');
+    if (q.ccris == null || !(q.ccris >= 0)) return fail('Enter the CCRIS balance.');
+    var elapsed = monthsBetween(q.start, q.report);
+    if (elapsed < 0) return fail('The CCRIS report date cannot be before the loan start date.');
+
+    var byRate = !hasRate ? null : flat ? (loan * (1 + (q.rate / 100) * (n / 12))) / n : instalment(loan, q.rate / 1200, n);
+    var p = hasPay ? q.pay : byRate;
+    if (p * n < loan - n * 0.01) return fail('The monthly payment is too low: the full tenure would not even repay the loan amount.');
+    // reducing with a rate: use it. Otherwise work it out from the instalment.
+    var r = !flat && hasRate ? q.rate / 1200 : solveRate(loan, p, n);
+
+    var rows = [], bal = loan, total = 0, i;
+    for (i = 0; i < n; i++) {
+      var interest = bal * r, paid = Math.min(p, bal + interest);
+      bal = Math.max(0, bal + interest - paid);
+      total += paid;
+      rows.push({ paid: paid, interest: interest, principal: paid - interest, balance: bal });
+    }
+    var due = Math.min(n, Math.max(0, elapsed - mor));
+    var expected = due ? rows[due - 1].balance : loan, diff = q.ccris - expected;
+    var s = ymd(q.start);
+    function month(k) { return { y: s.y + Math.floor((s.m + k) / 12), m: (s.m + k) % 12 }; }
+    var yearly = [];
+    for (i = 0; i < n; i += 12) {
+      var part = rows.slice(i, i + 12), y = { paid: 0, interest: 0, principal: 0 };
+      part.forEach(function (x) { y.paid += x.paid; y.interest += x.interest; y.principal += x.principal; });
+      y.year = i / 12 + 1;
+      y.from = month(mor + i + 1);
+      y.to = month(mor + i + part.length);
+      y.balance = part[part.length - 1].balance;
+      y.current = due < n && due >= i && due < i + 12;
+      yearly.push(y);
+    }
+    var left = rows[n - 1].balance;
+    return {
+      ok: true, n: n, due: due, expected: expected, diff: diff, yearly: yearly, payment: p, behind: diff / p,
+      effective: r * 1200, flat: ((p * n - loan) / loan / (n / 12)) * 100, interest: total - loan,
+      behindGross: (q.ccris - (n - due) * p) / p,        // if the CCRIS balance already includes future interest
+      mismatch: hasPay && byRate != null && Math.abs(p - byRate) / byRate > 0.01 ? byRate : null,
+      unpaid: left > p * 0.05 ? left : 0
+    };
+  }
+
   // ---------------------------------------------------------------- settings validation
   /**
    * Cleans and checks a full settings object before it is saved.
@@ -1361,6 +1451,8 @@ var Logic = (function () {
     addDays: addDays,
     daysBetween: daysBetween,
     fmtDMY: fmtDMY,
+    monthsBetween: monthsBetween,
+    calcArrears: calcArrears,
     normalSource: normalSource,
     dropReferralSource: dropReferralSource,
     normalizePhone: normalizePhone,
@@ -1610,8 +1702,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   // ------------------------------------------------------------ navigation
   var TITLES = { home: 'Home', list: 'Customers', add: 'Add Customer', detail: 'Customer', edit: 'Edit Customer', stats: 'Stats', settings: 'Settings', wizard: 'Welcome',
     queue: 'Follow-up Queue', templates: 'WhatsApp Templates', template: 'Edit Template',
-    set: 'Settings', csv: 'Import Google Contacts', backup: 'Backup & Restore' };
-  var TOP_LEVEL = ['home', 'list', 'stats']; // the bottom bar; Settings (top right) and Add (round button) get a back button
+    tools: 'Tools', tool: 'Tools', set: 'Settings', csv: 'Import Google Contacts', backup: 'Backup & Restore' };
+  var TOP_LEVEL = ['home', 'list', 'stats', 'tools']; // the bottom bar; Settings (top right) and Add (round button) get a back button
 
   // The app keeps its own page stack: history.back() inside the Apps Script
   // iframe often does nothing on phones (home-screen app, after a reload).
@@ -1643,6 +1735,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   function parentOf(view, params) {
     if (view === 'edit' && params.id && byId(params.id)) return { view: 'detail', params: { id: params.id } };
     if (view === 'template') return { view: 'templates', params: {} };
+    if (view === 'tool') return { view: 'tools', params: {} };
     if (['templates', 'set', 'csv', 'backup'].indexOf(view) !== -1) return { view: 'settings', params: {} };
     if (view === 'queue' || view === 'settings' || view === 'add') return { view: 'home', params: {} };
     return { view: 'list', params: {} };
@@ -1661,10 +1754,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   $back.addEventListener('click', goBack);
 
   // Swipe sideways to change page. The page follows your finger, then slides out and the next one slides in.
-  //  Home / Customers / Stats -> next or previous tab;  other pages -> swipe right = back.
+  //  Home / Customers / Stats / Tools -> next or previous tab;  other pages -> swipe right = back.
   //  Forms are left out (a stray swipe would throw away what you typed), and so are places
   //  that scroll sideways themselves (customer Details/Timeline, filter chips, tables) and pop-ups.
-  var SWIPE_TABS = ['home', 'list', 'stats'], NO_SWIPE = ['add', 'edit', 'template', 'set', 'wizard'];
+  var SWIPE_TABS = ['home', 'list', 'stats', 'tools'], NO_SWIPE = ['add', 'edit', 'template', 'set', 'wizard', 'tool'];
   var $pageHead = document.getElementById('pageHead');
   var sw = null, swBusy = false;
   function swipeTarget(dir) { // dir -1 = finger moves left (next), +1 = right (previous / back)
@@ -1761,7 +1854,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     });
     ({ wizard: viewWizard, home: viewHome, list: viewList, add: viewAdd, detail: viewDetail, edit: viewEdit,
        stats: viewStats, settings: viewSettings, queue: viewQueue, templates: viewTemplates, template: viewTemplate,
-       set: viewSetPage, csv: viewCsv, backup: viewBackup })[v]();
+       tools: viewTools, tool: viewTool, set: viewSetPage, csv: viewCsv, backup: viewBackup })[v]();
   }
 
   // Customer data typed here must not end up in Chrome's autofill (saved addresses, suggestions above the keyboard).
@@ -2066,6 +2159,108 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       var r = e.target.closest('[data-deal]');
       if (r) showDeal(dealById(r.getAttribute('data-deal')));
     };
+  }
+
+  // ------------------------------------------------------------ tools
+  // To add a tool: one more entry here. render() draws into $app. Nothing typed in a tool is saved or sent anywhere.
+  var TOOLS = [
+    { id: 'arrears', name: 'Loan arrears checker', desc: 'Estimate missed instalments from CCRIS', render: toolArrears }
+  ];
+  function viewTools() {
+    $app.innerHTML = '<div id="toolList">' + TOOLS.map(function (t) {
+      return '<button class="card cust set-item" data-tool="' + t.id + '"><div class="name">' + esc(t.name) + ' ›</div><div class="muted small">' + esc(t.desc) + '</div></button>';
+    }).join('') + '</div>';
+    document.getElementById('toolList').onclick = function (e) {
+      var b = e.target.closest('[data-tool]');
+      if (b) go('tool', { id: b.getAttribute('data-tool') });
+    };
+  }
+  function viewTool() {
+    var t = TOOLS.filter(function (x) { return x.id === S.params.id; })[0];
+    if (!t) { go('tools'); return; }
+    $title.textContent = t.name;
+    t.render();
+  }
+
+  var arDraft = null; // what was typed, kept only until the app is closed
+  function toolArrears() {
+    var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var d = arDraft || (arDraft = { loan: '', years: '', rate: '', type: 'flat', pay: '', start: '', moratorium: '', ccris: '', report: today() });
+    function rm(v) { return L.fmtRM(Math.round(v)); }
+    function plain(v) { return rm(v).replace('RM', ''); }
+    function mon(x) { return MON[x.m] + ' ' + x.y; }
+    function fld(k, label, ph) {
+      return '<label class="f"><span>' + label + '</span><input type="text" inputmode="decimal" data-ar="' + k + '" value="' + esc(d[k]) + '" placeholder="' + ph + '"></label>';
+    }
+    function dateFld(k, label) {
+      return '<label class="f"><span>' + label + '</span><input type="date" data-ar="' + k + '" value="' + esc(d[k]) + '"><div class="hint" data-day="' + k + '"></div></label>';
+    }
+    $app.innerHTML = '<div class="card" id="arForm">' +
+      '<div class="two">' + fld('loan', 'Loan amount (RM)', '100000') + fld('years', 'Tenure (years)', '5') + '</div>' +
+      '<div class="two">' + fld('rate', 'Interest (% p.a.)', '10') +
+      '<label class="f"><span>Rate type</span><select data-ar="type"><option value="flat">Flat rate</option><option value="reducing"' + (d.type === 'reducing' ? ' selected' : '') + '>Reducing / effective</option></select></label></div>' +
+      '<div class="two">' + fld('pay', 'Monthly payment (RM)', 'Auto') + fld('moratorium', 'Moratorium (months)', '0') + '</div>' +
+      '<div class="hint" style="margin:-6px 0 12px">Fill in the payment or the interest rate. The real monthly payment gives a better estimate.</div>' +
+      '<div class="two">' + dateFld('start', 'Loan start date') + dateFld('report', 'CCRIS report date') + '</div>' +
+      fld('ccris', 'CCRIS balance (RM)', '106336') +
+      '<button class="btn small-btn" id="arClear">Clear</button></div><div id="arOut" aria-live="polite"></div>';
+    var form = document.getElementById('arForm'), out = document.getElementById('arOut');
+    function num(s) { var t = String(s).replace(/rm|[,\s%]/gi, ''); return t === '' ? null : Number(t); }
+    function note(t) { return '<div class="card ar-note">' + t + '</div>'; }
+    function update() {
+      Array.prototype.forEach.call(form.querySelectorAll('[data-ar]'), function (x) { d[x.getAttribute('data-ar')] = x.value; });
+      form.querySelector('[data-day="start"]').textContent = d.start ? L.fmtDMY(d.start) + ' · first payment 1 month later' : 'First payment is 1 month later';
+      form.querySelector('[data-day="report"]').textContent = L.fmtDMY(d.report);
+      var payBox = form.querySelector('[data-ar="pay"]');
+      payBox.placeholder = 'Auto';
+      var q = { type: d.type, start: d.start, report: d.report }, bad = [];
+      [['loan', 'Loan amount'], ['years', 'Tenure'], ['rate', 'Interest'], ['pay', 'Monthly payment'], ['moratorium', 'Moratorium'], ['ccris', 'CCRIS balance']].forEach(function (x) {
+        q[x[0]] = num(d[x[0]]);
+        if (q[x[0]] != null && !isFinite(q[x[0]])) bad.push(x[1]);
+      });
+      if (bad.length) { out.innerHTML = note('Not a number: ' + esc(bad.join(', ')) + '.'); return; }
+      var miss = [];
+      if (q.loan == null) miss.push('loan amount');
+      if (q.years == null) miss.push('tenure');
+      if (q.rate == null && q.pay == null) miss.push('interest or monthly payment');
+      if (!d.start) miss.push('loan start date');
+      if (!d.report) miss.push('CCRIS report date');
+      if (q.ccris == null) miss.push('CCRIS balance');
+      if (miss.length) { out.innerHTML = '<div class="hint" style="margin:0 4px">Still needed: ' + miss.join(', ') + '.</div>'; return; }
+      var x = L.calcArrears(q);
+      if (!x.ok) { out.innerHTML = note(esc(x.error)); return; }
+      if (q.pay == null) payBox.placeholder = 'Auto: ' + rm(x.payment);
+
+      var b = Math.round(x.behind * 10) / 10;
+      var lv = x.behind > 3 ? ['bad', 'High risk', 'More than 3 instalments behind. Verify with bank statements.']
+        : x.behind >= 1 ? ['mid', 'Watch', 'About 1 to 3 instalments behind. Ask the customer, then check the bank statements.']
+        : x.behind > -1 ? ['good', 'About on time', 'Less than 1 instalment apart. It may only be the report date or posting time.']
+        : ['good', 'Ahead', 'The balance is lower than on-time payment would give. There may have been early repayment.'];
+      var notes = [];
+      if (q.type !== 'reducing') notes.push('<b>Check if the CCRIS balance includes future interest.</b> The result above assumes it does not. If it does, the customer is ' +
+        (x.behindGross >= 0.05 ? 'about <b>' + x.behindGross.toFixed(1) + '</b> months behind.' : '<b>not behind</b>.'));
+      if (q.ccris > q.loan) notes.push('The CCRIS balance is higher than the original loan. It may include future interest or late charges, or the loan was restructured. Ask first.');
+      if (x.mismatch) notes.push('The payment does not match the interest rate: at that rate it should be ' + rm(x.mismatch) + '. Check the rate type and tenure.');
+      if (x.unpaid) notes.push('With this payment and rate, ' + rm(x.unpaid) + ' is still unpaid at the end of the tenure.');
+      if (q.moratorium) notes.push('Moratorium only moves the payments later. Extra interest for those months is not included, so the months behind may be overstated.');
+      function tile(l, v, sub) { return '<div class="tile"><b>' + v + '</b><span>' + l + (sub ? '<br>' + sub : '') + '</span></div>'; }
+      out.innerHTML = '<div class="card ar-verdict ' + lv[0] + '"><span class="pill">' + lv[1] + '</span><div class="ar-h">' +
+        (b >= 0.1 ? b.toFixed(1) + ' months behind' : b <= -0.1 ? (-b).toFixed(1) + ' months ahead' : 'On time') + '</div><div class="small">' + lv[2] + '</div></div>' +
+        notes.map(note).join('') +
+        '<div class="tiles tiles-2">' + tile('Expected balance', rm(x.expected)) + tile('CCRIS balance', rm(q.ccris)) +
+        tile('Difference', (Math.round(x.diff) > 0 ? '+' : '') + rm(x.diff)) + tile('Instalments due', x.due + ' / ' + x.n) +
+        tile('Monthly instalment', rm(x.payment)) + tile('Flat rate', x.flat.toFixed(2) + '%', '≈ ' + x.effective.toFixed(2) + '% effective') + '</div>' +
+        '<div class="section-title">Yearly breakdown (RM)</div><div class="card"><table class="bd ar-tbl"><tr><th>Year</th><th class="num">Paid</th><th class="num">Interest</th><th class="num">Principal</th><th class="num">Balance</th></tr>' +
+        x.yearly.map(function (y) {
+          return '<tr' + (y.current ? ' class="on"' : '') + '><td colspan="5" class="ar-per">Year ' + y.year + ' · ' + mon(y.from) + ' – ' + mon(y.to) + '</td></tr>' +
+            '<tr class="ar-row' + (y.current ? ' on' : '') + '"><td></td><td class="num">' + plain(y.paid) + '</td><td class="num">' + plain(y.interest) + '</td><td class="num">' + plain(y.principal) + '</td><td class="num"><b>' + plain(y.balance) + '</b></td></tr>';
+        }).join('') + '</table><div class="hint">If paid on time. Total interest: ' + rm(x.interest) + '. The highlighted year is the one on the CCRIS report date.</div></div>' +
+        '<div class="hint" style="margin:0 4px">Estimate only: restructuring (R&amp;R), early repayment or rate changes will shift the result. Confirm with the 12-month CCRIS record.</div>';
+    }
+    form.addEventListener('input', update);
+    form.addEventListener('change', update);
+    document.getElementById('arClear').onclick = function () { arDraft = null; toolArrears(); };
+    update();
   }
 
   // ------------------------------------------------------------ settings (Phase 3: templates only)
