@@ -29,6 +29,7 @@ Phone / computer: standalone app (GitHub Pages, installable)  ──fetch + key�
 | `src/Deals.js` | Closed Deal form: the only way a customer becomes Closed. Commission is recalculated on the server. |
 | `src/Data.js` | Save settings, Google Contacts import, JSON backup / restore. |
 | `src/Api.js`, `src/Connect.html` | JSON API for the standalone app, Sheet menu, Connect dialog and tab. |
+| `src/DailyEmail.js` | Morning email to the Sheet owner (Sheet menu → Daily email). Runs from a daily trigger, not from the web app. |
 | `web/` | Standalone-only parts: \`google.script.run\` over fetch, connect screen, offline copy, service worker, manifest. |
 | `docs/` | **Generated** standalone app served by GitHub Pages. Don't edit by hand. |
 | `src/Index.html`, `Styles.html`, `App.html` | The UI. |
@@ -64,6 +65,9 @@ Phone / computer: standalone app (GitHub Pages, installable)  ──fetch + key�
 
 1. Apps Script: `npm run push`, then **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy**
    (or `clasp create-deployment -i <deploymentId>`). Access must be **Anyone**, Execute as **Me** (set in `manifest/appsscript.json`).
+   **Permissions:** the web app runs as the owner. If a new version needs a permission the owner has not granted yet, every device can lose
+   its connection. Push first, let the owner use the new item in the Sheet menu (Google asks for the permission there), then make the new version.
+   The daily email (send mail, triggers) was added this way: do not make a version that contains it before the owner has turned it on once.
 2. App: `npm run build` regenerates `docs/`; commit and push. GitHub Pages serves `main` / `docs`.
 3. Connecting devices: see `SETUP_GUIDE.md` Step 5.
 
@@ -74,6 +78,7 @@ Phone / computer: standalone app (GitHub Pages, installable)  ──fetch + key�
 - Dates are stored as `YYYY-MM-DD` text in the Sheet and shown as DD/MM/YYYY in the app.
 - All cells are plain text, so Sheets never changes phone/IC numbers.
 - Final stages (Not Eligible, Customer Handling Themself, Rejected, Closed) clear the next follow-up date.
+- Final stages except Closed can have a `contact_again_date`: on that day the customer is on Home and in the daily email again.
 - Only the Closed Deal form can set the Closed stage, so every Closed customer has a deal row.
 - Commission rules live in Settings → Commission rules. The spec's test cases are in `tests/commission.test.js` and must pass.
 - You can read the Sheet freely. Avoid editing the `id` column or the header row by hand.

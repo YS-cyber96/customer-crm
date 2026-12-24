@@ -64,6 +64,11 @@ function ping() {
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Customer CRM')
     .addItem('Connect the app (phone / computer)', 'showConnect')
+    .addSeparator()
+    .addItem('Daily email: turn on', 'turnOnDailyEmail')
+    .addItem('Daily email: send me one now', 'sendDailyEmailNow')
+    .addItem('Daily email: turn off', 'turnOffDailyEmail')
+    .addSeparator()
     .addItem('Reset connection key (disconnect all devices)', 'resetConnectKey')
     .addToUi();
 }

@@ -371,6 +371,35 @@ var Logic = (function () {
     };
   }
 
+  /**
+   * The morning email: who to follow up today, whose birthday it is, how many have no date.
+   * Names, stage and lateness only: no phone or IC numbers. Returns { subject, text, html }, or null if there is nothing to say.
+   */
+  function dailyDigest(customers, settings, todayIso, appUrl) {
+    var d = dashboard(customers, [], settings, todayIso), MAX = 30;
+    if (!d.due.length && !d.birthdaysToday.length && !d.noDate.length) return null;
+    function h(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    function name(c) { var a = trim(c.nickname), b = trim(c.full_name); return a && b && a !== b ? a + ' (' + b + ')' : a || b; }
+    var parts = [];
+    function section(title, rows) {
+      if (rows.length) parts.push({ title: title, rows: rows.slice(0, MAX).concat(rows.length > MAX ? ['and ' + (rows.length - MAX) + ' more'] : []) });
+    }
+    section('Follow up today (' + d.due.length + ')', d.due.map(function (x) {
+      return name(x.customer) + ' - ' + x.customer.stage + (x.again ? ', contact again' : '') +
+        (x.overdue > 0 ? ', ' + x.overdue + ' day' + (x.overdue > 1 ? 's' : '') + ' overdue' : '');
+    }));
+    section('Birthdays today', d.birthdaysToday.map(name));
+    if (d.noDate.length) section('No follow-up date', [d.noDate.length + ' active customer' + (d.noDate.length > 1 ? 's have' : ' has') + ' no reminder. Open the app to set one.']);
+    return {
+      subject: 'LeadBook: ' + (d.due.length ? d.due.length + ' to follow up today' : d.birthdaysToday.length ? 'birthday today' : 'customers without a reminder'),
+      text: parts.map(function (p) { return p.title + '\n' + p.rows.map(function (r) { return '- ' + r; }).join('\n'); }).join('\n\n') + '\n\nOpen LeadBook: ' + appUrl,
+      html: '<div style="font:16px/1.5 Arial,sans-serif;color:#222;max-width:520px">' + parts.map(function (p) {
+        return '<h3 style="margin:18px 0 6px;color:#7a5716">' + h(p.title) + '</h3><ul style="margin:0;padding-left:20px">' +
+          p.rows.map(function (r) { return '<li>' + h(r) + '</li>'; }).join('') + '</ul>';
+      }).join('') + '<p style="margin-top:22px"><a href="' + h(appUrl) + '" style="background:#111;color:#e0b968;padding:11px 18px;border-radius:8px;text-decoration:none">Open LeadBook</a></p></div>'
+    };
+  }
+
   // ---------------------------------------------------------------- templates
   /** Fills {nickname} {full_name} {missing_docs} {my_name} {company}. Unknown {tags} are left as typed. */
   function fillTemplate(body, c, settings) {
@@ -862,6 +891,7 @@ var Logic = (function () {
     isUnsuccessful: isUnsuccessful,
     canContactAgain: canContactAgain,
     addMonths: addMonths,
+    dailyDigest: dailyDigest,
     addUnsuccessfulGroup: addUnsuccessfulGroup,
     missingInfo: missingInfo,
     hasCompany: hasCompany

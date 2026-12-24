@@ -303,3 +303,21 @@ test('contact again: inactive customers come back on their date', () => {
   assert.deepEqual(d.due.map(x => [x.customer.id, x.overdue, !!x.again]), [['b', 2, true], ['a', 0, true], ['f', 0, false]]);
   assert.deepEqual(d.noDate, []);
 });
+
+test('daily email', () => {
+  const c = (id, name, stage, x) => Object.assign({ id, full_name: name, nickname: '', phone: '60128880001', ic_number: '900101015555', stage, next_followup_date: '', contact_again_date: '', created_at: '', birthday: '' }, x);
+  assert.equal(L.dailyDigest([c('a', 'A', 'Follow Up', { next_followup_date: L.addDays(TODAY, 1) })], S, TODAY, 'https://x'), null);
+  const m = L.dailyDigest([
+    c('a', '<b>Ali</b>', 'Follow Up', { next_followup_date: L.addDays(TODAY, -1) }),
+    c('b', 'Bala', 'Not Eligible', { contact_again_date: TODAY }),
+    c('c', 'Chong', 'New Lead', { birthday: '1990' + TODAY.slice(4) })
+  ], S, TODAY, 'https://x');
+  assert.equal(m.subject, 'LeadBook: 2 to follow up today');
+  assert.match(m.text, /- <b>Ali<\/b> - Follow Up, 1 day overdue\n- Bala - Not Eligible, contact again\n/);
+  assert.match(m.text, /Birthdays today\n- Chong/);
+  assert.match(m.text, /1 active customer has no reminder/);
+  assert.ok(m.html.includes('&lt;b&gt;Ali&lt;/b&gt;') && !m.html.includes('<b>Ali'));
+  assert.ok(!/60128880001|900101015555/.test(m.text + m.html)); // no phone or IC in email
+  const many = L.dailyDigest(Array.from({ length: 35 }, (_, i) => c('n' + i, 'N' + i, 'Follow Up', { next_followup_date: TODAY })), S, TODAY, 'https://x');
+  assert.match(many.text, /and 5 more/);
+});

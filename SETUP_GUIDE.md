@@ -86,3 +86,8 @@ Without internet the app shows the last copy it loaded, but you can't save until
 
 Once a month: **Settings → Backup & restore → Download backup**. Save the file to Google Drive or email it to yourself.
 To move into a new copy of the template, tap **Restore from backup file** on its first screen.
+
+## Optional: morning email
+
+On a computer, open your Google Sheet and choose **Customer CRM → Daily email: turn on**. Google asks for permission to send email and to run every day; allow it.
+You get one email now, then one between 8 and 9 each morning on days with something to do. Turn it off in the same menu.
