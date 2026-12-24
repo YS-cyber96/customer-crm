@@ -281,3 +281,25 @@ test('upgrade: Unsuccessful group', () => {
   assert.equal(L.isUnsuccessful('Went Missing', S), true);
   assert.equal(L.isUnsuccessful('Rejected', S), false);
 });
+
+test('addMonths', () => {
+  assert.equal(L.addMonths('2026-12-24', 3), '2027-03-24');
+  assert.equal(L.addMonths('2026-12-24', 12), '2027-12-24');
+  assert.equal(L.addMonths('2026-11-30', 3), '2027-02-28');
+  assert.equal(L.addMonths('2027-11-30', 3), '2028-02-29');
+  assert.equal(L.addMonths('2026-08-31', 6), '2027-02-28');
+});
+
+test('contact again: inactive customers come back on their date', () => {
+  const c = (id, stage, x) => Object.assign({ id, stage, next_followup_date: '', contact_again_date: '', created_at: '', birthday: '' }, x);
+  const d = L.dashboard([
+    c('a', 'Not Eligible', { contact_again_date: TODAY }),
+    c('b', 'Rejected', { contact_again_date: L.addDays(TODAY, -2) }),
+    c('c', 'Went Missing', { contact_again_date: L.addDays(TODAY, 1) }), // not yet
+    c('d', 'Closed', { contact_again_date: TODAY }),                     // closed: never
+    c('e', 'Not Eligible', { next_followup_date: '2026-01-01' }),       // old leftover date: never
+    c('f', 'Follow Up', { next_followup_date: TODAY, contact_again_date: '2026-01-01' })
+  ], [], S, TODAY);
+  assert.deepEqual(d.due.map(x => [x.customer.id, x.overdue, !!x.again]), [['b', 2, true], ['a', 0, true], ['f', 0, false]]);
+  assert.deepEqual(d.noDate, []);
+});

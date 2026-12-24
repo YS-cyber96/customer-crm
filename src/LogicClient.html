@@ -86,6 +86,12 @@ var Logic = (function () {
     var dt = new Date(utc(iso) + n * 86400000);
     return isoFromParts(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
   }
+  /** Same day n months later; the 31st becomes the last day of a shorter month. */
+  function addMonths(iso, n) {
+    var p = iso.split('-'), m = +p[1] - 1 + n, y = +p[0] + Math.floor(m / 12);
+    m = ((m % 12) + 12) % 12;
+    return isoFromParts(y, m + 1, Math.min(+p[2], new Date(Date.UTC(y, m + 1, 0)).getUTCDate()));
+  }
   function daysBetween(fromIso, toIso) { return Math.round((utc(toIso) - utc(fromIso)) / 86400000); }
   function fmtDMY(iso) {
     if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return iso || '';
@@ -270,6 +276,9 @@ var Logic = (function () {
     return (settings.final_stages || []).indexOf(stage) !== -1;
   }
 
+  /** Final stages except Closed can have a "contact again" date (e.g. not eligible now, try again in 6 months). */
+  function canContactAgain(stage, settings) { return isFinalStage(stage, settings) && stage !== settings.closed_stage; }
+
   function isUnsuccessful(stage, settings) { return (settings.unsuccessful_stages || []).indexOf(stage) !== -1; }
 
   /**
@@ -328,7 +337,8 @@ var Logic = (function () {
 
   /**
    * Everything the Home screen shows.
-   * due: active customers with next_followup_date <= today, most overdue first (overdue = days late).
+   * due: active customers with next_followup_date <= today, most overdue first (overdue = days late),
+   *      plus inactive customers whose contact_again_date has come (again: true).
    * noDate: active customers with no next follow-up date (they would otherwise be forgotten).
    * birthdaysToday / birthdaysTomorrow: any stage.
    * month: this calendar month's new leads, deals closed, total commission.
@@ -341,6 +351,8 @@ var Logic = (function () {
       if (active) {
         if (!c.next_followup_date) noDate.push(c);
         else if (c.next_followup_date <= todayIso) due.push({ customer: c, overdue: daysBetween(c.next_followup_date, todayIso) });
+      } else if (c.contact_again_date && c.contact_again_date <= todayIso && canContactAgain(c.stage, settings)) {
+        due.push({ customer: c, overdue: daysBetween(c.contact_again_date, todayIso), again: true });
       }
       if (birthdayOn(c.birthday, todayIso)) bToday.push(c);
       else if (birthdayOn(c.birthday, tomorrow)) bTomorrow.push(c);
@@ -848,6 +860,8 @@ var Logic = (function () {
     parseQuickAdd: parseQuickAdd,
     isFinalStage: isFinalStage,
     isUnsuccessful: isUnsuccessful,
+    canContactAgain: canContactAgain,
+    addMonths: addMonths,
     addUnsuccessfulGroup: addUnsuccessfulGroup,
     missingInfo: missingInfo,
     hasCompany: hasCompany

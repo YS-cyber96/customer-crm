@@ -6,7 +6,7 @@
 
 var CUSTOMER_TEXT_FIELDS_ = [
   'full_name', 'nickname', 'phone', 'ic_number', 'lead_source', 'platform', 'referrer_id', 'referrer_name',
-  'product', 'income_type', 'inquiry', 'notes', 'stage', 'next_followup_date', 'company_name'
+  'product', 'income_type', 'inquiry', 'notes', 'stage', 'next_followup_date', 'company_name', 'contact_again_date'
 ];
 
 /**
@@ -91,6 +91,12 @@ function saveCustomer(input) {
       warnings.push('Next follow-up set to ' + Logic.fmtDMY(c.next_followup_date) + '.');
     }
 
+    if (!Logic.canContactAgain(c.stage, settings)) c.contact_again_date = '';
+    else if (c.contact_again_date && (isNew || c.contact_again_date !== existing.contact_again_date)) {
+      if (!Logic.isISODate(c.contact_again_date)) return { ok: false, error: '"Contact again" date is invalid.' };
+      if (c.contact_again_date < todayIso_()) return { ok: false, error: '"Contact again" date is in the past.' };
+    }
+
     // Docs default
     if (!c.docs_status) c.docs_status = '{}';
 
@@ -116,7 +122,7 @@ function saveCustomer(input) {
     if (!isNew && existing.stage !== c.stage) {
       followup = {
         id: newId_(), customer_id: c.id, date: nowStamp_(), note: '',
-        stage_before: existing.stage, stage_after: c.stage, next_followup_date: c.next_followup_date
+        stage_before: existing.stage, stage_after: c.stage, next_followup_date: c.next_followup_date || c.contact_again_date
       };
       appendRecord_('FollowUps', followup);
     }

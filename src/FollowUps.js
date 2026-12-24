@@ -3,10 +3,10 @@
  */
 
 /**
- * input: { customer_id, note, stage_after?, next_followup_date? }
+ * input: { customer_id, note, stage_after?, next_followup_date?, contact_again_date? }
  * - next date is required for active stages; if blank it becomes today + default_next_days
  *   and the reply has defaulted: true so the app can say so.
- * - a final stage clears the next date.
+ * - a final stage clears the next date; it can have a contact_again_date instead (blank = no reminder).
  * Returns { ok, customer, followup, defaulted } or { ok: false, error }.
  */
 function logFollowUp(input) {
@@ -35,6 +35,15 @@ function logFollowUp(input) {
       return { ok: false, error: 'Next follow-up date is in the past.' };
     }
 
+    var again = '';
+    if (Logic.canContactAgain(stageAfter, settings)) {
+      again = 'contact_again_date' in input ? String(input.contact_again_date || '').trim() : c.contact_again_date;
+      if (again && 'contact_again_date' in input) {
+        if (!Logic.isISODate(again)) return { ok: false, error: '"Contact again" date is invalid.' };
+        if (again < today) return { ok: false, error: '"Contact again" date is in the past.' };
+      }
+    }
+
     var fu = {
       id: newId_(),
       customer_id: c.id,
@@ -42,12 +51,13 @@ function logFollowUp(input) {
       note: String(input.note || '').trim(),
       stage_before: c.stage,
       stage_after: stageAfter,
-      next_followup_date: next
+      next_followup_date: next || again
     };
     appendRecord_('FollowUps', fu);
 
     c.stage = stageAfter;
     c.next_followup_date = next;
+    c.contact_again_date = again;
     c.last_contact_date = today;
     c.updated_at = nowStamp_();
     writeRow_('Customers', row, c);

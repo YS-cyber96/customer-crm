@@ -49,6 +49,7 @@ function saveDeal(input) {
 
     c.stage = settings.closed_stage;
     c.next_followup_date = '';
+    c.contact_again_date = '';
     if (!c.product) c.product = product;
     c.updated_at = nowStamp_();
     writeRow_('Customers', row, c);

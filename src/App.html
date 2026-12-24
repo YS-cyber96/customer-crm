@@ -75,6 +75,22 @@
       document.body.appendChild(wrap);
     });
   }
+  /** Confirms a stage change; inactive stages also ask when to contact again. Resolves to the fields to save, or null on Cancel. */
+  function askStage(next, c) {
+    if (!L.canContactAgain(next, S.settings)) {
+      return ask('Change stage to "' + next + '"?' + (isFinal(next) ? '\nThis is a final stage: follow-up reminders will stop.' : ''), 'Change stage')
+        .then(function (yes) { return yes ? { id: c.id, stage: next } : null; });
+    }
+    return new Promise(function (resolve) {
+      var result = null;
+      var m = sheet('<div class="sheet-title">Change stage to "' + esc(next) + '"?</div>' +
+        '<div class="hint" style="margin:0 0 12px">Follow-up reminders will stop.</div>' + againHtml(c.contact_again_date) +
+        '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="stGo">Change stage</button></div>',
+        function () { resolve(result); });
+      var again = bindAgain(m.el);
+      m.el.querySelector('#stGo').onclick = function () { result = { id: c.id, stage: next, contact_again_date: again.value() }; m.close(); };
+    });
+  }
   /** Bottom-sheet style modal. Returns { el, close }. Tap outside to close. */
   function sheet(html, onClose) {
     var wrap = document.createElement('div');
@@ -97,6 +113,26 @@
       input.value = L.addDays(today(), +b.getAttribute('data-days'));
       Array.prototype.forEach.call(root.querySelectorAll('.quick-days button'), function (x) { x.classList.toggle('on', x === b); });
     });
+  }
+  // "Contact again?" for final stages (not Closed): a date, or no reminder
+  function againHtml(date) {
+    return '<label class="f" data-again><span>Contact again?</span><input type="date" min="' + today() + '" value="' + esc(date && date >= today() ? date : '') + '">' +
+      '<div class="quick-days"><button type="button" data-months="0">No</button>' + [3, 6, 12].map(function (n) {
+        return '<button type="button" data-months="' + n + '">' + n + ' months</button>';
+      }).join('') + '</div><div class="hint">On that day they show up on Home again.</div></label>';
+  }
+  /** Wires againHtml inside root. Returns { box, value() }. */
+  function bindAgain(root) {
+    var box = root.querySelector('[data-again]'), input = box.querySelector('input');
+    function dateOf(b) { var n = +b.getAttribute('data-months'); return n ? L.addMonths(today(), n) : ''; }
+    function mark() { Array.prototype.forEach.call(box.querySelectorAll('button'), function (b) { b.classList.toggle('on', dateOf(b) === input.value); }); }
+    box.querySelector('.quick-days').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-months]');
+      if (b) { input.value = dateOf(b); mark(); }
+    });
+    input.addEventListener('input', mark);
+    mark();
+    return { box: box, value: function () { return input.value; } };
   }
   function overdueText(days) { return days + ' day' + (days > 1 ? 's' : '') + ' overdue'; }
   function fmtStamp(s) { s = String(s || ''); return L.fmtDMY(s.slice(0, 10)) + (s.length > 10 ? ' ' + s.slice(11, 16) : ''); }
@@ -158,15 +194,17 @@
     return '<label class="f"><span>What happened?</span><textarea id="lfNote" rows="3" placeholder="e.g. Called, waiting for payslips">' + esc(note || '') + '</textarea></label>' +
       '<label class="f"><span>Stage</span><select id="lfStage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select><div class="hint" id="lfStHint"></div></label>' +
       '<label class="f" id="lfDateBox"><span>Next follow-up</span><input type="date" id="lfDate" min="' + today() + '">' + quickDays('lf') +
-      '<div class="hint">If you leave this empty: ' + (Number(s.default_next_days) || 7) + ' days from today.</div></label>';
+      '<div class="hint">If you leave this empty: ' + (Number(s.default_next_days) || 7) + ' days from today.</div></label>' + againHtml(c.contact_again_date);
   }
   /** Wires the form inside el; saveBtn saves it. onSaved(customer) after a successful save. */
   function bindLogForm(el, c, saveBtn, onSaved) {
     var s = S.settings, st = el.querySelector('#lfStage'), date = el.querySelector('#lfDate');
     bindQuickDays(el, date);
+    var again = bindAgain(el);
     function checkStage() {
       var fin = isFinal(st.value), h = el.querySelector('#lfStHint');
       el.querySelector('#lfDateBox').hidden = fin;
+      again.box.hidden = !L.canContactAgain(st.value, s);
       h.className = 'hint';
       h.textContent = fin ? 'Final stage: follow-up reminders will stop.' : '';
     }
@@ -181,14 +219,15 @@
     checkStage();
     saveBtn.onclick = function () {
       busy(true);
-      call('logFollowUp', { customer_id: c.id, note: el.querySelector('#lfNote').value, stage_after: st.value, next_followup_date: date.value })
+      call('logFollowUp', { customer_id: c.id, note: el.querySelector('#lfNote').value, stage_after: st.value, next_followup_date: date.value, contact_again_date: again.value() })
         .then(function (res) {
           busy(false);
           if (!res.ok) { toast(res.error, true); return; }
           upsertLocal(res.customer);
           S.followups.push(res.followup);
           toast(res.defaulted ? 'Next follow-up set to ' + (Number(s.default_next_days) || 7) + ' days from today'
-            : res.customer.next_followup_date ? 'Saved. Next: ' + L.fmtDMY(res.customer.next_followup_date) : 'Saved');
+            : res.customer.next_followup_date ? 'Saved. Next: ' + L.fmtDMY(res.customer.next_followup_date)
+            : res.customer.contact_again_date ? 'Saved. Contact again: ' + L.fmtDMY(res.customer.contact_again_date) : 'Saved');
           onSaved(res.customer);
         }).catch(fail);
     };
@@ -490,7 +529,7 @@
     }
     var dueHtml = d.due.length
       ? d.due.map(function (x) {
-          return row(x.customer, x.overdue > 0 ? '<span class="pill over">' + overdueText(x.overdue) + '</span>' : '<span class="pill">Today</span>') +
+          return row(x.customer, (x.again ? '<span class="pill">Contact again</span>' : '') + (x.overdue > 0 ? '<span class="pill over">' + overdueText(x.overdue) + '</span>' : '<span class="pill">Today</span>')) +
             '<button class="btn small-btn" data-log="' + esc(x.customer.id) + '">Log</button></div>';
         }).join('')
       : '<div class="hint ok">All caught up. Nothing due today.</div>';
@@ -1452,7 +1491,7 @@
       fu = d > 0
         ? '<span class="pill over">' + d + ' day' + (d > 1 ? 's' : '') + ' overdue</span>'
         : '<span class="pill">Next: ' + esc(L.fmtDMY(c.next_followup_date)) + (d === 0 ? ' (today)' : '') + '</span>';
-    }
+    } else if (c.contact_again_date) fu = '<span class="pill">Again: ' + esc(L.fmtDMY(c.contact_again_date)) + '</span>';
     return '<button class="card cust' + (S.picking ? ' pickable' : '') + (picked ? ' picked' : '') + '" data-id="' + esc(c.id) + '">' +
       (S.picking ? '<span class="pick-box">' + (picked ? '✓' : '') + '</span>' : '') +
       (c.company_name ? '<div class="co">' + esc(c.company_name) + '</div>' : '') +
@@ -1572,7 +1611,7 @@
       (showStage ? '<label class="f"><span>Stage</span><select data-k="stage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages.filter(function (x) { return x !== s.closed_stage || c.stage === x; }), c.stage) + '</select>' +
         '<div class="hint" id="stHint"></div>' + (c.stage !== s.closed_stage ? '<div class="hint">To close a deal, use "Change stage → ' + esc(s.closed_stage) + '" on the customer page.</div>' : '') + '</label>' : '') +
       '<label class="f" id="fuBox"><span>Next follow-up</span><input type="date" data-k="next_followup_date" value="' + esc(c.next_followup_date) + '">' +
-      '<div class="quick-days">' + [1, 3, 7, 14, 30].map(function (n) { return '<button type="button" data-days="' + n + '">+' + n + 'd</button>'; }).join('') + '</div></label>' +
+      '<div class="quick-days">' + [1, 3, 7, 14, 30].map(function (n) { return '<button type="button" data-days="' + n + '">+' + n + 'd</button>'; }).join('') + '</div></label>' + againHtml(c.contact_again_date) +
       '</div>' +
       '<div class="sticky-save"><button class="btn primary block" id="saveBtn">' + (o.isNew ? 'Save customer' : 'Save changes') + '</button></div>';
 
@@ -1652,11 +1691,13 @@
       var clr = box.querySelector('#refClear');
       if (clr) clr.onclick = function () { ref.id = ''; ref.name = ''; drawRef(); };
     }
+    var again = bindAgain(el);
     // Stage: final stages switch off follow-ups
     function checkStage() {
       var st = f('stage'), hint = el.querySelector('#stHint'), fu = el.querySelector('#fuBox');
       var fin = st ? isFinal(st.value) : false;
       fu.hidden = fin;
+      again.box.hidden = !(st && L.canContactAgain(st.value, s));
       if (!hint) return;
       hint.className = fin ? 'hint warn' : 'hint';
       hint.textContent = fin ? 'Final stage: follow-up reminders will stop.' : '';
@@ -1698,6 +1739,8 @@
       var b = e.target.closest('button[data-days]');
       if (b) f('next_followup_date').value = L.addDays(today(), +b.getAttribute('data-days'));
     });
+    var againTouched = false;
+    ['click', 'input'].forEach(function (ev) { again.box.addEventListener(ev, function (e) { if (ev === 'input' || e.target.closest('button')) againTouched = true; }); });
     checkPhone(); checkIC(); drawRef(); checkStage();
 
     el.querySelector('#saveBtn').onclick = function () {
@@ -1710,6 +1753,8 @@
         next_followup_date: f('next_followup_date').value
       };
       if (f('stage')) data.stage = f('stage').value;
+      // an old date that has already come is not in the box; keep it unless a new one is chosen
+      if (!again.box.hidden) data.contact_again_date = again.value() || (againTouched ? '' : c.contact_again_date || '');
       if (c.id) data.id = c.id;
       if (!data.full_name.trim() && !data.nickname.trim()) { toast('Please enter a full name or nickname.', true); return; }
       busy(true);
@@ -1884,11 +1929,12 @@
     var referred = S.customers.filter(function (x) { return x.referrer_id === c.id; });
     var referrer = c.referrer_id ? byId(c.referrer_id) : null;
 
-    var fuText = '—';
-    if (isFinal(c.stage)) fuText = 'None (final stage)';
-    else if (c.next_followup_date) {
-      var od = L.daysBetween(c.next_followup_date, t);
-      fuText = L.fmtDMY(c.next_followup_date) + (od > 0 ? ' — <span style="color:var(--red);font-weight:700">' + od + ' day' + (od > 1 ? 's' : '') + ' overdue</span>' : od === 0 ? ' (today)' : '');
+    var fuText = '—', fuLabel = 'Next follow-up', fuDate = c.next_followup_date;
+    if (L.canContactAgain(c.stage, s) && c.contact_again_date) { fuLabel = 'Contact again'; fuDate = c.contact_again_date; }
+    else if (isFinal(c.stage)) { fuText = 'None (final stage)'; fuDate = ''; }
+    if (fuDate) {
+      var od = L.daysBetween(fuDate, t);
+      fuText = L.fmtDMY(fuDate) + (od > 0 ? ' — <span style="color:var(--red);font-weight:700">' + od + ' day' + (od > 1 ? 's' : '') + ' overdue</span>' : od === 0 ? ' (today)' : '');
     }
 
     var lastFu = S.followups.filter(function (x) { return x.customer_id === c.id && x.note; })
@@ -1915,7 +1961,7 @@
       '<button class="act edit" id="dEdit" aria-label="Edit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17.2V21h3.8l11-11-3.8-3.8-11 11zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.8 3.8L20.7 7z"/></svg></i><span>Edit</span></button>' +
       '</div></div>' +
       '<div class="glance">' +
-      '<div><span>Next follow-up</span><b>' + fuText + '</b></div>' +
+      '<div><span>' + fuLabel + '</span><b>' + fuText + '</b></div>' +
       (c.inquiry ? '<div><span>Inquiry</span><b class="clamp">' + esc(c.inquiry) + '</b></div>' : '') +
       (lastFu ? '<div><span>Last note · ' + esc(L.fmtDMY(lastFu.date.slice(0, 10))) + '</span><b class="clamp">' + esc(lastFu.note || '—') + '</b></div>' : '') +
       '</div>' +
@@ -1949,7 +1995,7 @@
       // Details
       '<div class="section-title">Details</div>' +
       '<div class="card"><dl class="kv">' +
-      kv('Next follow-up', fuText, true) +
+      kv(fuLabel, fuText, true) +
       kv('Last contact', L.fmtDMY(c.last_contact_date)) +
       kv('IC', c.ic_number) +
       kv('Birthday', L.fmtDMY(c.birthday)) +
@@ -2073,11 +2119,10 @@
         openDealForm(c, { onSaved: function () { viewDetail(); } });
         return;
       }
-      var msg = 'Change stage to "' + next + '"?' + (isFinal(next) ? '\nThis is a final stage: follow-up reminders will stop.' : '');
-      ask(msg, 'Change stage').then(function (yes) {
-        if (!yes) { sel.value = c.stage; return; }
+      askStage(next, c).then(function (data) {
+        if (!data) { sel.value = c.stage; return; }
         busy(true);
-        call('saveCustomer', { id: c.id, stage: next }).then(function (res) {
+        call('saveCustomer', data).then(function (res) {
           busy(false);
           if (!res.ok) { toast(res.error, true); sel.value = c.stage; return; }
           upsertLocal(res.customer);
