@@ -75,6 +75,11 @@ function importData(payload, opts) {
   if (saved.sources && !saved.lead_sources) { delete saved.sources; delete saved.source_keywords; } // backup from v0.1
   delete saved.platform_lead_source;
   Object.keys(saved).forEach(function (k) { merged[k] = saved[k]; });
+  if (saved.stages && !saved.unsuccessful_stages) { // backup from before v2.4
+    delete merged.unsuccessful_stages;
+    var grp = Logic.addUnsuccessfulGroup(merged);
+    Object.keys(grp).forEach(function (k) { merged[k] = grp[k]; });
+  }
   var oldRef = Logic.dropReferralSource(merged); // backup from before v2.3
   var r = Logic.normalizeSettings(merged);
   if (!r.ok) return { ok: false, error: 'The settings in this backup are not valid:\n' + r.errors.join('\n') };

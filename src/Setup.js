@@ -71,6 +71,7 @@ function ensureSettingsDefaults_() {
  * v0.2: "source" column -> "lead_source" + "platform".
  *   Facebook/TikTok/XHS/Douyin -> Normal Lead + that platform; Referral stays Referral.
  * v0.3: platform belongs to Normal Lead. Fixes rows v0.2 marked "Marketing Lead + platform".
+ * v2.4: Not Eligible, Went Missing etc. are grouped under "Unsuccessful" in the stage menus (settings only; customers are not touched).
  * v2.3: "Referral" is no longer a lead source; those customers become Normal Lead and keep their referrer.
  */
 function migrate_() {
@@ -81,6 +82,7 @@ function migrate_() {
   if (col >= 1) migrateSourceColumn_(sh, col);
   migratePlatformOwner_(sh);
   migrateReferralSource_(sh);
+  migrateUnsuccessful_();
   addMissingColumns_(sh, 'Customers');
   var fsh = SpreadsheetApp.getActive().getSheetByName('FollowUps');
   if (fsh && fsh.getLastColumn() >= 1) addMissingColumns_(fsh, 'FollowUps');
@@ -172,6 +174,16 @@ function migrateReferralSource_(sh) {
     var st = getSheet_('Settings');
     var keys = st.getRange(2, 1, st.getLastRow() - 1, 1).getValues();
     for (var i = keys.length - 1; i >= 0; i--) if (String(keys[i][0]) === 'referral_source') st.deleteRow(i + 2);
+  });
+}
+
+function migrateUnsuccessful_() {
+  if ('unsuccessful_stages' in readSettingsRaw_()) return;
+  withLock_(function () {
+    var raw = readSettingsRaw_();
+    if (!raw.stages) return; // never saved: today's defaults apply
+    var up = Logic.addUnsuccessfulGroup(raw);
+    if (up) writeSettings_(up);
   });
 }
 

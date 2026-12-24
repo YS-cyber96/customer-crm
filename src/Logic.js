@@ -26,11 +26,12 @@ var Logic = (function () {
       income_types: ['Salary', 'Comm', 'SME Enterprise', 'SME Sdn Bhd'],
       company_income_types: ['SME Enterprise', 'SME Sdn Bhd'], // these show a Company name field
       stages: [
-        'New Lead', 'Follow Up', 'Pending Document', 'Pending Checking',
-        'Not Eligible', 'Customer Handling Themself', 'Pending Submission',
-        'Approved', 'Rejected', 'Closed'
+        'New Lead', 'Follow Up', 'Pending Document', 'Pending Checking', 'Pending Submission', 'Approved',
+        'Not Eligible', 'Customer Handling Themself', 'Went Missing', 'No Need Already', 'Rejected', 'Closed'
       ],
-      final_stages: ['Not Eligible', 'Customer Handling Themself', 'Rejected', 'Closed'],
+      final_stages: ['Not Eligible', 'Customer Handling Themself', 'Went Missing', 'No Need Already', 'Rejected', 'Closed'],
+      // shown as one "Unsuccessful" choice in the stage menus; picking it asks for the reason (the stage that is saved)
+      unsuccessful_stages: ['Not Eligible', 'Customer Handling Themself', 'Went Missing', 'No Need Already'],
       closed_stage: 'Closed',
       doc_checklists: {
         'Salary': ['Payslip 6 months', 'Bank Statement 6 months', 'EPF 2 years', 'Latest CTOS Report'],
@@ -265,6 +266,30 @@ var Logic = (function () {
   // ---------------------------------------------------------------- stages & missing info
   function isFinalStage(stage, settings) {
     return (settings.final_stages || []).indexOf(stage) !== -1;
+  }
+
+  function isUnsuccessful(stage, settings) { return (settings.unsuccessful_stages || []).indexOf(stage) !== -1; }
+
+  /**
+   * Upgrade from before v2.4: puts the four "didn't work out" stages in the Unsuccessful group.
+   * A stage that is missing from the list is added (as final). Existing stages keep their name, place and final setting.
+   * Returns { stages, final_stages, unsuccessful_stages }, or null if the group is already there.
+   */
+  function addUnsuccessfulGroup(settings) {
+    if (!settings || Array.isArray(settings.unsuccessful_stages)) return null;
+    var stages = (settings.stages || []).slice(), finals = (settings.final_stages || []).slice(), group = [];
+    var reserved = [settings.closed_stage, stages[0]];
+    ['Not Eligible', 'Customer Handling Themself', 'Went Missing', 'No Need Already'].forEach(function (name) {
+      var have = stages.filter(function (x) { return trim(x).toLowerCase() === name.toLowerCase(); })[0];
+      if (!have) {
+        var after = group.length ? stages.indexOf(group[group.length - 1]) + 1 : stages.indexOf(settings.closed_stage);
+        stages.splice(after > 0 ? after : stages.length, 0, name);
+        finals.push(name);
+        have = name;
+      }
+      if (reserved.indexOf(have) === -1) group.push(have);
+    });
+    return { stages: stages, final_stages: finals, unsuccessful_stages: group };
   }
 
   /** What is still missing for this customer: fields + unchecked documents. */
@@ -741,6 +766,9 @@ var Logic = (function () {
     else if (s.final_stages.indexOf(s.closed_stage) === -1) s.final_stages.push(s.closed_stage);
     if (stages.length && s.final_stages.length >= stages.length) errors.push('At least one stage must not be final.');
     s.final_stages = stages.filter(function (x) { return s.final_stages.indexOf(x) !== -1; }); // keep stage order
+    // the Unsuccessful group: any stage except the first and Closed; renamed or removed stages drop out
+    var unsucc = Array.isArray(s.unsuccessful_stages) ? s.unsuccessful_stages.map(trim) : [];
+    s.unsuccessful_stages = stages.filter(function (x, i) { return i > 0 && x !== s.closed_stage && unsucc.indexOf(x) !== -1; });
 
     var docs = {};
     incomes.forEach(function (it) {
@@ -817,6 +845,8 @@ var Logic = (function () {
     parseIC: parseIC,
     parseQuickAdd: parseQuickAdd,
     isFinalStage: isFinalStage,
+    isUnsuccessful: isUnsuccessful,
+    addUnsuccessfulGroup: addUnsuccessfulGroup,
     missingInfo: missingInfo,
     hasCompany: hasCompany
   };

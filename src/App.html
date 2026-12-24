@@ -106,11 +106,57 @@
       S.templates.filter(function (x) { return String(x.name).toLowerCase().indexOf(n.split(' ')[0]) !== -1; })[0];
   }
 
+  // ------------------------------------------------------------ stage menu
+  // The "unsuccessful" stages are one line in the menu. Choosing it asks for the reason, and the reason is the stage that is saved,
+  // so code that reads the <select> only ever sees a real stage.
+  var UNSUCC = '__unsuccessful';
+  function stageOpts(list, current) {
+    var s = S.settings, group = '', now = L.isUnsuccessful(current, s), last = s.closed_stage;
+    if (list.some(function (x) { return L.isUnsuccessful(x, s); })) {
+      group = (now ? option(current, 'Unsuccessful: ' + current, current) : '') +
+        option(UNSUCC, now ? 'Unsuccessful: other reason…' : 'Unsuccessful…', current);
+    }
+    var html = list.filter(function (x) { return x !== last && !L.isUnsuccessful(x, s); }).map(function (x) { return option(x, x, current); }).join('') +
+      group + (list.indexOf(last) !== -1 ? option(last, last, current) : ''); // the group sits near the end, above Closed
+    return html;
+  }
+  // remember what was chosen before the menu opens, to go back to it on Cancel
+  ['pointerdown', 'focusin', 'keydown'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      var t = e.target;
+      if (t.matches && t.matches('select[data-stages]') && t.value !== UNSUCC) t.setAttribute('data-stages', t.value);
+    }, true);
+  });
+  document.addEventListener('change', function (e) {
+    var sel = e.target;
+    if (!sel.matches || !sel.matches('select[data-stages]') || sel.value !== UNSUCC) return;
+    e.stopImmediatePropagation();
+    sel.value = sel.getAttribute('data-stages');
+    var m = sheet('<div class="sheet-title">Unsuccessful: what is the reason?</div><div class="suggest">' +
+      (S.settings.unsuccessful_stages || []).map(function (x) { return '<button type="button" data-reason="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') +
+      '</div><button class="btn block" data-close style="margin-top:12px">Cancel</button>');
+    m.el.querySelector('.suggest').onclick = function (ev) {
+      var b = ev.target.closest('[data-reason]');
+      if (!b) return;
+      var stage = b.getAttribute('data-reason');
+      m.close();
+      if (sel.value === stage) return;
+      var has = Array.prototype.some.call(sel.options, function (o) { return o.value === stage; });
+      if (!has) {
+        var o = document.createElement('option');
+        o.value = stage; o.textContent = 'Unsuccessful: ' + stage;
+        sel.insertBefore(o, sel.querySelector('option[value="' + UNSUCC + '"]'));
+      }
+      sel.value = stage;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+  }, true);
+
   // ------------------------------------------------------------ log follow-up (form used in a modal and in Queue mode)
   function logFormHtml(c, note) {
     var s = S.settings;
     return '<label class="f"><span>What happened?</span><textarea id="lfNote" rows="3" placeholder="e.g. Called, waiting for payslips">' + esc(note || '') + '</textarea></label>' +
-      '<label class="f"><span>Stage</span><select id="lfStage">' + opts(s.stages, c.stage) + '</select><div class="hint" id="lfStHint"></div></label>' +
+      '<label class="f"><span>Stage</span><select id="lfStage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select><div class="hint" id="lfStHint"></div></label>' +
       '<label class="f" id="lfDateBox"><span>Next follow-up</span><input type="date" id="lfDate" min="' + today() + '">' + quickDays('lf') +
       '<div class="hint">If you leave this empty: ' + (Number(s.default_next_days) || 7) + ' days from today.</div></label>';
   }
@@ -902,28 +948,34 @@
     $title.textContent = 'Stages';
     $app.innerHTML = '<div class="card">' + ta('sList', 'Stages (in order)', s.stages.join('\n'), 'One per line. The first one is given to new customers.', 10) + '</div>' +
       '<div class="section-title">Final stages</div><div class="card"><div class="hint" style="margin:0 0 6px">No more follow-up reminders once a customer is here.</div><div id="sFinal"></div></div>' +
+      '<div class="section-title">Unsuccessful</div><div class="card"><div class="hint" style="margin:0 0 6px">These are one "Unsuccessful" choice in the stage menu, and you then pick the reason.</div><div id="sUns"></div></div>' +
       '<div class="card"><label class="f"><span>Closed (deal done) stage</span><select id="sClosed"></select>' +
       '<div class="hint">Choosing it opens the Closed Deal form.</div></label></div>' + saveBar();
-    var finals = s.final_stages.slice(), closed = s.closed_stage;
+    var finals = s.final_stages.slice(), uns = (s.unsuccessful_stages || []).slice(), closed = s.closed_stage;
     function draw() {
       var list = linesOf(val('sList'));
       document.getElementById('sFinal').innerHTML = list.map(function (x) {
         return '<label class="check"><input type="checkbox" data-st="' + esc(x) + '"' + (finals.indexOf(x) !== -1 || x === closed ? ' checked' : '') +
           (x === closed ? ' disabled' : '') + '>' + esc(x) + '</label>';
       }).join('');
+      document.getElementById('sUns').innerHTML = list.filter(function (x, i) { return i > 0 && x !== closed; }).map(function (x) {
+        return '<label class="check"><input type="checkbox" data-st="' + esc(x) + '"' + (uns.indexOf(x) !== -1 ? ' checked' : '') + '>' + esc(x) + '</label>';
+      }).join('');
       document.getElementById('sClosed').innerHTML = opts(list, closed);
     }
     draw();
     document.getElementById('sList').addEventListener('change', draw);
-    document.getElementById('sFinal').addEventListener('change', function (e) {
-      var st = e.target.getAttribute('data-st'), i = finals.indexOf(st);
-      if (e.target.checked && i === -1) finals.push(st);
-      if (!e.target.checked && i !== -1) finals.splice(i, 1);
+    [['sFinal', finals], ['sUns', uns]].forEach(function (p) {
+      document.getElementById(p[0]).addEventListener('change', function (e) {
+        var st = e.target.getAttribute('data-st'), i = p[1].indexOf(st);
+        if (e.target.checked && i === -1) p[1].push(st);
+        if (!e.target.checked && i !== -1) p[1].splice(i, 1);
+      });
     });
     document.getElementById('sClosed').onchange = function (e) { closed = e.target.value; draw(); };
     document.getElementById('setSave').onclick = function () {
       var list = linesOf(val('sList'));
-      saveSettingsPart({ stages: list, final_stages: finals.filter(function (x) { return list.indexOf(x) !== -1; }), closed_stage: val('sClosed') });
+      saveSettingsPart({ stages: list, final_stages: finals.filter(function (x) { return list.indexOf(x) !== -1; }), unsuccessful_stages: uns, closed_stage: val('sClosed') });
     };
   }
 
@@ -1336,17 +1388,19 @@
 
   // ------------------------------------------------------------ customer list
   // Filter menus are shorter than the settings lists:
-  //  stages: active stages + Closed; the other final stages (Not Eligible, Rejected, ...) are one "Inactive" option
+  //  stages: active stages + Closed; then "Unsuccessful" (that group) and "Other inactive" (final stages outside it, e.g. Rejected)
   //  income: the company income types (SME Enterprise, SME Sdn Bhd) are one option, e.g. "SME"
   var FINAL_GROUP = '__inactive', COMPANY_GROUP = '__company';
   function option(value, label, selected) {
     return '<option value="' + esc(value) + '"' + (value === selected ? ' selected' : '') + '>' + esc(label) + '</option>';
   }
   function stageFilterOpts(s, sel) {
-    var shown = s.stages.filter(function (x) { return !L.isFinalStage(x, s) || x === s.closed_stage; });
-    var hidden = s.stages.length - shown.length;
+    var unsucc = s.stages.filter(function (x) { return L.isUnsuccessful(x, s); });
+    var shown = s.stages.filter(function (x) { return unsucc.indexOf(x) === -1 && (!L.isFinalStage(x, s) || x === s.closed_stage); });
+    var hidden = s.stages.length - shown.length - unsucc.length;
     return option('', 'All stages', sel) + shown.map(function (x) { return option(x, x, sel); }).join('') +
-      (hidden ? option(FINAL_GROUP, 'Inactive (' + hidden + ' final stages)', sel) : '');
+      (unsucc.length ? option(UNSUCC, 'Unsuccessful', sel) : '') +
+      (hidden ? option(FINAL_GROUP, unsucc.length ? 'Other inactive (' + hidden + ')' : 'Inactive (' + hidden + ' final stages)', sel) : '');
   }
   function companyGroupLabel(s) {
     var co = s.company_income_types || [], first = co.length ? co[0].split(' ')[0] : '';
@@ -1370,7 +1424,8 @@
           (L.canCall(c.phone) && ('0' + c.phone.slice(2)).indexOf(qDigits) !== -1));
         if (hay.indexOf(q) === -1 && !phoneHit) return false;
       }
-      if (f.stage === FINAL_GROUP) { if (!isFinal(c.stage) || c.stage === S.settings.closed_stage) return false; }
+      if (f.stage === UNSUCC) { if (!L.isUnsuccessful(c.stage, S.settings)) return false; }
+      else if (f.stage === FINAL_GROUP) { if (!isFinal(c.stage) || c.stage === S.settings.closed_stage || L.isUnsuccessful(c.stage, S.settings)) return false; }
       else if (f.stage && c.stage !== f.stage) return false;
       if (f.product && c.product !== f.product) return false;
       if (f.income_type === COMPANY_GROUP) { if (!L.hasCompany(c, S.settings)) return false; }
@@ -1514,7 +1569,7 @@
       '<label class="f"><span>Inquiry</span><textarea data-k="inquiry" rows="3">' + esc(c.inquiry) + '</textarea></label>' +
       (o.isNew ? '<label class="f"><span>Note</span><textarea data-k="notes" rows="3"></textarea><div class="hint">Goes into the customer\'s timeline. Add more notes there later.</div></label>'
         : c.notes ? '<label class="f"><span>Old notes</span><textarea data-k="notes" rows="3">' + esc(c.notes) + '</textarea><div class="hint">New notes go into the timeline on the customer page.</div></label>' : '') +
-      (showStage ? '<label class="f"><span>Stage</span><select data-k="stage">' + opts(s.stages.filter(function (x) { return x !== s.closed_stage || c.stage === x; }), c.stage) + '</select>' +
+      (showStage ? '<label class="f"><span>Stage</span><select data-k="stage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages.filter(function (x) { return x !== s.closed_stage || c.stage === x; }), c.stage) + '</select>' +
         '<div class="hint" id="stHint"></div>' + (c.stage !== s.closed_stage ? '<div class="hint">To close a deal, use "Change stage → ' + esc(s.closed_stage) + '" on the customer page.</div>' : '') + '</label>' : '') +
       '<label class="f" id="fuBox"><span>Next follow-up</span><input type="date" data-k="next_followup_date" value="' + esc(c.next_followup_date) + '">' +
       '<div class="quick-days">' + [1, 3, 7, 14, 30].map(function (n) { return '<button type="button" data-days="' + n + '">+' + n + 'd</button>'; }).join('') + '</div></label>' +
@@ -1864,7 +1919,7 @@
       (c.inquiry ? '<div><span>Inquiry</span><b class="clamp">' + esc(c.inquiry) + '</b></div>' : '') +
       (lastFu ? '<div><span>Last note · ' + esc(L.fmtDMY(lastFu.date.slice(0, 10))) + '</span><b class="clamp">' + esc(lastFu.note || '—') + '</b></div>' : '') +
       '</div>' +
-      '<label class="f" style="margin:12px 0 0"><span>Change stage</span><select id="dStage">' + opts(s.stages, c.stage) + '</select></label>' +
+      '<label class="f" style="margin:12px 0 0"><span>Change stage</span><select id="dStage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select></label>' +
       '</div>' +
 
       '<div class="dtabs" id="dTabs"><button data-pane="0">Details</button>' +

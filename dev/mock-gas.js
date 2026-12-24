@@ -18,6 +18,7 @@
         db.customers.forEach(function (c) { if (up.from && c.lead_source === up.from) c.lead_source = up.to; });
         save();
       }
+      Object.assign(db.settings, Logic.addUnsuccessfulGroup(db.settings) || {});
       db.settings = Object.assign(Logic.defaultSettings(), db.settings);
       if (!db.templates.length) db.templates = [
         { id: id(), name: 'Follow-up', body: 'Hi {nickname}, this is {my_name} from {company}. Just checking in on your financing enquiry.' },

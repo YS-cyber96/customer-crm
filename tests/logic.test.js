@@ -265,3 +265,19 @@ test('loan arrears checker: bad input gives a message', () => {
   assert.equal(L.monthsBetween('2026-01-31', '2026-02-28'), 1);
   assert.equal(L.monthsBetween('2026-01-31', '2026-02-27'), 0);
 });
+
+test('upgrade: Unsuccessful group', () => {
+  assert.equal(L.addUnsuccessfulGroup(S), null); // new sheets already have it
+  const old = { closed_stage: 'Closed', stages: ['New Lead', 'Not eligible', 'Just Referral', 'Customer Handling Themself', 'Approved', 'Went Missing', 'Rejected', 'Closed'],
+    final_stages: ['Not eligible', 'Rejected', 'Closed'] };
+  const up = L.addUnsuccessfulGroup(old);
+  assert.deepEqual(up.unsuccessful_stages, ['Not eligible', 'Customer Handling Themself', 'Went Missing', 'No Need Already']); // keeps the user's spelling
+  assert.deepEqual(up.stages, ['New Lead', 'Not eligible', 'Just Referral', 'Customer Handling Themself', 'Approved', 'Went Missing', 'No Need Already', 'Rejected', 'Closed']);
+  assert.deepEqual(up.final_stages, ['Not eligible', 'Rejected', 'Closed', 'No Need Already']); // only the added one becomes final
+  assert.equal(old.stages.length, 8); // input untouched
+  const r = L.normalizeSettings(Object.assign(L.defaultSettings(), { profile_name: 'Me', unsuccessful_stages: ['Went Missing', 'Gone', 'Closed', 'New Lead'] }));
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.settings.unsuccessful_stages, ['Went Missing']);
+  assert.equal(L.isUnsuccessful('Went Missing', S), true);
+  assert.equal(L.isUnsuccessful('Rejected', S), false);
+});
