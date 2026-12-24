@@ -114,7 +114,7 @@
     var s = S.settings, group = '', now = L.isUnsuccessful(current, s), last = s.closed_stage;
     if (list.some(function (x) { return L.isUnsuccessful(x, s); })) {
       group = (now ? option(current, 'Unsuccessful: ' + current, current) : '') +
-        option(UNSUCC, now ? 'Unsuccessful: other reason…' : 'Unsuccessful…', current);
+        option(UNSUCC, now ? 'Unsuccessful: other reason' : 'Unsuccessful', current);
     }
     var html = list.filter(function (x) { return x !== last && !L.isUnsuccessful(x, s); }).map(function (x) { return option(x, x, current); }).join('') +
       group + (list.indexOf(last) !== -1 ? option(last, last, current) : ''); // the group sits near the end, above Closed
