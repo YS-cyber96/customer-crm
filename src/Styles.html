@@ -128,11 +128,17 @@
   .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
 
   /* Detail */
-  /* customer header: who on the left, 2x2 round actions on the right */
+  /* customer header: Edit beside the name, Call + WhatsApp beside the number, Log + Summary at the bottom */
   .hero-top { display: flex; gap: 12px; align-items: flex-start; }
   .hero-id { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .acts { flex: none; display: grid; grid-template-columns: repeat(2, 52px); gap: 8px 6px; }
-  .act.sum { grid-column: 2; }
+  .acts { flex: none; display: flex; gap: 10px; }
+  .hero-phone { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+  .hero-phone .phone { min-width: 0; overflow-wrap: anywhere; margin: 0; }
+  .hero-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .hero-btns .btn { display: flex; align-items: center; justify-content: center; gap: 7px; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+  .hero-btns svg { width: 19px; height: 19px; flex: none; }
+  .act.edit i { border-color: transparent; background: none; }
+  .hero-top .act { margin: -6px -8px 0 0; }
   .act { display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; padding: 0;
     color: var(--ink); text-decoration: none; cursor: pointer; font: inherit; }
   .act i { display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 50%;
@@ -141,7 +147,6 @@
   .act span { font-size: 11px; color: var(--muted); font-weight: 600; }
   .act:active i { transform: scale(.92); }
   .act.wa i { background: #25d366; border-color: #25d366; color: #fff; }
-  .act.log i { background: var(--green); border-color: var(--green); color: #fff; }
   .act[disabled] { opacity: .35; cursor: default; }
   .hero .name { font-size: 22px; font-weight: 700; }
   .hero .phone { font-size: 17px; margin-top: 2px; }
@@ -331,7 +336,6 @@
   .glance > div > span { font-size: 11px; letter-spacing: .1em; color: var(--gold-2); font-weight: 700; }
   .glance b { font-size: 15.5px; }
   .act i { color: var(--ink); background: #fffdf8; border-color: var(--line); }
-  .act.log i { background: var(--black); border-color: var(--black); color: var(--gold); }
   .act span { font-size: 11px; }
   .dtabs button { background: #ece4d2; }
   .dtabs button.on { background: var(--black); color: var(--gold); }
