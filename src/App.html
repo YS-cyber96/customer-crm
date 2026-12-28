@@ -1954,7 +1954,7 @@
 
   // ------------------------------------------------------------ detail
   // One timeline: notes, follow-ups, stage changes and deals, newest first.
-  // Notes can be edited or deleted for 24 hours (the server checks this too). Stamps are Malaysia time.
+  // Notes and logged follow-ups can be edited or deleted for 24 hours (the server checks this too). Stamps are Malaysia time.
   var NOTE_EDIT_MS = 24 * 3600000;
   function noteEditable(x) {
     var t = Date.parse(String(x.date || '').replace(' ', 'T') + '+08:00');
@@ -1970,10 +1970,11 @@
       var stage = !isNote && x.stage_before !== x.stage_after
         ? '<span class="pill">' + esc(x.stage_before) + '</span> → <span class="pill stage">' + esc(x.stage_after) + '</span>' : '';
       var kind = isNote ? 'Note' : /^Deal closed/.test(x.note) ? 'Deal' : (!x.note && stage) ? 'Stage' : 'Follow-up';
+      var can = L.canChangeNote(x) && noteEditable(x);
       return '<li class="tl-' + kind.toLowerCase() + '"><div class="tl-date"><span class="tl-kind">' + kind + '</span> ' + esc(fmtStamp(x.date)) +
-        (isNote && noteEditable(x) ? '<span class="tl-acts"><button class="tl-del" data-edit-note="' + esc(x.id) + '">Edit</button>' +
+        (can ? '<span class="tl-acts"><button class="tl-del" data-edit-note="' + esc(x.id) + '">Edit</button>' +
           '<button class="tl-del" data-del-note="' + esc(x.id) + '">Delete</button></span>' : '') + '</div>' +
-        (x.note ? '<div class="tl-text" data-note-text="' + esc(x.id) + '">' + esc(x.note) + '</div>' : '') +
+        (x.note || can ? '<div class="tl-text" data-note-text="' + esc(x.id) + '">' + esc(x.note) + '</div>' : '') +
         (stage ? '<div class="tl-stage">' + stage + '</div>' : '') +
         (!isNote && x.next_followup_date ? '<div class="muted small">Next: ' + esc(L.fmtDMY(x.next_followup_date)) + '</div>' : '') + '</li>';
     });
@@ -2155,13 +2156,17 @@
       var b = e.target.closest('[data-del-note]');
       if (!b) return;
       var nid = b.getAttribute('data-del-note');
-      ask('Delete this note?', 'Delete').then(function (yes) {
+      var entry = S.followups.filter(function (x) { return x.id === nid; })[0] || {};
+      ask(entry.kind === 'note' ? 'Delete this note?'
+        : entry.stage_before !== entry.stage_after ? 'Delete the text of this follow-up?\nThe stage change stays in the timeline.'
+        : 'Delete this follow-up?\nThe next follow-up date does not change.', 'Delete').then(function (yes) {
         if (!yes) return;
         busy(true);
         call('deleteNote', nid).then(function (res) {
           busy(false);
           if (!res.ok) { toast(res.error, true); return; }
-          S.followups = S.followups.filter(function (x) { return x.id !== nid; });
+          if (res.note) S.followups.forEach(function (x) { if (x.id === nid) x.note = ''; }); // the stage change stays
+          else S.followups = S.followups.filter(function (x) { return x.id !== nid; });
           redrawDetail();
         }).catch(fail);
       });

@@ -276,6 +276,13 @@ var Logic = (function () {
     return (settings.final_stages || []).indexOf(stage) !== -1;
   }
 
+  /** Timeline entries whose text can be changed: notes and logged follow-ups. Not deals, and not stage changes without a note. */
+  function canChangeNote(x) {
+    if (x.kind === 'note') return true;
+    if (/^Deal closed: /.test(x.note)) return false;
+    return !!x.note || x.stage_before === x.stage_after;
+  }
+
   /** Final stages except Closed can have a "contact again" date (e.g. not eligible now, try again in 6 months). */
   function canContactAgain(stage, settings) { return isFinalStage(stage, settings) && stage !== settings.closed_stage; }
 
@@ -890,6 +897,7 @@ var Logic = (function () {
     isFinalStage: isFinalStage,
     isUnsuccessful: isUnsuccessful,
     canContactAgain: canContactAgain,
+    canChangeNote: canChangeNote,
     addMonths: addMonths,
     dailyDigest: dailyDigest,
     addUnsuccessfulGroup: addUnsuccessfulGroup,

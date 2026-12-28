@@ -321,3 +321,13 @@ test('daily email', () => {
   const many = L.dailyDigest(Array.from({ length: 35 }, (_, i) => c('n' + i, 'N' + i, 'Follow Up', { next_followup_date: TODAY })), S, TODAY, 'https://x');
   assert.match(many.text, /and 5 more/);
 });
+
+test('canChangeNote: notes and follow-ups yes; deals and bare stage changes no', () => {
+  const f = (note, a, b, kind) => L.canChangeNote({ note, stage_before: a, stage_after: b, kind });
+  assert.equal(f('x', 'A', 'A', 'note'), true);
+  assert.equal(f('called', 'A', 'A'), true);
+  assert.equal(f('', 'A', 'A'), true);
+  assert.equal(f('called', 'A', 'B'), true);
+  assert.equal(f('', 'A', 'B'), false);
+  assert.equal(f('Deal closed: BCS, loan RM1', 'A', 'Closed'), false);
+});

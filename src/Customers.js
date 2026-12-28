@@ -156,13 +156,13 @@ function noteLocked_(n) {
   return String(n.date) <= cutoff;
 }
 
-/** Changes the text of a note. The date stays the same. */
+/** Changes the text of a note or a logged follow-up. Dates and stage stay the same. */
 function editNote(id, text) {
   text = String(text || '').trim();
   if (!text) return { ok: false, error: 'Note is empty.' };
   return withLock_(function () {
     var fus = readTable_('FollowUps');
-    var n = fus.filter(function (x) { return x.id === String(id) && x.kind === 'note'; })[0];
+    var n = fus.filter(function (x) { return x.id === String(id) && Logic.canChangeNote(x); })[0];
     if (!n) return { ok: false, error: 'Note not found. Reload the app.' };
     if (noteLocked_(n)) return { ok: false, error: 'Notes can only be changed within 24 hours.' };
     n.note = text.slice(0, 5000);
@@ -171,16 +171,20 @@ function editNote(id, text) {
   });
 }
 
-/** Deletes a note (only plain notes, within 24 hours; follow-ups stay as a record). */
+/**
+ * Deletes a note or a logged follow-up, within 24 hours. The customer's stage and dates are not changed.
+ * If the follow-up also changed the stage, only its text goes: the stage change stays as a record (returned as note).
+ */
 function deleteNote(id) {
   return withLock_(function () {
     var fus = readTable_('FollowUps');
-    var n = fus.filter(function (x) { return x.id === String(id) && x.kind === 'note'; })[0];
-    if (n && noteLocked_(n)) return { ok: false, error: 'Notes can only be deleted within 24 hours.' };
-    var keep = fus.filter(function (x) { return !(x.id === String(id) && x.kind === 'note'); });
-    if (keep.length === fus.length) return { ok: false, error: 'Note not found. Reload the app.' };
-    replaceRows_('FollowUps', keep);
-    return { ok: true, id: String(id) };
+    var n = fus.filter(function (x) { return x.id === String(id) && Logic.canChangeNote(x); })[0];
+    if (!n) return { ok: false, error: 'Note not found. Reload the app.' };
+    if (noteLocked_(n)) return { ok: false, error: 'Notes can only be deleted within 24 hours.' };
+    var keepRow = n.stage_before !== n.stage_after;
+    if (keepRow) n.note = '';
+    replaceRows_('FollowUps', keepRow ? fus : fus.filter(function (x) { return x !== n; }));
+    return { ok: true, id: n.id, note: keepRow ? n : null };
   });
 }
 

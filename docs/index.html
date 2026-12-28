@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612280758">
-  <link rel="icon" href="icon-192.png?v=202612280758">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612280758">
+  <link rel="manifest" href="manifest.webmanifest?v=202612280923">
+  <link rel="icon" href="icon-192.png?v=202612280923">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612280923">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -952,6 +952,13 @@ var Logic = (function () {
     return (settings.final_stages || []).indexOf(stage) !== -1;
   }
 
+  /** Timeline entries whose text can be changed: notes and logged follow-ups. Not deals, and not stage changes without a note. */
+  function canChangeNote(x) {
+    if (x.kind === 'note') return true;
+    if (/^Deal closed: /.test(x.note)) return false;
+    return !!x.note || x.stage_before === x.stage_after;
+  }
+
   /** Final stages except Closed can have a "contact again" date (e.g. not eligible now, try again in 6 months). */
   function canContactAgain(stage, settings) { return isFinalStage(stage, settings) && stage !== settings.closed_stage; }
 
@@ -1566,6 +1573,7 @@ var Logic = (function () {
     isFinalStage: isFinalStage,
     isUnsuccessful: isUnsuccessful,
     canContactAgain: canContactAgain,
+    canChangeNote: canChangeNote,
     addMonths: addMonths,
     dailyDigest: dailyDigest,
     addUnsuccessfulGroup: addUnsuccessfulGroup,
@@ -3534,7 +3542,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
 
   // ------------------------------------------------------------ detail
   // One timeline: notes, follow-ups, stage changes and deals, newest first.
-  // Notes can be edited or deleted for 24 hours (the server checks this too). Stamps are Malaysia time.
+  // Notes and logged follow-ups can be edited or deleted for 24 hours (the server checks this too). Stamps are Malaysia time.
   var NOTE_EDIT_MS = 24 * 3600000;
   function noteEditable(x) {
     var t = Date.parse(String(x.date || '').replace(' ', 'T') + '+08:00');
@@ -3550,10 +3558,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       var stage = !isNote && x.stage_before !== x.stage_after
         ? '<span class="pill">' + esc(x.stage_before) + '</span> → <span class="pill stage">' + esc(x.stage_after) + '</span>' : '';
       var kind = isNote ? 'Note' : /^Deal closed/.test(x.note) ? 'Deal' : (!x.note && stage) ? 'Stage' : 'Follow-up';
+      var can = L.canChangeNote(x) && noteEditable(x);
       return '<li class="tl-' + kind.toLowerCase() + '"><div class="tl-date"><span class="tl-kind">' + kind + '</span> ' + esc(fmtStamp(x.date)) +
-        (isNote && noteEditable(x) ? '<span class="tl-acts"><button class="tl-del" data-edit-note="' + esc(x.id) + '">Edit</button>' +
+        (can ? '<span class="tl-acts"><button class="tl-del" data-edit-note="' + esc(x.id) + '">Edit</button>' +
           '<button class="tl-del" data-del-note="' + esc(x.id) + '">Delete</button></span>' : '') + '</div>' +
-        (x.note ? '<div class="tl-text" data-note-text="' + esc(x.id) + '">' + esc(x.note) + '</div>' : '') +
+        (x.note || can ? '<div class="tl-text" data-note-text="' + esc(x.id) + '">' + esc(x.note) + '</div>' : '') +
         (stage ? '<div class="tl-stage">' + stage + '</div>' : '') +
         (!isNote && x.next_followup_date ? '<div class="muted small">Next: ' + esc(L.fmtDMY(x.next_followup_date)) + '</div>' : '') + '</li>';
     });
@@ -3735,13 +3744,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       var b = e.target.closest('[data-del-note]');
       if (!b) return;
       var nid = b.getAttribute('data-del-note');
-      ask('Delete this note?', 'Delete').then(function (yes) {
+      var entry = S.followups.filter(function (x) { return x.id === nid; })[0] || {};
+      ask(entry.kind === 'note' ? 'Delete this note?'
+        : entry.stage_before !== entry.stage_after ? 'Delete the text of this follow-up?\nThe stage change stays in the timeline.'
+        : 'Delete this follow-up?\nThe next follow-up date does not change.', 'Delete').then(function (yes) {
         if (!yes) return;
         busy(true);
         call('deleteNote', nid).then(function (res) {
           busy(false);
           if (!res.ok) { toast(res.error, true); return; }
-          S.followups = S.followups.filter(function (x) { return x.id !== nid; });
+          if (res.note) S.followups.forEach(function (x) { if (x.id === nid) x.note = ''; }); // the stage change stays
+          else S.followups = S.followups.filter(function (x) { return x.id !== nid; });
           redrawDetail();
         }).catch(fail);
       });

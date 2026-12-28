@@ -158,16 +158,17 @@
       db.followups.push(n); save(); return { ok: true, note: n };
     },
     editNote: function (nid, text) {
-      var n = db.followups.filter(function (x) { return x.id === nid && x.kind === 'note'; })[0];
+      var n = db.followups.filter(function (x) { return x.id === nid && Logic.canChangeNote(x); })[0];
       if (!n) return { ok: false, error: 'Note not found.' };
       if (!String(text || '').trim()) return { ok: false, error: 'Note is empty.' };
       n.note = String(text).trim(); save(); return { ok: true, note: n };
     },
     deleteNote: function (nid) {
-      var n = db.followups.length;
-      db.followups = db.followups.filter(function (x) { return !(x.id === nid && x.kind === 'note'); });
-      if (n === db.followups.length) return { ok: false, error: 'Note not found.' };
-      save(); return { ok: true, id: nid };
+      var n = db.followups.filter(function (x) { return x.id === nid && Logic.canChangeNote(x); })[0];
+      if (!n) return { ok: false, error: 'Note not found.' };
+      var keepRow = n.stage_before !== n.stage_after;
+      if (keepRow) n.note = ''; else db.followups = db.followups.filter(function (x) { return x !== n; });
+      save(); return { ok: true, id: nid, note: keepRow ? n : null };
     },
     logFollowUp: function (input) {
       var s = db.settings, c = db.customers.filter(function (x) { return x.id === input.customer_id; })[0];
