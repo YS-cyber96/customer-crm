@@ -363,3 +363,15 @@ test('summaryText: normal and SME layouts', () => {
   assert.equal(L.summaryText({ nickname: 'Bob', phone: 'bob.tan', income_type: 'SME Enterprise' }, s), 'NAME : Bob\nPHONE NUMBER : @bob.tan\nSOURCE : \nREMARKS : ');
   assert.match(L.summaryText({ phone: '6581234567' }, s), /NUMBER : \+65 8123 4567/);
 });
+
+test('summary groups: links cleaned and checked, SME and others go to their own group', () => {
+  const s = Object.assign(L.defaultSettings(), { profile_name: 'Me', summary_group_sme: ' https://chat.whatsapp.com/SmeSmeSmeSmeSmeSme1234?s=sh&p=a ', summary_group_other: 'chat.whatsapp.com/OtherOtherOther123456' });
+  const r = L.normalizeSettings(s);
+  assert.ok(r.ok);
+  assert.equal(L.summaryGroup({ income_type: 'SME Enterprise' }, r.settings), 'https://chat.whatsapp.com/SmeSmeSmeSmeSmeSme1234');
+  assert.equal(L.summaryGroup({ income_type: 'Salary' }, r.settings), 'https://chat.whatsapp.com/OtherOtherOther123456');
+  assert.equal(L.summaryGroup({ income_type: '' }, r.settings), 'https://chat.whatsapp.com/OtherOtherOther123456');
+  assert.equal(L.summaryGroup({}, L.defaultSettings()), '');
+  for (const bad of ['https://evil.example/chat.whatsapp.com/abcdefghijkl', 'javascript:alert(1)', 'https://wa.me/60121111111'])
+    assert.ok(!L.normalizeSettings(Object.assign({}, s, { summary_group_sme: bad })).ok, bad);
+});

@@ -1043,6 +1043,7 @@
       item('commission', 'Commission rules', s.products.map(function (p) { return p + ': ' + ((s.commission[p] || {}).mode || 'manual'); }).join(' · ')) +
       '<div class="section-title">WhatsApp</div>' +
       item('#templates', 'Message templates', S.templates.length + ' templates') +
+      item('groups', 'Summary groups', (s.summary_group_sme || s.summary_group_other) ? 'SME: ' + (s.summary_group_sme ? 'set' : 'not set') + ' · Others: ' + (s.summary_group_other ? 'set' : 'not set') : 'Groups that "Copy summary" opens') +
       '<div class="section-title">Data</div>' +
       item('#csv', 'Import Google Contacts (CSV)', 'Add customers from your phone contacts') +
       item('#backup', 'Backup & restore', 'Download everything as one file, or restore it') +
@@ -1097,7 +1098,7 @@
 
   function viewSetPage() {
     var s = S.settings, page = S.params.page;
-    var pages = { profile: setProfile, lists: setLists, stages: setStages, docs: setDocs, followup: setFollowup, commission: setCommission };
+    var pages = { profile: setProfile, lists: setLists, stages: setStages, docs: setDocs, followup: setFollowup, commission: setCommission, groups: setGroups };
     if (!pages[page]) { go('settings', {}, true); return; }
     pages[page](s);
   }
@@ -1183,6 +1184,16 @@
     };
   }
 
+  function setGroups(s) {
+    $title.textContent = 'Summary groups';
+    function box(id, label, v) {
+      return '<label class="f"><span>' + label + '</span><input type="text" id="' + id + '" autocapitalize="off" spellcheck="false" value="' + esc(v) + '" placeholder="https://chat.whatsapp.com/..."></label>';
+    }
+    $app.innerHTML = '<div class="card"><div class="hint" style="margin:0 0 12px">"Copy summary" on a customer copies the text and opens the group. You then paste and send.</div>' +
+      box('gSme', 'SME customers', s.summary_group_sme) + box('gOther', 'All other customers', s.summary_group_other) +
+      '<div class="hint">Empty = only copy. The links are kept in your own Google Sheet.</div></div>' + saveBar();
+    document.getElementById('setSave').onclick = function () { saveSettingsPart({ summary_group_sme: val('gSme'), summary_group_other: val('gOther') }); };
+  }
   function setFollowup(s) {
     $title.textContent = 'Follow-up & CSV';
     var active = s.stages.filter(function (x) { return !isFinal(x); });
@@ -2193,7 +2204,7 @@
       (c.inquiry ? '<div><span>Inquiry</span><b class="clamp">' + esc(c.inquiry) + '</b></div>' : '') +
       (lastFu ? '<div><span>Last note · ' + esc(L.fmtDMY(lastFu.date.slice(0, 10))) + '</span><b class="clamp">' + esc(lastFu.note || '—') + '</b></div>' : '') +
       '</div>' +
-      '<button class="btn block" id="dSum" style="margin-top:12px">Copy summary</button>' +
+      '<button class="btn block" id="dSum" style="margin-top:12px">' + (L.summaryGroup(c, s) ? 'Copy summary & open group' : 'Copy summary') + '</button>' +
       (S.edits[c.id] ? '<div class="unsaved" style="margin:12px 0 0"><span>You have an edit that is not saved yet.</span><button class="btn small-btn" id="dDraft">Continue</button></div>' : '') +
       '<label class="f" style="margin:12px 0 0"><span>Change stage</span><select id="dStage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select></label>' +
       '</div>' +
@@ -2258,10 +2269,14 @@
 
     document.getElementById('dEdit').onclick = function () { go('edit', { id: c.id }); };
     document.getElementById('dSum').onclick = function () {
-      var text = L.summaryText(c, s), noCo = L.hasCompany(c, s) && !c.company_name;
-      copyText(text).then(function () { toast(noCo ? 'Copied, but there is no company name yet.' : 'Summary copied'); }, function () {
+      var text = L.summaryText(c, s), noCo = L.hasCompany(c, s) && !c.company_name, group = L.summaryGroup(c, s);
+      copyText(text).then(function () {
+        toast((noCo ? 'Copied, but there is no company name yet.' : 'Summary copied.') + (group ? ' Paste it in the group.' : ''));
+        if (group) window.open(group, '_blank'); // WhatsApp has no way to fill in a group message from a link
+      }, function () {
         var m = sheet('<div class="sheet-title">Summary</div><label class="f"><span>Press and hold the text to copy it</span><textarea rows="7">' + esc(text) + '</textarea></label>' +
-          '<button class="btn block" data-close>Close</button>');
+          '<div class="btn-row"><button class="btn" data-close>Close</button>' + (group ? '<button class="btn wa" id="sumGo">Open group</button>' : '') + '</div>');
+        if (group) m.el.querySelector('#sumGo').onclick = function () { window.open(group, '_blank'); m.close(); };
         m.el.querySelector('textarea').select();
       });
     };

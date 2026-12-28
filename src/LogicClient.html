@@ -44,6 +44,9 @@ var Logic = (function () {
       first_followup_days: 3,
       default_next_days: 7,
       stage_next_days: {}, // stage -> days, 0 = use default_next_days. Stages not listed: see stageDays()
+      // WhatsApp group invite links that "Copy summary" opens (whoever has the link can join: never put one in the code)
+      summary_group_sme: '',
+      summary_group_other: '',
       csv_prefix: '', // each consultant sets their own in Settings
       // Used from Phase 4. Rates are decimals (0.04 = 4%).
       commission: {
@@ -485,6 +488,18 @@ var Logic = (function () {
     return out.join('\n');
   }
 
+  /** Clean WhatsApp group invite link; '' when blank, null when it is something else. */
+  function groupLink(v) {
+    v = trim(v);
+    if (!v) return '';
+    var m = v.match(/^(?:https?:\/\/)?chat\.whatsapp\.com\/(?:invite\/)?([A-Za-z0-9_-]{10,40})\/?(?:[?#]\S*)?$/i);
+    return m ? 'https://chat.whatsapp.com/' + m[1] : null;
+  }
+  /** The group this customer's summary goes to, or ''. */
+  function summaryGroup(c, settings) {
+    return groupLink(hasCompany(c, settings) ? settings.summary_group_sme : settings.summary_group_other) || '';
+  }
+
   /** wa.me link. phone must already be 60XXXXXXXXX / 65XXXXXXXX, or a username (wa.me/username). */
   function waLink(phone, text) {
     return 'https://wa.me/' + phone + (text ? '?text=' + encodeURIComponent(text) : '');
@@ -874,6 +889,11 @@ var Logic = (function () {
       else ownDays[x] = n;
     });
     s.stage_next_days = ownDays;
+    [['summary_group_sme', 'SME group'], ['summary_group_other', 'Other customers group']].forEach(function (x) {
+      var link = groupLink(s[x[0]]);
+      if (link == null) errors.push(x[1] + ': paste a WhatsApp group invite link (https://chat.whatsapp.com/...).');
+      else s[x[0]] = link;
+    });
     s.csv_prefix = trim(s.csv_prefix);
 
     var com = {};
@@ -940,6 +960,8 @@ var Logic = (function () {
     parseIC: parseIC,
     ageText: ageText,
     summaryText: summaryText,
+    groupLink: groupLink,
+    summaryGroup: summaryGroup,
     parseQuickAdd: parseQuickAdd,
     isFinalStage: isFinalStage,
     isUnsuccessful: isUnsuccessful,
