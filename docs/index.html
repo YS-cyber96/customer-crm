@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612281002">
-  <link rel="icon" href="icon-192.png?v=202612281002">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612281002">
+  <link rel="manifest" href="manifest.webmanifest?v=202612281020">
+  <link rel="icon" href="icon-192.png?v=202612281020">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612281020">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -1159,6 +1159,22 @@ var Logic = (function () {
     return { settings: s, from: from, to: normalSource(s) };
   }
 
+  /**
+   * Text for "Copy summary". Business income types start with the *company name* and leave out the IC.
+   * Source: a Normal Lead that somebody referred is shown as Referral. Remarks is left empty to fill in.
+   */
+  function summaryText(c, settings) {
+    var sme = hasCompany(c, settings), out = [], company = trim(c.company_name), phone = String(c.phone || '');
+    var referred = !!(trim(c.referrer_id) || trim(c.referrer_name));
+    if (sme && company) out.push('*' + company + '*');
+    out.push('NAME : ' + (trim(c.full_name) || trim(c.nickname)));
+    out.push('PHONE NUMBER : ' + (/^60\d+$/.test(phone) ? '0' + phone.slice(2) : formatPhone(phone)));
+    if (!sme) out.push('IC : ' + trim(c.ic_number));
+    out.push('SOURCE : ' + (referred && (!c.lead_source || c.lead_source === normalSource(settings)) ? 'Referral' : c.lead_source || ''));
+    out.push('REMARKS : ');
+    return out.join('\n');
+  }
+
   /** wa.me link. phone must already be 60XXXXXXXXX / 65XXXXXXXX, or a username (wa.me/username). */
   function waLink(phone, text) {
     return 'https://wa.me/' + phone + (text ? '?text=' + encodeURIComponent(text) : '');
@@ -1613,6 +1629,7 @@ var Logic = (function () {
     formatPhone: formatPhone,
     parseIC: parseIC,
     ageText: ageText,
+    summaryText: summaryText,
     parseQuickAdd: parseQuickAdd,
     isFinalStage: isFinalStage,
     isUnsuccessful: isUnsuccessful,
@@ -1955,6 +1972,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       toast(name + ' copied. If the chat does not open, search it in WhatsApp.');
     }
     window.open(L.waLink(phone, text), '_blank');
+  }
+
+  /** Copies text. Rejects when the browser does not allow it. */
+  function copyText(text) {
+    try { if (navigator.clipboard) return navigator.clipboard.writeText(text); } catch (e) { /* not allowed */ }
+    return Promise.reject(new Error('Copy is not available.'));
   }
 
   function fail(err) { busy(false); toast((err && err.message) || String(err), true); }
@@ -3821,6 +3844,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       (c.inquiry ? '<div><span>Inquiry</span><b class="clamp">' + esc(c.inquiry) + '</b></div>' : '') +
       (lastFu ? '<div><span>Last note · ' + esc(L.fmtDMY(lastFu.date.slice(0, 10))) + '</span><b class="clamp">' + esc(lastFu.note || '—') + '</b></div>' : '') +
       '</div>' +
+      '<button class="btn block" id="dSum" style="margin-top:12px">Copy summary</button>' +
       (S.edits[c.id] ? '<div class="unsaved" style="margin:12px 0 0"><span>You have an edit that is not saved yet.</span><button class="btn small-btn" id="dDraft">Continue</button></div>' : '') +
       '<label class="f" style="margin:12px 0 0"><span>Change stage</span><select id="dStage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select></label>' +
       '</div>' +
@@ -3884,6 +3908,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     setupPanes();
 
     document.getElementById('dEdit').onclick = function () { go('edit', { id: c.id }); };
+    document.getElementById('dSum').onclick = function () {
+      var text = L.summaryText(c, s), noCo = L.hasCompany(c, s) && !c.company_name;
+      copyText(text).then(function () { toast(noCo ? 'Copied, but there is no company name yet.' : 'Summary copied'); }, function () {
+        var m = sheet('<div class="sheet-title">Summary</div><label class="f"><span>Press and hold the text to copy it</span><textarea rows="7">' + esc(text) + '</textarea></label>' +
+          '<button class="btn block" data-close>Close</button>');
+        m.el.querySelector('textarea').select();
+      });
+    };
     var dDraft = document.getElementById('dDraft');
     if (dDraft) dDraft.onclick = function () { go('edit', { id: c.id }); };
     document.getElementById('noteText').addEventListener('input', function (e) {

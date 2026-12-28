@@ -323,6 +323,12 @@
     window.open(L.waLink(phone, text), '_blank');
   }
 
+  /** Copies text. Rejects when the browser does not allow it. */
+  function copyText(text) {
+    try { if (navigator.clipboard) return navigator.clipboard.writeText(text); } catch (e) { /* not allowed */ }
+    return Promise.reject(new Error('Copy is not available.'));
+  }
+
   function fail(err) { busy(false); toast((err && err.message) || String(err), true); }
 
   function displayName(c) {
@@ -2187,6 +2193,7 @@
       (c.inquiry ? '<div><span>Inquiry</span><b class="clamp">' + esc(c.inquiry) + '</b></div>' : '') +
       (lastFu ? '<div><span>Last note · ' + esc(L.fmtDMY(lastFu.date.slice(0, 10))) + '</span><b class="clamp">' + esc(lastFu.note || '—') + '</b></div>' : '') +
       '</div>' +
+      '<button class="btn block" id="dSum" style="margin-top:12px">Copy summary</button>' +
       (S.edits[c.id] ? '<div class="unsaved" style="margin:12px 0 0"><span>You have an edit that is not saved yet.</span><button class="btn small-btn" id="dDraft">Continue</button></div>' : '') +
       '<label class="f" style="margin:12px 0 0"><span>Change stage</span><select id="dStage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select></label>' +
       '</div>' +
@@ -2250,6 +2257,14 @@
     setupPanes();
 
     document.getElementById('dEdit').onclick = function () { go('edit', { id: c.id }); };
+    document.getElementById('dSum').onclick = function () {
+      var text = L.summaryText(c, s), noCo = L.hasCompany(c, s) && !c.company_name;
+      copyText(text).then(function () { toast(noCo ? 'Copied, but there is no company name yet.' : 'Summary copied'); }, function () {
+        var m = sheet('<div class="sheet-title">Summary</div><label class="f"><span>Press and hold the text to copy it</span><textarea rows="7">' + esc(text) + '</textarea></label>' +
+          '<button class="btn block" data-close>Close</button>');
+        m.el.querySelector('textarea').select();
+      });
+    };
     var dDraft = document.getElementById('dDraft');
     if (dDraft) dDraft.onclick = function () { go('edit', { id: c.id }); };
     document.getElementById('noteText').addEventListener('input', function (e) {

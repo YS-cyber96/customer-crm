@@ -352,3 +352,14 @@ test('ageText: from the IC, counts up on the birthday itself', () => {
   assert.equal(L.ageText('250101-01-1234', '2026-12-28'), 'age 1');
   ['', '123', '901399-01-1234', '261231-01-1234'].forEach(x => assert.equal(L.ageText(x, '2026-12-28'), ''));
 });
+
+test('summaryText: normal and SME layouts', () => {
+  const s = L.defaultSettings();
+  const c = { full_name: 'Tan Ah Kow', nickname: 'Ah Kow', phone: '60121111111', ic_number: '900615-01-1234', income_type: 'Salary', lead_source: 'Normal Lead', company_name: 'Old Co' };
+  assert.equal(L.summaryText(c, s), 'NAME : Tan Ah Kow\nPHONE NUMBER : 0121111111\nIC : 900615-01-1234\nSOURCE : Normal Lead\nREMARKS : ');
+  const sme = Object.assign({}, c, { income_type: 'SME Sdn Bhd', company_name: 'ABC Trading', lead_source: 'Marketing Lead', referrer_name: 'Lim' });
+  assert.equal(L.summaryText(sme, s), '*ABC Trading*\nNAME : Tan Ah Kow\nPHONE NUMBER : 0121111111\nSOURCE : Marketing Lead\nREMARKS : ');
+  assert.match(L.summaryText(Object.assign({}, c, { referrer_name: 'Lim' }), s), /SOURCE : Referral\n/);
+  assert.equal(L.summaryText({ nickname: 'Bob', phone: 'bob.tan', income_type: 'SME Enterprise' }, s), 'NAME : Bob\nPHONE NUMBER : @bob.tan\nSOURCE : \nREMARKS : ');
+  assert.match(L.summaryText({ phone: '6581234567' }, s), /NUMBER : \+65 8123 4567/);
+});
