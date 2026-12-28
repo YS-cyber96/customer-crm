@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612280958">
-  <link rel="icon" href="icon-192.png?v=202612280958">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612280958">
+  <link rel="manifest" href="manifest.webmanifest?v=202612281002">
+  <link rel="icon" href="icon-192.png?v=202612281002">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612281002">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -1981,7 +1981,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   // The app keeps its own page stack: history.back() inside the Apps Script
   // iframe often does nothing on phones (home-screen app, after a reload).
   var NAV = [];
+  /**
+   * Leaving Edit with unsaved changes: asks first. Returns true when it asked (the caller stops);
+   * leave() runs only after "Discard". Tapping outside the box means keep editing.
+   */
+  var leaveBox = null;
+  function askLeave(leave) {
+    if (S.view !== 'edit' || !S.edits[S.params.id]) return false;
+    if (leaveBox) return true;
+    var id = S.params.id, drop = false;
+    leaveBox = sheet('<div class="sheet-title">Changes not saved</div><div class="modal-msg">Discard your changes to ' + esc(displayName(byId(id))) + '?</div>' +
+      '<div class="btn-row"><button class="btn danger" id="lvDrop">Discard</button><button class="btn primary" data-close>Continue editing</button></div>',
+      function () { leaveBox = null; if (drop) { delete S.edits[id]; saveDrafts(); leave(); } });
+    leaveBox.el.querySelector('#lvDrop').onclick = function () { drop = true; leaveBox.close(); };
+    return true;
+  }
   function go(view, params, replace) {
+    if (askLeave(function () { go(view, params, replace); })) return;
     S.view = view;
     S.params = params || {};
     var state = { view: view, params: S.params };
@@ -1998,6 +2014,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   try {
     google.script.history.setChangeHandler(function (e) {
       if (!e.state || !e.state.view || !S.settings) return;
+      if (askLeave(goBack)) { google.script.history.push({ view: S.view, params: S.params }, {}, ''); return; } // the phone's back button: stay here until answered
       if (NAV.length > 1) NAV.pop();
       S.view = e.state.view;
       S.params = e.state.params || {};
@@ -2014,6 +2031,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     return { view: 'list', params: {} };
   }
   function goBack() {
+    if (askLeave(goBack)) return;
     var prev;
     if (NAV.length > 1) { NAV.pop(); prev = NAV[NAV.length - 1]; }
     else { prev = parentOf(S.view, S.params || {}); NAV = [prev]; }
@@ -3669,7 +3687,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   // ------------------------------------------------------------ edit
   function viewEdit() {
     var c = byId(S.params.id);
-    if (!c) { go('list', {}, true); return; }
+    if (!c) { delete S.edits[S.params.id]; go('list', {}, true); return; }
     $title.textContent = 'Edit: ' + (c.nickname || c.full_name);
     renderForm($app, Object.assign({}, c), {
       isNew: false,
