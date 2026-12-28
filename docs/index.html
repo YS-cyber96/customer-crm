@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612280930">
-  <link rel="icon" href="icon-192.png?v=202612280930">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612280930">
+  <link rel="manifest" href="manifest.webmanifest?v=202612280951">
+  <link rel="icon" href="icon-192.png?v=202612280951">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612280951">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -845,6 +845,14 @@ var Logic = (function () {
     return { ok: true, ic: formatted, birthday: isoFromParts(year, mm, dd) };
   }
 
+  /** "age 36" from an IC, or '' when the IC is blank or not valid. */
+  function ageText(ic, todayIso) {
+    var b = parseIC(ic, todayIso).birthday;
+    if (!b || b > todayIso) return '';
+    var n = +todayIso.slice(0, 4) - +b.slice(0, 4) - (todayIso.slice(5) < b.slice(5) ? 1 : 0);
+    return 'age ' + n;
+  }
+
   // ---------------------------------------------------------------- quick add
   function keywordMap(names, keywords) {
     var map = {};
@@ -1593,6 +1601,7 @@ var Logic = (function () {
     canCall: canCall,
     formatPhone: formatPhone,
     parseIC: parseIC,
+    ageText: ageText,
     parseQuickAdd: parseQuickAdd,
     isFinalStage: isFinalStage,
     isUnsuccessful: isUnsuccessful,
@@ -3399,7 +3408,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     function checkIC() {
       var hint = el.querySelector('#icHint'), r = L.parseIC(f('ic_number').value, today());
       if (!f('ic_number').value.trim()) { hint.className = 'hint'; hint.textContent = 'Optional for now. Birthday comes from the IC.'; return; }
-      if (r.ok) { hint.className = 'hint ok'; hint.textContent = 'Birthday: ' + L.fmtDMY(r.birthday); }
+      if (r.ok) { hint.className = 'hint ok'; var a = L.ageText(r.ic, today()); hint.textContent = 'Birthday: ' + L.fmtDMY(r.birthday) + (a ? ' · ' + a : ''); }
       else { hint.className = 'hint warn'; hint.textContent = r.error + ' Birthday will be left blank.'; }
     }
     // Referrer picker (optional, once a lead source is chosen)
@@ -3689,6 +3698,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     var lastFu = S.followups.filter(function (x) { return x.customer_id === c.id && x.note; })
       .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })[0];
 
+    var age = L.ageText(c.ic_number, t);
     function kv(label, value, raw) {
       return '<dt>' + label + '</dt><dd>' + (raw ? value : esc(value || '—')) + '</dd>';
     }
@@ -3746,7 +3756,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       '<div class="card"><dl class="kv">' +
       kv(fuLabel, fuText, true) +
       kv('Last contact', L.fmtDMY(c.last_contact_date)) +
-      kv('IC', c.ic_number) +
+      kv('IC', c.ic_number ? c.ic_number + (age ? ' (' + age + ')' : '') : '') +
       kv('Birthday', L.fmtDMY(c.birthday)) +
       kv('Income type', c.income_type) +
       kv('Lead source', c.lead_source) +

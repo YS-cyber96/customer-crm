@@ -164,6 +164,14 @@ var Logic = (function () {
     return { ok: true, ic: formatted, birthday: isoFromParts(year, mm, dd) };
   }
 
+  /** "age 36" from an IC, or '' when the IC is blank or not valid. */
+  function ageText(ic, todayIso) {
+    var b = parseIC(ic, todayIso).birthday;
+    if (!b || b > todayIso) return '';
+    var n = +todayIso.slice(0, 4) - +b.slice(0, 4) - (todayIso.slice(5) < b.slice(5) ? 1 : 0);
+    return 'age ' + n;
+  }
+
   // ---------------------------------------------------------------- quick add
   function keywordMap(names, keywords) {
     var map = {};
@@ -912,6 +920,7 @@ var Logic = (function () {
     canCall: canCall,
     formatPhone: formatPhone,
     parseIC: parseIC,
+    ageText: ageText,
     parseQuickAdd: parseQuickAdd,
     isFinalStage: isFinalStage,
     isUnsuccessful: isUnsuccessful,

@@ -1785,7 +1785,7 @@
     function checkIC() {
       var hint = el.querySelector('#icHint'), r = L.parseIC(f('ic_number').value, today());
       if (!f('ic_number').value.trim()) { hint.className = 'hint'; hint.textContent = 'Optional for now. Birthday comes from the IC.'; return; }
-      if (r.ok) { hint.className = 'hint ok'; hint.textContent = 'Birthday: ' + L.fmtDMY(r.birthday); }
+      if (r.ok) { hint.className = 'hint ok'; var a = L.ageText(r.ic, today()); hint.textContent = 'Birthday: ' + L.fmtDMY(r.birthday) + (a ? ' · ' + a : ''); }
       else { hint.className = 'hint warn'; hint.textContent = r.error + ' Birthday will be left blank.'; }
     }
     // Referrer picker (optional, once a lead source is chosen)
@@ -2075,6 +2075,7 @@
     var lastFu = S.followups.filter(function (x) { return x.customer_id === c.id && x.note; })
       .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })[0];
 
+    var age = L.ageText(c.ic_number, t);
     function kv(label, value, raw) {
       return '<dt>' + label + '</dt><dd>' + (raw ? value : esc(value || '—')) + '</dd>';
     }
@@ -2132,7 +2133,7 @@
       '<div class="card"><dl class="kv">' +
       kv(fuLabel, fuText, true) +
       kv('Last contact', L.fmtDMY(c.last_contact_date)) +
-      kv('IC', c.ic_number) +
+      kv('IC', c.ic_number ? c.ic_number + (age ? ' (' + age + ')' : '') : '') +
       kv('Birthday', L.fmtDMY(c.birthday)) +
       kv('Income type', c.income_type) +
       kv('Lead source', c.lead_source) +

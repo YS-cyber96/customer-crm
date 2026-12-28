@@ -344,3 +344,11 @@ test('nextDays: Processing 30, Checking 7, others the general default; Settings 
   delete s.stage_next_days; // a copy saved before this setting existed
   assert.equal(L.nextDays('Processing', s), 30);
 });
+
+test('ageText: from the IC, counts up on the birthday itself', () => {
+  assert.equal(L.ageText('900615-01-1234', '2026-06-14'), 'age 35');
+  assert.equal(L.ageText('900615011234', '2026-06-15'), 'age 36');
+  assert.equal(L.ageText('000101-01-1234', '2026-12-28'), 'age 26');
+  assert.equal(L.ageText('250101-01-1234', '2026-12-28'), 'age 1');
+  ['', '123', '901399-01-1234', '261231-01-1234'].forEach(x => assert.equal(L.ageText(x, '2026-12-28'), ''));
+});
