@@ -87,7 +87,7 @@ function saveCustomer(input) {
     if (Logic.isFinalStage(c.stage, settings)) c.next_followup_date = '';
     else if (!isNew && !c.next_followup_date && Logic.isFinalStage(existing.stage, settings)) {
       // re-opened from a final stage: give it a follow-up date so it shows up again
-      c.next_followup_date = Logic.addDays(todayIso_(), Number(settings.default_next_days) || 7);
+      c.next_followup_date = Logic.addDays(todayIso_(), Logic.nextDays(c.stage, settings));
       warnings.push('Next follow-up set to ' + Logic.fmtDMY(c.next_followup_date) + '.');
     }
 

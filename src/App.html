@@ -85,6 +85,18 @@
   }
   /** Confirms a stage change; inactive stages also ask when to contact again. Resolves to the fields to save, or null on Cancel. */
   function askStage(next, c) {
+    if (!isFinal(next) && L.stageDays(next, S.settings)) { // this stage has its own waiting time: offer that date
+      return new Promise(function (resolve) {
+        var result = null, def = L.addDays(today(), L.nextDays(next, S.settings));
+        var m = sheet('<div class="sheet-title">Change stage to "' + esc(next) + '"?</div>' +
+          '<label class="f"><span>Next follow-up</span><input type="date" min="' + today() + '" value="' + def + '">' + quickDays('st') + '</label>' +
+          '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="stGo">Change stage</button></div>',
+          function () { resolve(result); });
+        var date = m.el.querySelector('input');
+        bindQuickDays(m.el, date);
+        m.el.querySelector('#stGo').onclick = function () { result = { id: c.id, stage: next, next_followup_date: date.value || def }; m.close(); };
+      });
+    }
     if (!L.canContactAgain(next, S.settings)) {
       return ask('Change stage to "' + next + '"?' + (isFinal(next) ? '\nThis is a final stage: follow-up reminders will stop.' : ''), 'Change stage')
         .then(function (yes) { return yes ? { id: c.id, stage: next } : null; });
@@ -202,7 +214,7 @@
     return '<label class="f"><span>What happened?</span><textarea id="lfNote" rows="3" placeholder="e.g. Called, waiting for payslips">' + esc(note || '') + '</textarea></label>' +
       '<label class="f"><span>Stage</span><select id="lfStage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select><div class="hint" id="lfStHint"></div></label>' +
       '<label class="f" id="lfDateBox"><span>Next follow-up</span><input type="date" id="lfDate" min="' + today() + '">' + quickDays('lf') +
-      '<div class="hint">If you leave this empty: ' + (Number(s.default_next_days) || 7) + ' days from today.</div></label>' + againHtml(c.contact_again_date);
+      '<div class="hint" id="lfDef"></div></label>' + againHtml(c.contact_again_date);
   }
   /** Wires the form inside el; saveBtn saves it. onSaved(customer) after a successful save. */
   function bindLogForm(el, c, saveBtn, onSaved) {
@@ -213,6 +225,8 @@
       var fin = isFinal(st.value), h = el.querySelector('#lfStHint');
       el.querySelector('#lfDateBox').hidden = fin;
       again.box.hidden = !L.canContactAgain(st.value, s);
+      var n = L.nextDays(st.value, s);
+      el.querySelector('#lfDef').textContent = 'If you leave this empty: ' + n + ' day' + (n > 1 ? 's' : '') + ' from today (' + L.fmtDMY(L.addDays(today(), n)) + ').';
       h.className = 'hint';
       h.textContent = fin ? 'Final stage: follow-up reminders will stop.' : '';
     }
@@ -233,7 +247,7 @@
           if (!res.ok) { toast(res.error, true); return; }
           upsertLocal(res.customer);
           S.followups.push(res.followup);
-          toast(res.defaulted ? 'Next follow-up set to ' + (Number(s.default_next_days) || 7) + ' days from today'
+          toast(res.defaulted ? 'Next follow-up set to ' + L.fmtDMY(res.customer.next_followup_date)
             : res.customer.next_followup_date ? 'Saved. Next: ' + L.fmtDMY(res.customer.next_followup_date)
             : res.customer.contact_again_date ? 'Saved. Contact again: ' + L.fmtDMY(res.customer.contact_again_date) : 'Saved');
           onSaved(res.customer);
@@ -1139,13 +1153,19 @@
 
   function setFollowup(s) {
     $title.textContent = 'Follow-up & CSV';
+    var active = s.stages.filter(function (x) { return !isFinal(x); });
     $app.innerHTML = '<div class="card">' +
       '<label class="f"><span>First follow-up after adding a customer (days)</span><input type="number" id="fFirst" min="0" max="365" value="' + esc(s.first_followup_days) + '"></label>' +
       '<label class="f"><span>Next follow-up when none is chosen (days)</span><input type="number" id="fNext" min="1" max="365" value="' + esc(s.default_next_days) + '"></label>' +
+      '<div class="f"><div class="f-head"><span>Days for a stage</span></div>' + active.map(function (x) {
+        return '<label class="stage-days"><span>' + esc(x) + '</span><input type="number" data-sd="' + esc(x) + '" min="1" max="365" placeholder="' + esc(s.default_next_days) + '" value="' + (L.stageDays(x, s) || '') + '"></label>';
+      }).join('') + '<div class="hint">Empty = the number above.</div></div>' +
       '<label class="f"><span>CSV import name prefix</span><input type="text" id="fPre" value="' + esc(s.csv_prefix) + '">' +
       '<div class="hint">Only contacts whose name starts with this are imported, and the prefix is removed. Leave empty to import everyone.</div></label></div>' + saveBar();
     document.getElementById('setSave').onclick = function () {
-      saveSettingsPart({ first_followup_days: Number(val('fFirst')), default_next_days: Number(val('fNext')), csv_prefix: val('fPre') });
+      var own = {};
+      Array.prototype.forEach.call($app.querySelectorAll('[data-sd]'), function (x) { own[x.getAttribute('data-sd')] = Number(x.value) || 0; });
+      saveSettingsPart({ first_followup_days: Number(val('fFirst')), default_next_days: Number(val('fNext')), stage_next_days: own, csv_prefix: val('fPre') });
     };
   }
 
@@ -1836,8 +1856,15 @@
     }
     f('income_type').addEventListener('change', function () { drawCompany(true); });
     drawCompany(false);
+    var dueAuto = c.next_followup_date || '';
     if (f('stage')) f('stage').addEventListener('change', function () {
       checkStage();
+      // a stage with its own waiting time fills in the date, unless you already changed it yourself
+      var due = f('next_followup_date'), own = !isFinal(f('stage').value) && f('stage').value !== c.stage && L.stageDays(f('stage').value, s);
+      if (due.value === dueAuto) {
+        due.value = dueAuto = own ? L.addDays(today(), own) : c.next_followup_date || '';
+        if (own) el.querySelector('#stHint').textContent = 'Next follow-up set to ' + L.fmtDMY(due.value) + '.';
+      }
       // the Save bar floats over the bottom of the screen: bring the warning up above it
       var hint = el.querySelector('#stHint');
       if (hint && hint.textContent) setTimeout(function () { hint.closest('label').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 50);

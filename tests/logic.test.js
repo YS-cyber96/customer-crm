@@ -331,3 +331,16 @@ test('canChangeNote: notes and follow-ups yes; deals and bare stage changes no',
   assert.equal(f('', 'A', 'B'), false);
   assert.equal(f('Deal closed: BCS, loan RM1', 'A', 'Closed'), false);
 });
+
+test('nextDays: Processing 30, Checking 7, others the general default; Settings wins', () => {
+  const s = Object.assign(L.defaultSettings(), { profile_name: 'Me', default_next_days: 5 });
+  assert.deepEqual(['Processing', 'Pending Checking', 'Follow Up'].map(x => L.nextDays(x, s)), [30, 7, 5]);
+  s.stages.splice(1, 0, 'Processing');
+  s.stage_next_days = { Processing: 14, 'Pending Checking': 0, Removed: 9 };
+  const r = L.normalizeSettings(s);
+  assert.ok(r.ok);
+  assert.deepEqual(r.settings.stage_next_days, { Processing: 14, 'Pending Checking': 0 });
+  assert.deepEqual(['Processing', 'Pending Checking'].map(x => L.nextDays(x, r.settings)), [14, 5]);
+  delete s.stage_next_days; // a copy saved before this setting existed
+  assert.equal(L.nextDays('Processing', s), 30);
+});

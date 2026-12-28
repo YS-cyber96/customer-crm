@@ -41,6 +41,7 @@ var Logic = (function () {
       },
       first_followup_days: 3,
       default_next_days: 7,
+      stage_next_days: {}, // stage -> days, 0 = use default_next_days. Stages not listed: see stageDays()
       csv_prefix: '', // each consultant sets their own in Settings
       // Used from Phase 4. Rates are decimals (0.04 = 4%).
       commission: {
@@ -273,6 +274,18 @@ var Logic = (function () {
   function isFinalStage(stage, settings) {
     return (settings.final_stages || []).indexOf(stage) !== -1;
   }
+
+  /**
+   * A stage's own number of days until the next follow-up, or null when it uses the general default.
+   * Until it is set in Settings, Processing stages wait 30 days and Checking stages 7.
+   */
+  function stageDays(stage, settings) {
+    var own = (settings.stage_next_days || {})[stage];
+    if (own != null) return Number(own) || null;
+    return /processing/i.test(stage) ? 30 : /checking/i.test(stage) ? 7 : null;
+  }
+  /** Days until the next follow-up when no date is chosen. */
+  function nextDays(stage, settings) { return stageDays(stage, settings) || Number(settings.default_next_days) || 7; }
 
   /** Timeline entries whose text can be changed: notes and logged follow-ups. Not deals, and not stage changes without a note. */
   function canChangeNote(x) {
@@ -827,6 +840,14 @@ var Logic = (function () {
 
     intIn('first_followup_days', 'First follow-up', 0, 365);
     intIn('default_next_days', 'Default next follow-up', 1, 365);
+    var ownDays = {};
+    stages.forEach(function (x) { // renamed or removed stages drop out
+      var v = (s.stage_next_days || {})[x], n = Number(v);
+      if (v == null) return;
+      if (!(n === Math.floor(n) && n >= 0 && n <= 365)) errors.push('Next follow-up for "' + x + '" must be a whole number of days from 1 to 365, or empty.');
+      else ownDays[x] = n;
+    });
+    s.stage_next_days = ownDays;
     s.csv_prefix = trim(s.csv_prefix);
 
     var com = {};
@@ -896,6 +917,8 @@ var Logic = (function () {
     isUnsuccessful: isUnsuccessful,
     canContactAgain: canContactAgain,
     canChangeNote: canChangeNote,
+    stageDays: stageDays,
+    nextDays: nextDays,
     addMonths: addMonths,
     dailyDigest: dailyDigest,
     addUnsuccessfulGroup: addUnsuccessfulGroup,
