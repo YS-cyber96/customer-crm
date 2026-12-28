@@ -377,6 +377,9 @@
   /* anything scrolled into view clears the floating Save bar + bottom tabs */
   .card .hint, label.f { scroll-margin-bottom: calc(230px + env(safe-area-inset-bottom)); scroll-margin-top: 80px; }
 
+  .unsaved { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #fff3cd; color: #6b4e00; border-radius: 12px; padding: 8px 12px; font-size: 14px; margin-bottom: 12px; }
+  .unsaved[hidden] { display: none; }
+  .unsaved .btn { flex: none; }
   .stage-days { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; }
   .stage-days input { width: 90px; flex: none; text-align: center; }
 

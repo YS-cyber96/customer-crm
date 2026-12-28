@@ -17,7 +17,9 @@
     view: 'home',
     params: {},
     addMode: 'quick',
-    draft: null,                // customer being added (survives tab switches)
+    draft: null,                // customer being added (survives tab switches): { line, parsed, typed }
+    edits: {},                  // unsaved changes in Edit, by customer id (only the changed fields, see trackForm in renderForm)
+    noteText: {},               // half-written timeline notes, by customer id
     filters: { q: '', stage: '', product: '', income_type: '', lead_source: '', platform: '', missing: false }
   };
   var $app = document.getElementById('app');
@@ -176,6 +178,17 @@
       group + (list.indexOf(last) !== -1 ? option(last, last, current) : ''); // the group sits near the end, above Closed
     return html;
   }
+  /** Selects a stage, adding its line first when it is an unsuccessful reason that the menu does not list. */
+  function setStage(sel, stage) {
+    var has = Array.prototype.some.call(sel.options, function (o) { return o.value === stage; });
+    if (!has && L.isUnsuccessful(stage, S.settings)) {
+      var o = document.createElement('option');
+      o.value = stage; o.textContent = 'Unsuccessful: ' + stage;
+      sel.insertBefore(o, sel.querySelector('option[value="' + UNSUCC + '"]'));
+      has = true;
+    }
+    if (has) sel.value = stage;
+  }
   // remember what was chosen before the menu opens, to go back to it on Cancel
   ['pointerdown', 'focusin', 'keydown'].forEach(function (ev) {
     document.addEventListener(ev, function (e) {
@@ -197,13 +210,7 @@
       var stage = b.getAttribute('data-reason');
       m.close();
       if (sel.value === stage) return;
-      var has = Array.prototype.some.call(sel.options, function (o) { return o.value === stage; });
-      if (!has) {
-        var o = document.createElement('option');
-        o.value = stage; o.textContent = 'Unsuccessful: ' + stage;
-        sel.insertBefore(o, sel.querySelector('option[value="' + UNSUCC + '"]'));
-      }
-      sel.value = stage;
+      setStage(sel, stage);
       sel.dispatchEvent(new Event('change', { bubbles: true }));
     };
   }, true);
@@ -602,6 +609,7 @@
 
   function start() {
     var copy = null;
+    loadDrafts();
     try { copy = DEV.readCopy ? DEV.readCopy() : null; } catch (e) { copy = null; }
     if (!copy) return call('getBootstrap').then(boot);
     SYNC = { base: JSON.parse(JSON.stringify(copy)) };
@@ -1628,6 +1636,7 @@
       (c.product ? '<span class="pill">' + esc(c.product) + '</span>' : '') +
       '<span class="pill ' + (isFinal(c.stage) ? 'final' : 'stage') + '">' + esc(c.stage) + '</span>' +
       fu +
+      (S.edits[c.id] ? '<span class="pill over">Edit not saved</span>' : '') +
       (miss ? '<span class="pill miss">' + miss + ' missing</span>' : '') +
       '</div></button>';
   }
@@ -1702,6 +1711,16 @@
   }
 
   // ------------------------------------------------------------ customer form (add + edit)
+  /** Unsaved typing is also kept on this device, for when the phone closes the app in the background. */
+  function saveDrafts() {
+    if (DEV.saveDrafts) DEV.saveDrafts({ add: S.draft && (S.draft.line || S.draft.typed || S.draft.parsed) ? S.draft : null, edits: S.edits, noteText: S.noteText });
+  }
+  function loadDrafts() {
+    var d = null;
+    try { d = DEV.readDrafts ? DEV.readDrafts() : null; } catch (e) { d = null; }
+    if (!d) return;
+    S.draft = d.add || null; S.edits = d.edits || {}; S.noteText = d.noteText || {};
+  }
   function blankCustomer() {
     return {
       full_name: '', nickname: '', phone: '', ic_number: '', lead_source: '', platform: '', referrer_id: '', referrer_name: '',
@@ -1713,12 +1732,14 @@
   /**
    * Renders the editable customer form into `el`.
    * opts.isNew, opts.onSaved(customer)
+   * opts.typed = unsaved changes to put back, opts.keep(changes or null) is called on every change, opts.discard() starts over
    */
   function renderForm(el, c, o) {
     var s = S.settings;
     var showStage = !o.isNew;
     el.innerHTML =
-      '<div class="card">' +
+      '<div class="unsaved" id="fmBack"' + (o.typed ? '' : ' hidden') + '><span>Not saved yet. Your changes are still here.</span><button type="button" class="btn small-btn" id="fmDrop">Discard</button></div>' +
+      '<div class="card" id="fmCard">' +
       '<div class="f"><div class="f-head"><span>Phone or WhatsApp username</span><button type="button" class="kb-toggle" id="phKb"></button></div>' +
       '<input type="text" data-k="phone" value="' + esc(c.phone ? (L.isUsername(c.phone) || /^65/.test(c.phone) ? L.formatPhone(c.phone) : L.normalizePhone(c.phone) ? '0' + L.normalizePhone(c.phone).slice(2) : c.phone) : '') + '" placeholder="012-345 6789, +65… or @username"><div class="hint" id="phHint"></div></div>' +
       '<label class="f" id="coBox"><span>Company name</span><input type="text" data-k="company_name" value="' + esc(c.company_name) + '" placeholder="e.g. ABC Trading Sdn Bhd"></label>' +
@@ -1877,6 +1898,40 @@
     ['click', 'input'].forEach(function (ev) { again.box.addEventListener(ev, function (e) { if (ev === 'input' || e.target.closest('button')) againTouched = true; }); });
     checkPhone(); checkIC(); drawRef(); checkStage();
 
+    // Unsaved changes survive leaving the page. Only fields that differ from the saved customer are kept,
+    // so a change made elsewhere meanwhile (stage, documents...) is not undone by an old form.
+    function snapshot() {
+      var v = {};
+      Array.prototype.forEach.call(el.querySelectorAll('[data-k]'), function (x) { v[x.getAttribute('data-k')] = x.value; });
+      v.ref = ref.id + '|' + ref.name;
+      return v;
+    }
+    var start = snapshot();
+    function track() {
+      var now = snapshot(), diff = {}, any = false;
+      if (now.stage === UNSUCC) return; // the reason is still being chosen
+      Object.keys(now).forEach(function (k) { if (now[k] !== start[k]) { diff[k] = now[k]; any = true; } });
+      if (againTouched) { diff.again = again.value(); any = true; }
+      if (any) diff.dueAuto = dueAuto;
+      o.keep(any ? diff : null);
+    }
+    if (o.typed) {
+      var ty = o.typed;
+      Object.keys(ty).forEach(function (k) {
+        if (k === 'stage') { if (f('stage')) setStage(f('stage'), ty.stage); }
+        else if (f(k)) f(k).value = ty[k];
+      });
+      if (ty.ref != null) { ref.id = ty.ref.split('|')[0]; ref.name = ty.ref.slice(ref.id.length + 1); }
+      if (ty.again != null) { var ai = again.box.querySelector('input'); ai.value = ty.again; ai.dispatchEvent(new Event('input')); }
+      if (ty.dueAuto != null) dueAuto = ty.dueAuto;
+      setPhoneKb(L.isUsername(L.normalizeContact(f('phone').value) || ''));
+      drawPlatform(); drawCompany(false); checkPhone(); checkIC(); drawRef(); checkStage();
+      el.querySelector('#fmDrop').onclick = function () {
+        ask('Discard the unsaved changes?', 'Discard').then(function (yes) { if (yes) { o.keep(null); o.discard(); } });
+      };
+    }
+    ['input', 'change', 'click'].forEach(function (ev) { el.querySelector('#fmCard').addEventListener(ev, track); });
+
     el.querySelector('#saveBtn').onclick = function () {
       var data = {
         company_name: L.hasCompany({ income_type: f('income_type').value }, s) ? f('company_name').value : (c.company_name || ''),
@@ -1907,6 +1962,7 @@
         if (res.followup) S.followups.push(res.followup);
         if (res.note) S.followups.push(res.note);
         toast(res.warnings && res.warnings.length ? 'Saved. ' + res.warnings.join(' ') : 'Saved', !!(res.warnings && res.warnings.length));
+        o.keep(null);
         o.onSaved(res.customer);
       }).catch(fail);
     };
@@ -1916,6 +1972,7 @@
   function viewAdd() {
     if (!S.draft) S.draft = { line: '', parsed: null };
     var d = S.draft;
+    if (d.parsed && d.parsed.next_followup_date < today()) d.parsed.next_followup_date = blankCustomer().next_followup_date; // started on another day
     $app.innerHTML =
       '<div class="seg"><button data-m="quick"' + (S.addMode === 'quick' ? ' class="on"' : '') + '>Quick Add</button>' +
       '<button data-m="form"' + (S.addMode === 'form' ? ' class="on"' : '') + '>Full Form</button></div>' +
@@ -1933,7 +1990,10 @@
     function showForm() {
       renderForm(formBox, d.parsed, {
         isNew: true,
-        onSaved: function (c) { S.draft = null; go('detail', { id: c.id }, true); }
+        typed: d.typed,
+        keep: function (x) { d.typed = x; saveDrafts(); },
+        discard: function () { S.draft = null; saveDrafts(); viewAdd(); },
+        onSaved: function (c) { S.draft = null; saveDrafts(); go('detail', { id: c.id }, true); }
       });
     }
 
@@ -1946,7 +2006,7 @@
         '<button class="btn accent block" id="qParse">Fill in the form ↓</button>' +
         '</div>';
       var qLine = document.getElementById('qLine');
-      qLine.addEventListener('input', function () { d.line = qLine.value; });
+      qLine.addEventListener('input', function () { d.line = qLine.value; saveDrafts(); });
       document.getElementById('qParse').onclick = function () {
         if (!qLine.value.trim()) { toast('Type something first.', true); return; }
         var p = L.parseQuickAdd(qLine.value, S.settings);
@@ -1959,7 +2019,8 @@
         c.full_name = p.full_name; c.nickname = p.nickname;
         c.lead_source = p.lead_source; c.platform = p.platform; c.referrer_name = p.referrer_name;
         c.product = p.product; c.inquiry = p.inquiry;
-        d.parsed = c;
+        d.parsed = c; d.typed = null;
+        saveDrafts();
         showForm();
         if (p.phone_invalid) toast('Phone number looks invalid. Please check it.', true);
         formBox.scrollIntoView({ behavior: 'smooth' });
@@ -1976,7 +2037,13 @@
     var c = byId(S.params.id);
     if (!c) { go('list', {}, true); return; }
     $title.textContent = 'Edit: ' + (c.nickname || c.full_name);
-    renderForm($app, Object.assign({}, c), { isNew: false, onSaved: function () { goBack(); } });
+    renderForm($app, Object.assign({}, c), {
+      isNew: false,
+      typed: S.edits[c.id],
+      keep: function (x) { if (x) S.edits[c.id] = x; else delete S.edits[c.id]; saveDrafts(); },
+      discard: viewEdit,
+      onSaved: function () { goBack(); }
+    });
   }
 
   // ------------------------------------------------------------ detail
@@ -2010,7 +2077,7 @@
     if (c.notes) items.push('<li class="tl-note"><div class="tl-date"><span class="tl-kind">Note</span> ' + esc(created ? fmtStamp(created) : '') +
       ' <span class="muted small">(change it in Edit)</span></div><div class="tl-text">' + esc(c.notes) + '</div></li>');
     if (created) items.push('<li class="tl-added"><div class="tl-date"><span class="tl-kind">Added</span> ' + esc(fmtStamp(created)) + '</div></li>');
-    return '<div class="card"><div class="note-add"><textarea id="noteText" rows="2" placeholder="Add a note…"></textarea>' +
+    return '<div class="card"><div class="note-add"><textarea id="noteText" rows="2" placeholder="Add a note…">' + esc(S.noteText[c.id] || '') + '</textarea>' +
       '<button class="btn primary" id="noteAdd">Add</button></div>' +
       (items.length ? '<ol class="timeline" id="timeline">' + items.join('') + '</ol>' : '') + '</div>';
   }
@@ -2035,6 +2102,7 @@
         busy(false);
         if (!res.ok) { toast(res.error, true); return; }
         S.customers = S.customers.filter(function (x) { return x.id !== c.id; });
+        delete S.edits[c.id]; delete S.noteText[c.id]; saveDrafts();
         S.followups = S.followups.filter(function (x) { return x.customer_id !== c.id; });
         S.deals = S.deals.filter(function (d) { return d.customer_id !== c.id; });
         (res.referred || []).forEach(upsertLocal);
@@ -2101,6 +2169,7 @@
       (c.inquiry ? '<div><span>Inquiry</span><b class="clamp">' + esc(c.inquiry) + '</b></div>' : '') +
       (lastFu ? '<div><span>Last note · ' + esc(L.fmtDMY(lastFu.date.slice(0, 10))) + '</span><b class="clamp">' + esc(lastFu.note || '—') + '</b></div>' : '') +
       '</div>' +
+      (S.edits[c.id] ? '<div class="unsaved" style="margin:12px 0 0"><span>You have an edit that is not saved yet.</span><button class="btn small-btn" id="dDraft">Continue</button></div>' : '') +
       '<label class="f" style="margin:12px 0 0"><span>Change stage</span><select id="dStage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select></label>' +
       '</div>' +
 
@@ -2163,6 +2232,12 @@
     setupPanes();
 
     document.getElementById('dEdit').onclick = function () { go('edit', { id: c.id }); };
+    var dDraft = document.getElementById('dDraft');
+    if (dDraft) dDraft.onclick = function () { go('edit', { id: c.id }); };
+    document.getElementById('noteText').addEventListener('input', function (e) {
+      if (e.target.value) S.noteText[c.id] = e.target.value; else delete S.noteText[c.id];
+      saveDrafts();
+    });
     document.getElementById('dDelete').onclick = function () { deleteCustomerFlow(c); };
     document.getElementById('dLog').onclick = function () { openLogFollowUp(c); };
     document.getElementById('noteAdd').onclick = function () {
@@ -2173,6 +2248,7 @@
         busy(false);
         if (!res.ok) { toast(res.error, true); return; }
         S.followups.push(res.note);
+        delete S.noteText[c.id]; saveDrafts();
         toast('Note added');
         redrawDetail();
       }).catch(fail);

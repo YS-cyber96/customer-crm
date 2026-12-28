@@ -9,9 +9,10 @@
  *   crm_conn  = { u: web app URL, k: connection key }
  *   crm_cache = last copy of the data: shown at once when the app opens (then
  *               checked against the Sheet), and read-only when offline
+ *   crm_drafts = typing that is not saved yet
  */
 (function () {
-  var LS_CONN = 'crm_conn', LS_CACHE = 'crm_cache';
+  var LS_CONN = 'crm_conn', LS_CACHE = 'crm_cache', LS_DRAFTS = 'crm_drafts';
   var FNS = ['ping', 'getBootstrap', 'runSetup', 'saveCustomer', 'saveDocs', 'addNote', 'editNote', 'deleteNote', 'deleteCustomer', 'logFollowUp', 'saveTemplate', 'deleteTemplate',
     'saveDeal', 'deleteDeal', 'saveSettings', 'importContacts', 'exportData', 'importData'];
 
@@ -41,7 +42,7 @@
   if (m) history.replaceState(null, '', location.pathname);
   if (fromLink) { // a new link always wins (e.g. after "Reset connection key")
     var had = readConn();
-    if (had && had.u !== fromLink.u) localStorage.removeItem(LS_CACHE);
+    if (had && had.u !== fromLink.u) { localStorage.removeItem(LS_CACHE); localStorage.removeItem(LS_DRAFTS); }
     localStorage.removeItem(LS_CONN);
   }
 
@@ -70,6 +71,7 @@
         if (res.apiError === 'auth') {
           localStorage.removeItem(LS_CONN);
           localStorage.removeItem(LS_CACHE); // key was reset (e.g. lost phone): the copy goes too
+          localStorage.removeItem(LS_DRAFTS);
           showConnect(function () { location.reload(); }, null, res.message);
           return new Promise(function () {}); // wait for reconnect + reload
         }
@@ -120,10 +122,16 @@
       return c && c.setupDone && c.settings && Array.isArray(c.customers) ? c : null;
     },
     saveCopy: function (data) { if (readConn()) writeCopy(data); },
+    readDrafts: function () { return readConn() ? JSON.parse(localStorage.getItem(LS_DRAFTS) || 'null') : null; },
+    saveDrafts: function (d) {
+      if (!readConn()) return;
+      try { localStorage.setItem(LS_DRAFTS, JSON.stringify(d)); } catch (e) { /* no room: still kept while the app is open */ }
+    },
     /** Settings → "Disconnect this device" */
     disconnect: function () {
       localStorage.removeItem(LS_CONN);
       localStorage.removeItem(LS_CACHE);
+      localStorage.removeItem(LS_DRAFTS);
       location.reload();
     }
   };
