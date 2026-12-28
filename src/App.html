@@ -40,11 +40,19 @@
       return '<option' + (v === selected ? ' selected' : '') + '>' + esc(v) + '</option>';
     }).join('');
   }
-  function call(fn) {
-    var args = Array.prototype.slice.call(arguments, 1);
+  function send(fn, args) {
     return new Promise(function (resolve, reject) {
       var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
       r[fn].apply(r, args);
+    });
+  }
+  var READS = ['getBootstrap', 'exportData'];
+  function call(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    if (READS.indexOf(fn) !== -1) return send(fn, args);
+    return beforeWrite(fn, args).then(function () { return send(fn, args); }).then(function (res) {
+      setTimeout(saveCopy, 0); // after the caller has put the result into S
+      return res;
     });
   }
   var toastTimer;
@@ -451,6 +459,7 @@
   }, { passive: true });
 
   function render() {
+    if (SYNC && SYNC.fresh && !SYNC.writers) finishSync(SYNC);
     var v = S.view;
     setBars(true);
     $title.textContent = TITLES[v] || 'LeadBook';
@@ -489,7 +498,105 @@
     S.deals = data.deals || [];
     go('home', {}, true);
   }
-  call('getBootstrap').then(boot).catch(function (err) {
+
+  // ---- open at once from this device's copy, then check the Sheet in the background
+  // SYNC exists while the screen may be older than the Sheet:
+  //   base = the copy the screen started from, fresh = what the Sheet has now (not on screen yet)
+  // Saving waits for that check, so an old copy never silently overwrites a change made on another device.
+  var SYNC = null, TABLES = ['customers', 'templates', 'followups', 'deals'];
+  var DEV = window.CRM_DEVICE || {};
+  function saveCopy() {
+    if (!DEV.saveCopy || !S.settings || SYNC) return;
+    DEV.saveCopy({ setupDone: true, settings: S.settings, customers: S.customers, templates: S.templates, followups: S.followups, deals: S.deals });
+  }
+  function sameData(a, b) {
+    return ['settings'].concat(TABLES).every(function (k) { return JSON.stringify(a[k]) === JSON.stringify(b[k]); });
+  }
+  function syncBar(on) { document.getElementById('syncBar').hidden = !on; }
+  function refresh(y) {
+    syncBar(true);
+    y.error = null;
+    y.promise = send('getBootstrap', []).then(function (d) {
+      syncBar(false);
+      if (d.offline) { y.promise = null; y.error = new Error('No internet. Nothing was saved.'); return; }
+      if (!d.setupDone) { SYNC = null; boot(d); return; }
+      y.fresh = d;
+      if (sameData(y.base, d)) { y.applied = true; SYNC = null; } else applyWhenIdle(y);
+    }).catch(function (err) {
+      syncBar(false);
+      y.promise = null; // the next save tries again
+      y.error = err;
+      if (!y.writers) toast('Could not check your Sheet for updates. Showing the last copy.', true);
+    });
+    return y.promise;
+  }
+  /** Puts the fresh data into S. Records keep their identity, because open screens hold on to them. */
+  function finishSync(y) {
+    if (y.applied) return;
+    y.applied = true;
+    if (SYNC === y) SYNC = null;
+    TABLES.forEach(function (k) {
+      var old = {};
+      S[k].forEach(function (x) { old[x.id] = x; });
+      S[k] = (y.fresh[k] || []).map(function (n) {
+        var o = old[n.id], ticks = k === 'customers' && DOCSAVE[n.id];
+        if (!o) return n;
+        var docs = o.docs_status;
+        Object.assign(o, n);
+        if (ticks) { ticks.confirmed = n.docs_status; o.docs_status = docs; } // ticks still being saved stay on screen
+        return o;
+      });
+    });
+    S.settings = y.fresh.settings;
+  }
+  /** Redraws with the fresh data, but never while something is being typed, chosen or swiped. */
+  function applyWhenIdle(y) {
+    if (y.applied || y.writers) return;
+    var a = document.activeElement;
+    var idle = ['home', 'list', 'detail', 'stats', 'tools', 'settings', 'templates'].indexOf(S.view) !== -1 &&
+      !document.querySelector('.modal') && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) &&
+      !Array.prototype.some.call($app.querySelectorAll('textarea'), function (t) { return t.value; }) &&
+      !sw && !swBusy && !Object.keys(DOCSAVE).length && document.getElementById('busy').hidden;
+    if (!idle) { setTimeout(function () { applyWhenIdle(y); }, 1000); return; }
+    var top = window.scrollY;
+    finishSync(y);
+    render();
+    window.scrollTo(0, top);
+  }
+  /** What a save would overwrite, as text: used to see if another device changed it meanwhile. */
+  function targetOf(fn, args, d) {
+    var a = args[0], id = a && typeof a === 'object' ? a.customer_id || a.id : a;
+    if (fn === 'saveSettings') return JSON.stringify(d.settings);
+    if (!id || fn === 'addNote') return '';
+    var hit = null;
+    TABLES.forEach(function (k) { (d[k] || []).forEach(function (x) { if (x.id === id) hit = x; }); });
+    return JSON.stringify(hit);
+  }
+  function beforeWrite(fn, args) {
+    var y = SYNC;
+    if (!y) return Promise.resolve();
+    y.writers = (y.writers || 0) + 1;
+    return (y.promise || refresh(y)).then(function () {
+      y.writers--;
+      if (!y.fresh) throw y.error || new Error('Could not reach your Google Sheet. Nothing was saved.');
+      var clash = targetOf(fn, args, y.base) !== targetOf(fn, args, y.fresh);
+      finishSync(y);
+      if (clash) throw new Error('Not saved: this was changed on another device. Go back to see the new version, or save again to replace it.');
+    });
+  }
+  window.addEventListener('online', function () { if (SYNC && !SYNC.promise) refresh(SYNC); });
+
+  function start() {
+    var copy = null;
+    try { copy = DEV.readCopy ? DEV.readCopy() : null; } catch (e) { copy = null; }
+    if (!copy) return call('getBootstrap').then(boot);
+    SYNC = { base: JSON.parse(JSON.stringify(copy)) };
+    try { boot(copy); }
+    catch (e) { SYNC = null; return call('getBootstrap').then(boot); } // unreadable copy: load the normal way
+    refresh(SYNC);
+  }
+  // a tick later, so everything below is defined
+  Promise.resolve().then(start).catch(function (err) {
     $app.innerHTML = '<div class="card"><b>Could not load the app.</b><p class="small">' + esc(err.message || err) + '</p>' +
       '<button class="btn primary block" onclick="location.reload()">Try again</button></div>';
   });
@@ -2208,6 +2315,7 @@
       st.busy = false;
       if (!res.ok) throw new Error(res.error);
       st.confirmed = res.docs_status;
+      c = byId(id) || c;
       if (st.dirty) { flushDocs(id); return; }
       delete DOCSAVE[id];
       c.updated_at = res.updated_at;

@@ -11,3 +11,5 @@
   #connectScreen label { display: block; margin-top: 10px; font-size: 14px; }
   #connectScreen input { margin-top: 4px; width: 100%; box-sizing: border-box; }
   #connectScreen textarea { margin-top: 4px; width: 100%; box-sizing: border-box; font-family: monospace; font-size: 13px; min-height: 70px; }
+  #newVersion { position: fixed; left: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 30; border: 0; border-radius: 999px;
+    background: var(--black); color: var(--gold); font: inherit; font-size: 14px; font-weight: 600; padding: 11px 18px; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.3); }

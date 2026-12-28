@@ -7,7 +7,8 @@
  *
  * Stored on this device (localStorage):
  *   crm_conn  = { u: web app URL, k: connection key }
- *   crm_cache = last getBootstrap result, shown read-only when offline
+ *   crm_cache = last copy of the data: shown at once when the app opens (then
+ *               checked against the Sheet), and read-only when offline
  */
 (function () {
   var LS_CONN = 'crm_conn', LS_CACHE = 'crm_cache';
@@ -27,6 +28,10 @@
       var j = JSON.parse(atob(s));
       return j && j.u && j.k ? { u: j.u, k: j.k } : null;
     } catch (e) { return null; }
+  }
+  function writeCopy(data) {
+    try { localStorage.setItem(LS_CACHE, JSON.stringify(data)); }
+    catch (e) { localStorage.removeItem(LS_CACHE); } // too big for this device: no copy is better than an old one
   }
   function validUrl(u) { return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u); }
 
@@ -64,18 +69,19 @@
       return post(conn, fn, args).then(function (res) {
         if (res.apiError === 'auth') {
           localStorage.removeItem(LS_CONN);
+          localStorage.removeItem(LS_CACHE); // key was reset (e.g. lost phone): the copy goes too
           showConnect(function () { location.reload(); }, null, res.message);
           return new Promise(function () {}); // wait for reconnect + reload
         }
         if (res.apiError) throw new Error(res.message);
-        if (fn === 'getBootstrap') { try { localStorage.setItem(LS_CACHE, JSON.stringify(res.result)); } catch (e) {} }
+        if (fn === 'getBootstrap') writeCopy(res.result);
         setOffline(false);
         return res.result;
       }, function (err) {
         if (err.network && fn === 'getBootstrap') {
           var cached = null;
           try { cached = JSON.parse(localStorage.getItem(LS_CACHE) || 'null'); } catch (e) {}
-          if (cached) { setOffline(true); return cached; }
+          if (cached) { setOffline(true); cached.offline = true; return cached; }
         }
         throw err;
       });
@@ -107,8 +113,14 @@
     }
   };
 
-  // Used by Settings → "Disconnect this device".
   window.CRM_DEVICE = {
+    /** The copy on this device, or null when not connected or not set up. */
+    readCopy: function () {
+      var c = readConn() ? JSON.parse(localStorage.getItem(LS_CACHE) || 'null') : null;
+      return c && c.setupDone && c.settings && Array.isArray(c.customers) ? c : null;
+    },
+    saveCopy: function (data) { if (readConn()) writeCopy(data); },
+    /** Settings → "Disconnect this device" */
     disconnect: function () {
       localStorage.removeItem(LS_CONN);
       localStorage.removeItem(LS_CACHE);
@@ -177,5 +189,16 @@
   // ------------------------------------------------------------ offline app shell
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    // The app opens from the saved screens, so a new version is ready only after it has started. Let the user switch when it suits.
+    var hadOld = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadOld) { hadOld = true; return; }
+      if (document.getElementById('newVersion')) return;
+      var b = document.createElement('button');
+      b.id = 'newVersion';
+      b.textContent = 'New version ready. Tap to update';
+      b.onclick = function () { location.reload(); };
+      document.body.appendChild(b);
+    });
   }
 })();

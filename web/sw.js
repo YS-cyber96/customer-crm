@@ -4,7 +4,10 @@ var CACHE = 'crm-shell-__BUILD__';
 var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(CACHE).then(function (c) { 
+    // 'reload': skip the browser's own cache, which could still hold the previous version
+    return c.addAll(SHELL.map(function (u) { return new Request(u, { cache: 'reload' }); }));
+  }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener('activate', function (e) {
@@ -13,16 +16,30 @@ self.addEventListener('activate', function (e) {
   }).then(function () { return self.clients.claim(); }));
 });
 
-// Network first (so updates show up at once), cache when offline. Same-origin GET only.
-self.addEventListener('fetch', function (e) {
-  var req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+function fromNetwork(req, key) {
   // "no-cache": always ask GitHub if there is a newer version (cheap 304 when not)
-  e.respondWith(fetch(req, { cache: 'no-cache' }).then(function (res) {
+  return fetch(req, { cache: 'no-cache' }).then(function (res) {
+    if (!res.ok) return res;
     var copy = res.clone();
-    caches.open(CACHE).then(function (c) { c.put(req, copy); });
-    return res;
-  }).catch(function () {
-    return caches.match(req, { ignoreSearch: true }).then(function (hit) { return hit || caches.match('index.html'); });
+    return caches.open(CACHE).then(function (c) { return c.put(key, copy); }).then(function () { return res; }, function () { return res; });
+  });
+}
+
+self.addEventListener('fetch', function (e) {
+  var req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+
+  // The app page: saved copy first (opens at once), newer one fetched for next time.
+  // Always kept under one name, so a ?connect= link (it holds the key) is never stored.
+  if (req.mode === 'navigate' && /\/(index\.html)?$/.test(url.pathname)) {
+    var net = fromNetwork('index.html', 'index.html');
+    e.waitUntil(net.catch(function () {}));
+    e.respondWith(caches.open(CACHE).then(function (c) { return c.match('index.html'); }).then(function (hit) { return hit || net; }));
+    return;
+  }
+
+  // Icons and manifest: network first, saved copy when offline.
+  e.respondWith(fromNetwork(req, req).catch(function () {
+    return caches.match(req, { ignoreSearch: true }).then(function (hit) { return hit || Response.error(); });
   }));
 });

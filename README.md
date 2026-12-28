@@ -91,6 +91,6 @@ Phone / computer: standalone app (GitHub Pages, installable)  ──fetch + key�
 
 ## Known limits
 
-- Saving needs internet. Offline, the app shows the last copy it loaded (stored on that device; **Disconnect this device** in Settings removes it).
+- Saving needs internet. The app opens from the last copy it loaded and checks the Sheet in the background; offline, it stays on that copy (stored on that device; **Disconnect this device** in Settings removes it).
 - Each save is a round trip to Google (about 1–2 seconds). Search and filters run on the device, so they are instant.
 - Anyone with the Connect link can read and change the data. Keep the Sheet private; use **Reset connection key** if a device is lost.
