@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612281026">
-  <link rel="icon" href="icon-192.png?v=202612281026">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612281026">
+  <link rel="manifest" href="manifest.webmanifest?v=202612281034">
+  <link rel="icon" href="icon-192.png?v=202612281034">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612281034">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -146,6 +146,7 @@
   .hero-top { display: flex; gap: 12px; align-items: flex-start; }
   .hero-id { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .acts { flex: none; display: grid; grid-template-columns: repeat(2, 52px); gap: 8px 6px; }
+  .act.sum { grid-column: 2; }
   .act { display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; padding: 0;
     color: var(--ink); text-decoration: none; cursor: pointer; font: inherit; }
   .act i { display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 50%;
@@ -3871,13 +3872,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
         : '<button class="act call" disabled aria-label="Call"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg></i><span>Call</span></button>') +
       '<button class="act log" id="dLog" aria-label="Log follow-up"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 3h-4.2A3 3 0 0 0 12 1a3 3 0 0 0-2.8 2H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm-2 14-4-4 1.4-1.4 2.6 2.6 6.6-6.6L18 9l-8 8z"/></svg></i><span>Log</span></button>' +
       '<button class="act edit" id="dEdit" aria-label="Edit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17.2V21h3.8l11-11-3.8-3.8-11 11zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.8 3.8L20.7 7z"/></svg></i><span>Edit</span></button>' +
+      '<button class="act sum" id="dSum" aria-label="' + (L.summaryGroup(c, s) ? 'Copy summary and open group' : 'Copy summary') + '"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14zM10 10h7v1.8h-7zm0 3.4h7v1.8h-7zm0 3.4h5v1.8h-5z"/></svg></i><span>Summary</span></button>' +
       '</div></div>' +
       '<div class="glance">' +
       '<div><span>' + fuLabel + '</span><b>' + fuText + '</b></div>' +
       (c.inquiry ? '<div><span>Inquiry</span><b class="clamp">' + esc(c.inquiry) + '</b></div>' : '') +
       (lastFu ? '<div><span>Last note · ' + esc(L.fmtDMY(lastFu.date.slice(0, 10))) + '</span><b class="clamp">' + esc(lastFu.note || '—') + '</b></div>' : '') +
       '</div>' +
-      '<button class="btn block" id="dSum" style="margin-top:12px">' + (L.summaryGroup(c, s) ? 'Copy summary & open group' : 'Copy summary') + '</button>' +
       (S.edits[c.id] ? '<div class="unsaved" style="margin:12px 0 0"><span>You have an edit that is not saved yet.</span><button class="btn small-btn" id="dDraft">Continue</button></div>' : '') +
       '<label class="f" style="margin:12px 0 0"><span>Change stage</span><select id="dStage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select></label>' +
       '</div>' +
