@@ -89,14 +89,14 @@
   function askStage(next, c) {
     if (!isFinal(next) && L.stageDays(next, S.settings)) { // this stage has its own waiting time: offer that date
       return new Promise(function (resolve) {
-        var result = null, def = L.addDays(today(), L.nextDays(next, S.settings));
+        var result = null, def = L.followUpDate(today(), L.nextDays(next, S.settings));
         var m = sheet('<div class="sheet-title">Change stage to "' + esc(next) + '"?</div>' +
-          '<label class="f"><span>Next follow-up</span><input type="date" min="' + today() + '" value="' + def + '">' + quickDays() + '</label>' +
+          '<label class="f"><span>Next follow-up</span><input type="date" data-workday min="' + today() + '" value="' + def + '">' + quickDays() + '</label>' +
           cancelRow('stGo', 'Change stage'),
           function () { resolve(result); });
         var date = m.el.querySelector('input');
         bindQuickDays(m.el, date);
-        m.el.querySelector('#stGo').onclick = function () { result = { id: c.id, stage: next, next_followup_date: date.value || def }; m.close(); };
+        m.el.querySelector('#stGo').onclick = function () { result = { id: c.id, stage: next, next_followup_date: L.workday(date.value) || def }; m.close(); };
       });
     }
     if (!L.canContactAgain(next, S.settings)) {
@@ -136,6 +136,11 @@
   };
   function icon(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="' + ICONS[name] + '"/></svg>'; }
 
+  /** One day later, or Monday when that is a weekend. Overdue and undated ones count from today. */
+  function laterDate(c) {
+    var d = c[isFinal(c.stage) ? 'contact_again_date' : 'next_followup_date'];
+    return L.followUpDate(d > today() ? d : today(), 1);
+  }
   /** Things you can do to a customer. Any element made with act(name, id) does it when tapped, on every page. */
   var CUST_ACTS = {
     open: function (c) { go('detail', { id: c.id }); },
@@ -154,10 +159,10 @@
         afterSent: function () { openLogFollowUp(c, { note: 'Requested documents: ' + docs.join(', ') }); }
       });
     },
-    /** One day later, without opening anything. Overdue and undated ones go to tomorrow. */
+    /** To the next working day, without opening anything (see laterDate). */
     later: function (c) {
       var key = isFinal(c.stage) ? 'contact_again_date' : 'next_followup_date', data = { id: c.id };
-      data[key] = L.addDays(c[key] > today() ? c[key] : today(), 1);
+      data[key] = laterDate(c);
       busy(true);
       call('saveCustomer', data).then(function (res) {
         busy(false);
@@ -232,13 +237,31 @@
     root.querySelector('.quick-days').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-days]');
       if (!b) return;
-      input.value = L.addDays(today(), +b.getAttribute('data-days'));
+      input.value = L.followUpDate(today(), +b.getAttribute('data-days'));
       Array.prototype.forEach.call(b.parentNode.children, function (x) { x.classList.toggle('on', x === b); });
     });
   }
+  // A weekend picked by hand in a follow-up date moves to Monday. While a date is being typed, wait until the box is left:
+  // "1" on the way to "15" may be a Sunday.
+  function toWorkday(input) {
+    var d = input.value, next = d >= today() ? L.workday(d) : d;
+    if (next === d) return;
+    input.value = next;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    toast('Weekend, moved to Monday ' + L.fmtDMY(next));
+  }
+  ['keydown', 'change', 'focusout'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      var x = e.target;
+      if (!x.matches || !x.matches('input[data-workday]')) return;
+      if (ev === 'keydown') { if (e.key !== 'Tab') x._typing = true; }
+      else if (ev === 'change') { if (x._typing) x._changed = true; else toWorkday(x); }
+      else { if (x._changed) toWorkday(x); x._typing = x._changed = false; }
+    });
+  });
   // "Contact again?" for final stages (not Closed): a date, or no reminder
   function againHtml(date) {
-    return '<label class="f" data-again><span>Contact again?</span><input type="date" min="' + today() + '" value="' + esc(date && date >= today() ? date : '') + '">' +
+    return '<label class="f" data-again><span>Contact again?</span><input type="date" data-workday min="' + today() + '" value="' + esc(date && date >= today() ? date : '') + '">' +
       '<div class="quick-days"><button type="button" data-months="0">No</button>' + [3, 6, 12].map(function (n) {
         return '<button type="button" data-months="' + n + '">' + n + ' months</button>';
       }).join('') + '</div><div class="hint">On that day they show up on Home again.</div></label>';
@@ -246,7 +269,7 @@
   /** Wires againHtml inside root. Returns { box, value() }. */
   function bindAgain(root) {
     var box = root.querySelector('[data-again]'), input = box.querySelector('input');
-    function dateOf(b) { var n = +b.getAttribute('data-months'); return n ? L.addMonths(today(), n) : ''; }
+    function dateOf(b) { var n = +b.getAttribute('data-months'); return n ? L.workday(L.addMonths(today(), n)) : ''; }
     function mark() { Array.prototype.forEach.call(box.querySelectorAll('button'), function (b) { b.classList.toggle('on', dateOf(b) === input.value); }); }
     box.querySelector('.quick-days').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-months]');
@@ -315,7 +338,7 @@
     var s = S.settings;
     return '<label class="f"><span>What happened?</span><textarea id="lfNote" rows="3" placeholder="e.g. Called, waiting for payslips">' + esc(note || '') + '</textarea></label>' +
       '<label class="f"><span>Stage</span><select id="lfStage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select><div class="hint" id="lfStHint"></div></label>' +
-      '<label class="f" id="lfDateBox"><span>Next follow-up</span><input type="date" id="lfDate" min="' + today() + '">' + quickDays() +
+      '<label class="f" id="lfDateBox"><span>Next follow-up</span><input type="date" id="lfDate" data-workday min="' + today() + '">' + quickDays() +
       '<div class="hint" id="lfDef"></div></label>' + againHtml(c.contact_again_date);
   }
   /** Wires the form inside el; saveBtn saves it. onSaved(customer) after a successful save. */
@@ -328,7 +351,7 @@
       el.querySelector('#lfDateBox').hidden = fin;
       again.box.hidden = !L.canContactAgain(st.value, s);
       var n = L.nextDays(st.value, s);
-      el.querySelector('#lfDef').textContent = 'If you leave this empty: ' + n + ' day' + (n > 1 ? 's' : '') + ' from today (' + L.fmtDMY(L.addDays(today(), n)) + ').';
+      el.querySelector('#lfDef').textContent = 'If you leave this empty: ' + n + ' day' + (n > 1 ? 's' : '') + ' from today (' + L.fmtDMY(L.followUpDate(today(), n)) + ').';
       h.className = 'hint';
       h.textContent = fin ? 'Final stage: follow-up reminders will stop.' : '';
     }
@@ -781,13 +804,17 @@
     var week = L.weekPlan(S.customers, S.settings, t), months = L.monthTotals(S.deals, t, 6);
     var day = week.filter(function (x) { return x.date === S.homeDay; })[0] || week[0], isToday = day === week[0];
 
+    function laterLabel(c) {
+      var to = laterDate(c);
+      return to === L.addDays(t, 1) ? 'Tomorrow' : weekday(to) === 'Mon' ? 'Monday' : '+1 day';
+    }
     // A customer line. Tapping it opens four buttons under it.
     function row(c, sub, bday, right) {
       var key = (bday ? 'b:' : '') + c.id, on = S.homeOpen === key; // a birthday can also be in the list above
       function b(name, label, off) { return '<button' + act(name, c.id) + (off ? ' disabled' : '') + '>' + icon(name === 'whatsapp' ? 'wa' : name) + label + '</button>'; }
       return '<div class="due' + (on ? ' on' : '') + '"><div class="due-line"><button class="due-row" data-row="' + esc(key) + '" aria-expanded="' + on + '">' + avatar(c) +
         '<span class="due-main"><span class="name">' + esc(displayName(c)) + '</span><span class="due-sub">' + sub + '</span></span></button>' + (right || '') + '</div>' +
-        '<div class="due-more"><div>' + b('open', 'Open') + b('whatsapp', 'WhatsApp', !c.phone) + b('log', 'Log') + (bday ? '' : b('later', isToday ? 'Tomorrow' : '+1 day')) + '</div></div></div>';
+        '<div class="due-more"><div>' + b('open', 'Open') + b('whatsapp', 'WhatsApp', !c.phone) + b('log', 'Log') + (bday ? '' : b('later', laterLabel(c))) + '</div></div></div>';
     }
     function about(c, extra) { return [c.product, c.stage].filter(Boolean).map(esc).concat(extra || []).join(' · '); }
 
@@ -1319,7 +1346,7 @@
       '<label class="f"><span>Next follow-up when none is chosen (days)</span><input type="number" id="fNext" min="1" max="365" value="' + esc(s.default_next_days) + '"></label>' +
       '<div class="f"><div class="f-head"><span>Days for a stage</span></div>' + active.map(function (x) {
         return '<label class="stage-days"><span>' + esc(x) + '</span><input type="number" data-sd="' + esc(x) + '" min="1" max="365" placeholder="' + esc(s.default_next_days) + '" value="' + (L.stageDays(x, s) || '') + '"></label>';
-      }).join('') + '<div class="hint">Empty = the number above.</div></div>' +
+      }).join('') + '<div class="hint">Empty = the number above. A follow-up that lands on a weekend moves to Monday.</div></div>' +
       '<label class="f"><span>CSV import name prefix</span><input type="text" id="fPre" value="' + esc(s.csv_prefix) + '">' +
       '<div class="hint">Only contacts whose name starts with this are imported, and the prefix is removed. Leave empty to import everyone.</div></label></div>' + saveBar();
     document.getElementById('setSave').onclick = function () {
@@ -1868,7 +1895,7 @@
     return {
       full_name: '', nickname: '', phone: '', ic_number: '', lead_source: '', platform: '', referrer_id: '', referrer_name: '',
       product: '', income_type: '', inquiry: '', notes: '',
-      next_followup_date: L.addDays(today(), Number(S.settings.first_followup_days) || 3)
+      next_followup_date: L.followUpDate(today(), Number(S.settings.first_followup_days) || 3)
     };
   }
 
@@ -1901,7 +1928,7 @@
         : c.notes ? '<label class="f"><span>Old notes</span><textarea data-k="notes" rows="3">' + esc(c.notes) + '</textarea><div class="hint">New notes go into the timeline on the customer page.</div></label>' : '') +
       (showStage ? '<label class="f"><span>Stage</span><select data-k="stage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages.filter(function (x) { return x !== s.closed_stage || c.stage === x; }), c.stage) + '</select>' +
         '<div class="hint" id="stHint"></div>' + (c.stage !== s.closed_stage ? '<div class="hint">To close a deal, use "Change stage → ' + esc(s.closed_stage) + '" on the customer page.</div>' : '') + '</label>' : '') +
-      '<label class="f" id="fuBox"><span>Next follow-up</span><input type="date" data-k="next_followup_date" value="' + esc(c.next_followup_date) + '">' +
+      '<label class="f" id="fuBox"><span>Next follow-up</span><input type="date" data-workday data-k="next_followup_date" value="' + esc(c.next_followup_date) + '">' +
       quickDays() + '</label>' + againHtml(c.contact_again_date) +
       '</div>' +
       '<div class="sticky-save"><button class="btn primary block" id="saveBtn">' + (o.isNew ? 'Save customer' : 'Save changes') + '</button></div>';
@@ -2025,7 +2052,7 @@
       // a stage with its own waiting time fills in the date, unless you already changed it yourself
       var due = f('next_followup_date'), own = !isFinal(f('stage').value) && f('stage').value !== c.stage && L.stageDays(f('stage').value, s);
       if (due.value === dueAuto) {
-        due.value = dueAuto = own ? L.addDays(today(), own) : c.next_followup_date || '';
+        due.value = dueAuto = own ? L.followUpDate(today(), own) : c.next_followup_date || '';
         if (own) el.querySelector('#stHint').textContent = 'Next follow-up set to ' + L.fmtDMY(due.value) + '.';
       }
       // the Save bar floats over the bottom of the screen: bring the warning up above it
@@ -2320,8 +2347,8 @@
 
       (miss.fields.length ? '<div class="miss-info" id="dMiss"><span>Missing: <b>' + esc(miss.fields.join(', ')) + '</b></span><button class="btn small-btn"' + act('edit', c.id) + '>Fill in</button></div>' : '') +
 
-      // Documents: progress, ticks, request
-      '<div class="section-title">Documents' + (c.income_type ? ' — ' + esc(c.income_type) : '') +
+      // Documents: progress, ticks, request. Not in the first stages.
+      (!L.docsApply(c) ? '' : '<div class="section-title">Documents' + (c.income_type ? ' — ' + esc(c.income_type) : '') +
       ' <span id="docSave" class="doc-save">' + (DOCSAVE[c.id] ? 'Saving…' : '') + '</span></div>' +
       '<div class="card" id="docs">' +
       (checklist.length
@@ -2332,7 +2359,7 @@
           }).join('') +
           (miss.docs.length && c.phone ? '<button class="btn wa block" id="dReqDocs"' + act('docs', c.id) + ' style="margin-top:12px">Request ' + miss.docs.length + ' missing</button>' : '')
         : '<div class="muted small">Set the income type to see the document checklist.</div>') +
-      '</div>' +
+      '</div>') +
 
       // Details
       '<div class="section-title">Details</div>' +
@@ -2465,7 +2492,7 @@
     };
 
     // Ticks update the screen at once; saving runs in the background (see queueDocs).
-    document.getElementById('docs').addEventListener('change', function (e) {
+    if (L.docsApply(c)) document.getElementById('docs').addEventListener('change', function (e) {
       var box = e.target;
       if (!box.matches('input[data-doc]')) return;
       var prev = c.docs_status, next = L.parseJSON(prev, {});

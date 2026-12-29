@@ -47,8 +47,9 @@
       c.platform = Logic.cleanPlatform(c, s);
       if (!c.lead_source) { c.referrer_id = ''; c.referrer_name = ''; }
       if (isNew) { c.id = id(); c.created_at = today() + ' 00:00:00'; c.stage = s.stages[0]; c.docs_status = '{}'; c.last_contact_date = ''; }
+      if (!ex || c.next_followup_date !== ex.next_followup_date) c.next_followup_date = Logic.workday(c.next_followup_date);
       if (Logic.isFinalStage(c.stage, s)) c.next_followup_date = '';
-      else if (ex && !c.next_followup_date && Logic.isFinalStage(ex.stage, s)) { c.next_followup_date = Logic.addDays(today(), Logic.nextDays(c.stage, s)); warnings.push('Next follow-up set to ' + Logic.fmtDMY(c.next_followup_date) + '.'); }
+      else if (ex && !c.next_followup_date && Logic.isFinalStage(ex.stage, s)) { c.next_followup_date = Logic.followUpDate(today(), Logic.nextDays(c.stage, s)); warnings.push('Next follow-up set to ' + Logic.fmtDMY(c.next_followup_date) + '.'); }
       if (!Logic.canContactAgain(c.stage, s)) c.contact_again_date = '';
       else if (c.contact_again_date && c.contact_again_date !== (ex || {}).contact_again_date && c.contact_again_date < today()) return { ok: false, error: '"Contact again" date is in the past.' };
       if (ex && ex.stage !== c.stage) { fu = { id: id(), customer_id: c.id, date: stamp(), note: '', stage_before: ex.stage, stage_after: c.stage, next_followup_date: c.next_followup_date || c.contact_again_date || '' }; db.followups.push(fu); }
@@ -176,8 +177,9 @@
       var st = input.stage_after || c.stage, next = input.next_followup_date || '', defaulted = false;
       if (st === s.closed_stage && c.stage !== st) return { ok: false, error: 'Use the Closed Deal form to close a deal.' };
       if (Logic.isFinalStage(st, s)) next = '';
-      else if (!next) { next = Logic.addDays(today(), Logic.nextDays(st, s)); defaulted = true; }
+      else if (!next) { next = Logic.followUpDate(today(), Logic.nextDays(st, s)); defaulted = true; }
       else if (next < today()) return { ok: false, error: 'Next follow-up date is in the past.' };
+      else next = Logic.workday(next);
       var again = Logic.canContactAgain(st, s) ? input.contact_again_date || '' : '';
       if (again && again < today()) return { ok: false, error: '"Contact again" date is in the past.' };
       var fu = { id: id(), customer_id: c.id, date: stamp(), note: input.note || '', stage_before: c.stage, stage_after: st, next_followup_date: next || again };

@@ -169,6 +169,20 @@ test('dashboard buckets', () => {
   assert.deepEqual(d.month, { newLeads: 3, dealsClosed: 2, commission: 17300.5 });
 });
 
+test('follow-up dates: Saturday and Sunday move to Monday, other days stay', () => {
+  assert.deepEqual(['2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04', ''].map(L.workday), ['2027-01-01', '2027-01-04', '2027-01-04', '2027-01-04', '']);
+  assert.equal(L.followUpDate('2027-01-01', 1), '2027-01-04');
+  assert.equal(L.followUpDate('2027-01-01', 7), '2027-01-08');
+  assert.equal(L.followUpDate('2027-02-26', 1), '2027-03-01'); // over a month end
+});
+
+test('documents are not asked for in New Lead and Follow Up, but a message can still list them', () => {
+  const c = stage => ({ stage, ic_number: '1', product: 'PL', income_type: 'Salary' });
+  ['New Lead', 'Follow Up', 'follow-up'].forEach(x => { assert.equal(L.docsApply(c(x)), false); assert.equal(L.missingInfo(c(x), S).count, 0); });
+  ['Pending Document', 'Approved', 'Closed'].forEach(x => { assert.equal(L.docsApply(c(x)), true); assert.equal(L.missingInfo(c(x), S).docs.length, 4); });
+  assert.equal(L.fillTemplate('{missing_docs}', c('New Lead'), S).split('\n').length, 4);
+});
+
 test('fillTemplate fills variables and lists missing docs', () => {
   const s = Object.assign({}, S, { profile_name: 'Me', company: 'Co' });
   const c = { full_name: 'Tan Ah Kow', nickname: '', income_type: 'Salary', docs_status: JSON.stringify({ 'Payslip 6 months': true, 'EPF 2 years': true }) };

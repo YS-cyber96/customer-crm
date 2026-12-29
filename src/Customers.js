@@ -84,10 +84,12 @@ function saveCustomer(input) {
     if (c.next_followup_date && !Logic.isISODate(c.next_followup_date)) {
       return { ok: false, error: 'Next follow-up date is invalid.' };
     }
+    // a new date never lands on a weekend; a date that was already saved is left alone
+    if (isNew || c.next_followup_date !== existing.next_followup_date) c.next_followup_date = Logic.workday(c.next_followup_date);
     if (Logic.isFinalStage(c.stage, settings)) c.next_followup_date = '';
     else if (!isNew && !c.next_followup_date && Logic.isFinalStage(existing.stage, settings)) {
       // re-opened from a final stage: give it a follow-up date so it shows up again
-      c.next_followup_date = Logic.addDays(todayIso_(), Logic.nextDays(c.stage, settings));
+      c.next_followup_date = Logic.followUpDate(todayIso_(), Logic.nextDays(c.stage, settings));
       warnings.push('Next follow-up set to ' + Logic.fmtDMY(c.next_followup_date) + '.');
     }
 

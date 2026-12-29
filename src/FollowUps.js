@@ -5,7 +5,7 @@
 /**
  * input: { customer_id, note, stage_after?, next_followup_date?, contact_again_date? }
  * - next date is required for active stages; if blank it becomes today + the stage's days (Logic.nextDays)
- *   and the reply has defaulted: true so the app can say so.
+ *   (a weekend moves to Monday, also for a chosen date) and the reply has defaulted: true so the app can say so.
  * - a final stage clears the next date; it can have a contact_again_date instead (blank = no reminder).
  * Returns { ok, customer, followup, defaulted } or { ok: false, error }.
  */
@@ -27,12 +27,14 @@ function logFollowUp(input) {
     if (Logic.isFinalStage(stageAfter, settings)) {
       next = '';
     } else if (!next) {
-      next = Logic.addDays(today, Logic.nextDays(stageAfter, settings));
+      next = Logic.followUpDate(today, Logic.nextDays(stageAfter, settings));
       defaulted = true;
     } else if (!Logic.isISODate(next)) {
       return { ok: false, error: 'Next follow-up date is invalid.' };
     } else if (next < today) {
       return { ok: false, error: 'Next follow-up date is in the past.' };
+    } else {
+      next = Logic.workday(next);
     }
 
     var again = '';

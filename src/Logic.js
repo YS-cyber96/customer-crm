@@ -88,6 +88,14 @@ var Logic = (function () {
     var dt = new Date(utc(iso) + n * 86400000);
     return isoFromParts(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
   }
+  /** Saturday and Sunday become the Monday after; other days (and a blank) stay. */
+  function workday(iso) {
+    if (!isISODate(iso)) return iso;
+    var d = new Date(utc(iso)).getUTCDay();
+    return d === 6 ? addDays(iso, 2) : d === 0 ? addDays(iso, 1) : iso;
+  }
+  /** Follow-up date n days after iso, never on a weekend. */
+  function followUpDate(iso, n) { return workday(addDays(iso, n)); }
   /** Same day n months later; the 31st becomes the last day of a shorter month. */
   function addMonths(iso, n) {
     var p = iso.split('-'), m = +p[1] - 1 + n, y = +p[0] + Math.floor(m / 12);
@@ -338,15 +346,20 @@ var Logic = (function () {
     return !!c && (settings.company_income_types || []).indexOf(c.income_type) !== -1;
   }
 
+  /** Documents are not collected yet in the first two stages, so their checklist stays hidden there. */
+  function docsApply(c) { return !/^(new lead|follow[ -]?up)$/i.test(trim(c.stage)); }
+  function missingDocs(c, settings) {
+    var done = parseJSON(c.docs_status, {});
+    return ((settings.doc_checklists || {})[c.income_type] || []).filter(function (d) { return !done[d]; });
+  }
+
   function missingInfo(c, settings) {
     var fields = [];
     if (!trim(c.ic_number)) fields.push('IC');
     if (!trim(c.income_type)) fields.push('Income type');
     if (!trim(c.product)) fields.push('Product');
     if (hasCompany(c, settings) && !trim(c.company_name)) fields.push('Company name');
-    var docsDone = parseJSON(c.docs_status, {});
-    var list = (settings.doc_checklists || {})[c.income_type] || [];
-    var docs = list.filter(function (d) { return !docsDone[d]; });
+    var docs = docsApply(c) ? missingDocs(c, settings) : [];
     return { fields: fields, docs: docs, count: fields.length + docs.length };
   }
 
@@ -456,11 +469,10 @@ var Logic = (function () {
   /** Fills {nickname} {full_name} {missing_docs} {my_name} {company}. Unknown {tags} are left as typed. */
   function fillTemplate(body, c, settings) {
     c = c || {};
-    var miss = missingInfo(c, settings);
     var vars = {
       nickname: trim(c.nickname) || trim(c.full_name),
       full_name: trim(c.full_name) || trim(c.nickname),
-      missing_docs: miss.docs.map(function (d) { return '- ' + d; }).join('\n'),
+      missing_docs: missingDocs(c, settings).map(function (d) { return '- ' + d; }).join('\n'),
       my_name: settings.profile_name || '',
       company: settings.company || ''
     };
@@ -968,6 +980,8 @@ var Logic = (function () {
     parseJSON: parseJSON,
     isISODate: isISODate,
     addDays: addDays,
+    workday: workday,
+    followUpDate: followUpDate,
     daysBetween: daysBetween,
     fmtDMY: fmtDMY,
     monthsBetween: monthsBetween,
@@ -996,6 +1010,7 @@ var Logic = (function () {
     dailyDigest: dailyDigest,
     addUnsuccessfulGroup: addUnsuccessfulGroup,
     missingInfo: missingInfo,
+    docsApply: docsApply,
     hasCompany: hasCompany
   };
 })();
