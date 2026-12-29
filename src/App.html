@@ -505,7 +505,7 @@
   var TITLES = { home: 'Home', list: 'Customers', add: 'Add Customer', detail: 'Customer', edit: 'Edit Customer', stats: 'Stats', settings: 'Settings', wizard: 'Welcome',
     queue: 'Follow-up Queue', templates: 'WhatsApp Templates', template: 'Edit Template',
     tools: 'Tools', tool: 'Tools', set: 'Settings', csv: 'Import Google Contacts', backup: 'Backup & Restore' };
-  var TOP_LEVEL = ['home', 'list', 'stats', 'tools']; // the bottom bar; Settings (top right) and Add (round button) get a back button
+  var TOP_LEVEL = ['home', 'list', 'stats', 'tools']; // the tabs in the bottom bar; Settings (top right) and Add (+ in the middle) get a back button
 
   // The app keeps its own page stack: history.back() inside the Apps Script
   // iframe often does nothing on phones (home-screen app, after a reload).
@@ -545,9 +545,11 @@
       if (!e.state || !e.state.view || !S.settings) return;
       if (askLeave(goBack)) { google.script.history.push({ view: S.view, params: S.params }, {}, ''); return; } // the phone's back button: stay here until answered
       if (NAV.length > 1) NAV.pop();
+      var from = S.view, before = headHeight();
       S.view = e.state.view;
       S.params = e.state.params || {};
       render();
+      if ((from === 'add' || from === 'settings') && S.view !== from && !still()) glideIn(from, S.view, before);
     });
   } catch (e) {}
 
@@ -571,7 +573,7 @@
     render();
     window.scrollTo(0, 0);
   }
-  $back.addEventListener('click', goBack);
+  $back.addEventListener('click', function () { glideBack(); });
 
   // Swipe sideways to change page. The page follows your finger, then slides out and the next one slides in.
   //  Home / Customers / Stats / Tools -> next or previous tab;  other pages -> swipe right = back.
@@ -632,21 +634,126 @@
   }, { passive: true });
   document.addEventListener('touchcancel', function () { if (sw && sw.lock === 'x') moveTo(0, 220); sw = null; }, { passive: true });
   var $setBtn = document.getElementById('setBtn'), $fab = document.getElementById('fab');
-  $setBtn.addEventListener('click', function () { if (S.view !== 'settings') go('settings'); });
-  $fab.addEventListener('click', function () { go('add'); });
+  $setBtn.addEventListener('click', function () { if (S.view !== 'settings') glide('settings'); });
+  $fab.addEventListener('click', function () { if (S.view === 'add') glideBack(); else glide('add'); });
   var SETTINGS_VIEWS = ['settings', 'set', 'templates', 'template', 'csv', 'backup'];
+  function dueBadge(n) {
+    var b = document.getElementById('dueBadge');
+    b.hidden = !n; b.textContent = n > 99 ? '99+' : n;
+  }
   function updateChrome() {
     var v = S.view;
     $setBtn.hidden = v === 'wizard';
     $setBtn.classList.toggle('active', SETTINGS_VIEWS.indexOf(v) !== -1);
-    $fab.hidden = TOP_LEVEL.indexOf(v) === -1 || (v === 'list' && !!S.picking);
+    $fab.classList.toggle('open', v === 'add');
+    $fab.setAttribute('aria-label', v === 'add' ? 'Close' : 'Add customer');
+    if (S.settings && S.customers) dueBadge(L.dashboard(S.customers, S.deals, S.settings, today()).due.length);
   }
   $tabbar.addEventListener('click', function (e) {
     var b = e.target.closest('button[data-view]');
-    if (b) go(b.getAttribute('data-view'));
+    if (b) glide(b.getAttribute('data-view'));
   });
 
-  // Scrolling down tucks away the top bar, tab bar and + button; scrolling up (or reaching the top) brings them back.
+  // The mark behind the current tab. It slides to the next one, or fades out on pages that are not a tab.
+  var $pill = document.getElementById('pill');
+  function placePill(view) {
+    var b = $tabbar.querySelector('[data-view="' + view + '"]');
+    if (!b || !b.offsetWidth) { $pill.style.opacity = 0; return; }
+    var show = $pill.style.opacity !== '1';
+    if (show) $pill.style.transition = 'opacity .2s'; // appears in place, does not fly in
+    $pill.style.width = b.offsetWidth + 'px';
+    $pill.style.transform = 'translateX(' + b.offsetLeft + 'px)';
+    $pill.style.opacity = 1;
+    if (show) { void $pill.offsetWidth; $pill.style.transition = ''; }
+  }
+  window.addEventListener('resize', function () { placePill(S.view); });
+
+  // Changing tab: the old page fades out a little to the side, the new one glides in from the side you are going to.
+  // The black header does not blink: it slides to the height the new page needs.
+  var OUT = 90, IN = 300, glideTo = null, glideEnd = null;
+  var firstRows = Infinity, addRest = null; // a long customer list: 30 now, the rest once the page has stopped moving
+  function pageParts() {
+    var head = $app.querySelector('.dark-head'), list = head ? [].concat([].slice.call(head.children), [].slice.call(head.parentNode.children)) : [].slice.call($app.children);
+    return ($pageHead.hidden ? [] : [$pageHead]).concat(list.filter(function (x) { return x !== head; }));
+  }
+  function headHeight() {
+    var head = $app.querySelector('.dark-head'), top = document.getElementById('topbar').getBoundingClientRect().bottom;
+    return head ? Math.min(Math.max(0, head.getBoundingClientRect().bottom - top), window.innerHeight) : 0;
+  }
+  // Which way the new page comes from: [x, y]. Add rises from below and sinks again; Settings comes from the right and goes back there.
+  function wayTo(from, to) {
+    if (to === 'add') return [0, 1];
+    if (from === 'add') return [0, -1];
+    if (to === 'settings') return [1, 0];
+    var a = TOP_LEVEL.indexOf(from), b = TOP_LEVEL.indexOf(to);
+    return [a === -1 || (b !== -1 && b < a) ? -1 : 1, 0];
+  }
+  function slide(way, px) { return 'translate3d(' + way[0] * px + 'px,' + way[1] * px + 'px,0)'; }
+  // The bar and the gear answer the tap at once, before the page has changed.
+  function markChrome(view) {
+    placePill(view);
+    Array.prototype.forEach.call($tabbar.querySelectorAll('[data-view]'), function (x) { x.classList.toggle('active', x.getAttribute('data-view') === view); });
+    $setBtn.classList.toggle('active', SETTINGS_VIEWS.indexOf(view) !== -1);
+    $fab.classList.toggle('open', view === 'add');
+    $fab.setAttribute('aria-label', view === 'add' ? 'Close' : 'Add customer');
+  }
+  function still() { return !$app.animate || matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  var glideAct = null;
+  /** Goes to a page with the glide. act = how to get there, when it is not simply go(view). */
+  function glide(view, act) {
+    if (glideTo) { glideTo = view; glideAct = act; markChrome(view); return; } // tapped again while leaving: go to the last one
+    var from = S.view;
+    if (from === view || still() || document.querySelector('.modal') || (from === 'edit' && S.edits[S.params.id])) { if (act) act(); else go(view); return; }
+    addRest = null; // leaving: no need to draw the rest of the list
+    if (glideEnd) glideEnd();
+    glideTo = view; glideAct = act;
+    markChrome(view);
+    var before = headHeight(), out = pageParts().map(function (x) {
+      return x.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: slide(wayTo(from, view), -14) }], { duration: OUT, easing: 'ease-in', fill: 'forwards' });
+    });
+    setTimeout(function () {
+      var to = glideTo, how = glideAct;
+      glideTo = glideAct = null;
+      out.forEach(function (x) { x.cancel(); });
+      if (S.view !== from) return; // something else changed the page meanwhile (the phone's back button)
+      if (to === from) { render(); return; }
+      firstRows = 30;
+      try { if (how) how(); else go(to); } finally { firstRows = Infinity; }
+      if (S.view === to) glideIn(from, to, before);
+    }, OUT);
+  }
+  function glideIn(from, to, before) {
+    if (glideEnd) glideEnd();
+    var after = headHeight(), tall = Math.max(before, after), curtain = document.createElement('div'), root = document.documentElement, way = wayTo(from, to);
+    root.classList.add('moving');
+    curtain.id = 'curtain';
+    curtain.style.top = document.getElementById('topbar').getBoundingClientRect().bottom - 1 + 'px';
+    curtain.style.height = tall + 1 + 'px';
+    document.body.appendChild(curtain);
+    var ease = 'cubic-bezier(.2,.8,.2,1)';
+    var runs = [curtain.animate([{ transform: 'translateY(' + (before - tall) + 'px)' }, { transform: 'translateY(' + (after - tall) + 'px)' }], { duration: IN, easing: ease, fill: 'both' })];
+    pageParts().forEach(function (x, i) {
+      runs.push(x.animate([{ opacity: 0, transform: slide(way, way[1] > 0 ? 44 : 26) }, { opacity: 1, transform: 'none' }], { duration: IN, delay: Math.min(i, 6) * 16, easing: ease, fill: 'backwards' }));
+    });
+    var ico = $tabbar.querySelector('[data-view="' + to + '"] .ico');
+    if (ico) ico.animate([{ transform: 'scale(.82)' }, { transform: 'scale(1.1)', offset: .55 }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
+    var timer = setTimeout(function () { glideEnd(); }, IN + 110);
+    glideEnd = function () {
+      clearTimeout(timer);
+      glideEnd = null;
+      runs.forEach(function (x) { x.cancel(); });
+      root.classList.remove('moving');
+      curtain.remove();
+      if (addRest) addRest();
+    };
+  }
+  /** Back out of Add or Settings the way it came. Other pages go back as before. */
+  function glideBack() {
+    if (S.view !== 'add' && S.view !== 'settings') { goBack(); return; }
+    glide(NAV.length > 1 ? NAV[NAV.length - 2].view : parentOf(S.view, S.params || {}).view, goBack);
+  }
+
+  // Scrolling down tucks away the top bar and the bottom bar; scrolling up (or reaching the top) brings them back.
   var barsLastY = window.scrollY, barsRun = 0;
   function setBars(show) { document.body.classList.toggle('bars-hidden', !show); barsRun = 0; }
   window.addEventListener('scroll', function () {
@@ -675,6 +782,7 @@
     Array.prototype.forEach.call($tabbar.querySelectorAll('button'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-view') === v);
     });
+    placePill(v);
     ({ wizard: viewWizard, home: viewHome, list: viewList, add: viewAdd, detail: viewDetail, edit: viewEdit,
        stats: viewStats, settings: viewSettings, queue: viewQueue, templates: viewTemplates, template: viewTemplate,
        tools: viewTools, tool: viewTool, set: viewSetPage, csv: viewCsv, backup: viewBackup })[v]();
@@ -836,6 +944,7 @@
 
   function viewHome() {
     var t = today(), d = L.dashboard(S.customers, S.deals, S.settings, t);
+    dueBadge(d.due.length);
     var week = L.weekPlan(S.customers, S.settings, t);
     var day = week.filter(function (x) { return x.date === S.homeDay; })[0] || week[0], isToday = day === week[0];
 
@@ -2059,6 +2168,7 @@
 
     var results = document.getElementById('results'), strip = document.getElementById('lStages');
     function draw() {
+      addRest = null;
       var any = filteredCustomers(true), list = any.filter(function (c) { return inStage(c, f.stage); });
       Array.prototype.forEach.call(strip.children, function (b) {
         var v = b.getAttribute('data-stage'), k = any.filter(function (c) { return inStage(c, v); }).length;
@@ -2070,7 +2180,14 @@
         ? '<div class="empty">No customers yet.<br><br><button class="btn accent" id="lAdd">+ Add your first customer</button></div>'
         : '<div class="count">' + list.length + ' of ' + S.customers.length + ' customers' +
           (f.group ? '<button class="group-chip" id="lGroup">' + (f.group === 'stuck' ? 'Stuck: 14+ days in one stage' : 'Close to closing') + '<span aria-label="Show everyone">✕</span></button>' : '') + '</div>' +
-          (list.length ? list.map(customerCard).join('') : '<div class="empty">No match.</div>');
+          (list.length ? list.slice(0, firstRows).map(customerCard).join('') : '<div class="empty">No match.</div>');
+      if (list.length > firstRows) {
+        var n = firstRows;
+        addRest = function () {
+          addRest = null;
+          if (results.isConnected) results.insertAdjacentHTML('beforeend', list.slice(n).map(customerCard).join(''));
+        };
+      }
       var a = document.getElementById('lAdd');
       if (a) a.onclick = function () { go('add'); };
       var gr = document.getElementById('lGroup');

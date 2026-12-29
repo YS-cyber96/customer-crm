@@ -20,12 +20,13 @@
   <main id="app"><div class="loading">Loading…</div></main>
 
   <nav id="tabbar" hidden>
-    <button data-view="home"><span class="ico">&#8962;</span>Home</button>
-    <button data-view="list"><span class="ico">&#9776;</span>Customers</button>
-    <button data-view="stats"><span class="ico">&#9636;</span>Stats</button>
-    <button data-view="tools"><span class="ico"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8.5 6.5h7v3h-7zM8.5 13h.01M12 13h.01M15.5 13h.01M8.5 17h.01M12 17h.01M15.5 17h.01"/></svg></span>Tools</button>
+    <span id="pill" aria-hidden="true"></span>
+    <button data-view="home"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg><span id="dueBadge" hidden></span></span>Home</button>
+    <button data-view="list"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M15.5 4.8a3.5 3.5 0 0 1 0 6.4M17.5 14.9c2.1.7 3.5 2.6 3.5 5.1"/></svg></span>Customers</button>
+    <button id="fab" aria-label="Add customer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button data-view="stats"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg></span>Stats</button>
+    <button data-view="tools"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8.5 6.5h7v3h-7zM8.5 13h.01M12 13h.01M15.5 13h.01M8.5 17h.01M12 17h.01M15.5 17h.01"/></svg></span>Tools</button>
   </nav>
-  <button id="fab" aria-label="Add customer" hidden>+</button>
 
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="busy" hidden><div class="spinner"></div></div>
