@@ -111,7 +111,7 @@
     history: {
       push: function (state) { history.pushState(state, ''); },
       replace: function (state) { history.replaceState(state, ''); },
-      setChangeHandler: function (fn) { window.addEventListener('popstate', function (e) { fn({ state: e.state }); }); }
+      setChangeHandler: function (fn) { window.addEventListener('popstate', function (e) { fn({ state: e.state, visual: e.hasUAVisualTransition }); }); }
     }
   };
 
