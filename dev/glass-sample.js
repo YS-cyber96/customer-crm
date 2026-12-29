@@ -29,13 +29,25 @@ const css = `
     [data-look="clear"] #tabbar { background: rgba(255,253,248,.4); -webkit-backdrop-filter: blur(9px) saturate(1.7); backdrop-filter: blur(9px) saturate(1.7); }
   }
   #tabbar button[data-view] { min-width: 0; height: 54px; min-height: 0; border-radius: 27px; color: #4a443a; font-size: 11.5px; font-weight: 600; letter-spacing: 0; }
-  #tabbar button[data-view].active { color: #6b4a0c; background: rgba(31,29,26,.1); }
+  #tabbar button[data-view].active { color: #6b4a0c; }
+  #tabbar button { position: relative; z-index: 1; transition: color .2s; }
+  #pill { position: absolute; z-index: 0; left: 0; top: 5px; bottom: 5px; border-radius: 27px; background: rgba(31,29,26,.1); opacity: 0;
+    transition: transform .38s cubic-bezier(.3,1.25,.5,1), width .38s cubic-bezier(.3,1.25,.5,1), opacity .2s; }
+  /* while a page changes: the black header is drawn by #curtain, which slides to its new height */
+  #curtain { position: fixed; left: 0; right: 0; z-index: 0; background: var(--black); border-radius: 0 0 22px 22px; pointer-events: none; }
+  html.moving main, html.moving .page-head { position: relative; z-index: 1; }
+  html.moving .dark-head { background: transparent; box-shadow: none; }
+  html.moving .searchbar { background: transparent; }
+  @media (min-width: 760px) { #curtain { border-radius: 0; } }
+  @media (prefers-reduced-motion: reduce) { #pill { transition: none; } }
   #tabbar button.active .ico { transform: none; }
   #tabbar .ico { position: relative; }
   #dueBadge { position: absolute; top: -5px; left: 14px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #c0392b; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
   #tabbar #fab { position: static; flex: none; width: 52px; height: 52px; min-height: 0; margin: 0 5px; padding: 0; border: 0; background: var(--gold); color: #2a1f08; box-shadow: none; transition: none; }
   @media (max-width: 350px) { #tabbar { width: calc(100% - 12px); padding: 4px; } #tabbar button[data-view] { font-size: 10.5px; } #tabbar #fab { width: 48px; height: 48px; margin: 0 2px; } }
   body.bars-hidden #tabbar { transform: translateY(calc(100% + 16px + env(safe-area-inset-bottom))); }
+  #tabbar #fab { transition: transform .15s; }
+  #tabbar #fab:active { transform: scale(.9); }
   body.bars-hidden #fab { transform: none; opacity: 1; pointer-events: auto; }
   body:not(.bars-hidden) .sticky-save, body:not(.bars-hidden) .pick-bar { bottom: calc(88px + env(safe-area-inset-bottom)); }
   body:not(.bars-hidden) #toast { bottom: calc(94px + env(safe-area-inset-bottom)); }
@@ -56,6 +68,82 @@ const guard = `<script>
     b.onclick = function () { i = (i + 1) % looks.length; document.body.setAttribute('data-look', looks[i][0]); b.textContent = 'Bar: ' + looks[i][1]; };
   })();
 </script>`;
+
+const motion = `
+  // The mark behind the current tab. It slides to the next one, or fades out on pages that are not a tab.
+  var $pill = document.getElementById('pill');
+  function placePill(view) {
+    var b = $tabbar.querySelector('[data-view="' + view + '"]');
+    if (!b || !b.offsetWidth) { $pill.style.opacity = 0; return; }
+    var show = $pill.style.opacity !== '1';
+    if (show) $pill.style.transition = 'opacity .2s'; // appears in place, does not fly in
+    $pill.style.width = b.offsetWidth + 'px';
+    $pill.style.transform = 'translateX(' + b.offsetLeft + 'px)';
+    $pill.style.opacity = 1;
+    if (show) { void $pill.offsetWidth; $pill.style.transition = ''; }
+  }
+  window.addEventListener('resize', function () { placePill(S.view); });
+
+  // Changing tab: the old page fades out a little to the side, the new one glides in from the side you are going to.
+  // The black header does not blink: it slides to the height the new page needs.
+  var OUT = 90, IN = 300, glideTo = null, glideEnd = null;
+  var firstRows = Infinity, addRest = null; // a long customer list: 30 now, the rest once the page has stopped moving
+  function pageParts() {
+    var head = $app.querySelector('.dark-head'), list = head ? [].concat([].slice.call(head.children), [].slice.call(head.parentNode.children)) : [].slice.call($app.children);
+    return ($pageHead.hidden ? [] : [$pageHead]).concat(list.filter(function (x) { return x !== head; }));
+  }
+  function headHeight() {
+    var head = $app.querySelector('.dark-head'), top = document.getElementById('topbar').getBoundingClientRect().bottom;
+    return head ? Math.min(Math.max(0, head.getBoundingClientRect().bottom - top), window.innerHeight) : 0;
+  }
+  function glide(view) {
+    if (glideTo) { glideTo = view; placePill(view); return; } // tapped again while leaving: go to the last one
+    var from = S.view, a = TOP_LEVEL.indexOf(from), b = TOP_LEVEL.indexOf(view);
+    if (a === -1 || a === b || (b === -1 && view !== 'add') || !$app.animate || document.querySelector('.modal') ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches) { go(view); return; }
+    if (glideEnd) glideEnd();
+    glideTo = view;
+    placePill(view);
+    Array.prototype.forEach.call($tabbar.querySelectorAll('[data-view]'), function (x) { x.classList.toggle('active', x.getAttribute('data-view') === view); });
+    var before = headHeight();
+    function shift(px, v) { return v === 'add' ? 'translate3d(0,' + Math.abs(px) + 'px,0)' : 'translate3d(' + (TOP_LEVEL.indexOf(v) > a ? px : -px) + 'px,0,0)'; }
+    var out = pageParts().map(function (x) {
+      return x.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: view === 'add' ? 'none' : shift(-14, view) }], { duration: OUT, easing: 'ease-in', fill: 'forwards' });
+    });
+    setTimeout(function () {
+      var to = glideTo;
+      glideTo = null;
+      out.forEach(function (x) { x.cancel(); });
+      if (S.view !== from) return; // something else changed the page meanwhile (the phone's back button)
+      if (to === from) { render(); return; }
+      firstRows = 30;
+      try { go(to); } finally { firstRows = Infinity; }
+      if (S.view !== to) return;
+      var after = headHeight(), tall = Math.max(before, after), curtain = document.createElement('div'), root = document.documentElement;
+      root.classList.add('moving');
+      curtain.id = 'curtain';
+      curtain.style.top = document.getElementById('topbar').getBoundingClientRect().bottom - 1 + 'px';
+      curtain.style.height = tall + 1 + 'px';
+      document.body.appendChild(curtain);
+      var ease = 'cubic-bezier(.2,.8,.2,1)';
+      var runs = [curtain.animate([{ transform: 'translateY(' + (before - tall) + 'px)' }, { transform: 'translateY(' + (after - tall) + 'px)' }], { duration: IN, easing: ease, fill: 'both' })];
+      pageParts().forEach(function (x, i) {
+        runs.push(x.animate([{ opacity: 0, transform: shift(26, to) }, { opacity: 1, transform: 'none' }], { duration: IN, delay: Math.min(i, 6) * 16, easing: ease, fill: 'backwards' }));
+      });
+      var ico = $tabbar.querySelector('[data-view="' + to + '"] .ico');
+      if (ico) ico.animate([{ transform: 'scale(.82)' }, { transform: 'scale(1.1)', offset: .55 }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
+      var timer = setTimeout(function () { glideEnd(); }, IN + 110);
+      glideEnd = function () {
+        clearTimeout(timer);
+        glideEnd = null;
+        runs.forEach(function (x) { x.cancel(); });
+        root.classList.remove('moving');
+        curtain.remove();
+        if (addRest) addRest();
+      };
+    }, OUT);
+  }
+`;
 
 async function seed() {
   const store = {}, ctx = { SAMPLE_STORE: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }, Intl, Date, Math, JSON, Object, Array, String, Number, setTimeout: f => setTimeout(f, 0), console, Promise };
@@ -98,6 +186,12 @@ seed().then(({ data, key, today }) => {
   app = once(app, '  function updateChrome() {', "  function dueBadge(n) {\n    var b = document.getElementById('dueBadge');\n    b.hidden = !n; b.textContent = n > 99 ? '99+' : n;\n  }\n  function updateChrome() {");
   app = once(app, "$fab.addEventListener('click', function () { go('add'); });", "$fab.addEventListener('click', function () { if (S.view !== 'add') go('add'); });");
   app = once(app, "    var week = L.weekPlan(S.customers, S.settings, t);", "    dueBadge(d.due.length);\n    var week = L.weekPlan(S.customers, S.settings, t);");
+  app = once(app, "    ({ wizard: viewWizard,", "    placePill(v);\n    ({ wizard: viewWizard,");
+  app = once(app, "    if (b) go(b.getAttribute('data-view'));\n  });", "    if (b) glide(b.getAttribute('data-view'));\n  });\n" + motion);
+  app = once(app, "    function draw() {\n      var any = filteredCustomers(true)", "    function draw() {\n      addRest = null;\n      var any = filteredCustomers(true)");
+  app = once(app, "(list.length ? list.map(customerCard).join('') :", "(list.length ? list.slice(0, firstRows).map(customerCard).join('') :");
+  app = once(app, "      var a = document.getElementById('lAdd');\n", "      if (list.length > firstRows) {\n        var n = firstRows;\n        addRest = function () {\n          addRest = null;\n          if (results.isConnected) results.insertAdjacentHTML('beforeend', list.slice(n).map(customerCard).join(''));\n        };\n      }\n      var a = document.getElementById('lAdd');\n");
+  app = once(app, "if (S.view !== 'add') go('add');", "if (S.view !== 'add') glide('add');");
   const parts = { Styles: read('src', 'Styles.html').replace(/<\/style>\s*$/, () => css), Logo: read('src', 'Logo.html'), App: app, LogicClient: start + read('src', 'LogicClient.html') + '<script>\n' + mock + '\n</script>' };
   let page = read('src', 'Index.html').replace(/<\?!=\s*include_\('(\w+)'\)\s*\?>/g, (_, n) => parts[n]);
   page = once(page, '<base target="_top">', '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n  <title>LeadBook sample</title>\n  <meta name="robots" content="noindex">\n  <link rel="icon" href="icon-192.png">');
@@ -105,7 +199,7 @@ seed().then(({ data, key, today }) => {
   page = once(page, '<button id="setBtn"', '<button id="lookBtn">Bar: Glass</button>\n    <button id="setBtn"');
   page = once(page, '<body>', '<body data-look="glass">');
   page = once(page, '  <button id="fab" aria-label="Add customer" hidden>+</button>\n', '');
-  page = page.replace(/<nav id="tabbar" hidden>[\s\S]*?<\/nav>/, () => '<nav id="tabbar" hidden>' + tab('home', 'Home') + tab('list', 'Customers') + '<button id="fab" aria-label="Add customer">' + ICON.add + '</button>' + tab('stats', 'Stats') + tab('tools', 'Tools') + '</nav>');
+  page = page.replace(/<nav id="tabbar" hidden>[\s\S]*?<\/nav>/, () => '<nav id="tabbar" hidden><span id="pill" aria-hidden="true"></span>' + tab('home', 'Home') + tab('list', 'Customers') + '<button id="fab" aria-label="Add customer">' + ICON.add + '</button>' + tab('stats', 'Stats') + tab('tools', 'Tools') + '</nav>');
   page = once(page, '</body>', guard + '\n</body>');
   if (/localStorage|serviceWorker|script\.google\.com|<\?/.test(page.replace(/<!--[\s\S]*?-->/g, ''))) console.log('CHECK: page mentions real storage or server:', page.match(/.{40}(localStorage|serviceWorker|script\.google\.com|<\?).{40}/g));
   fs.writeFileSync(path.join(root, 'docs', 'glass-test.html'), page);
