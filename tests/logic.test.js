@@ -400,8 +400,33 @@ test('weekPlan: today holds overdue, later days by date, final stages only by co
   assert.equal(w[1].items[0].again, true);
 });
 
-test('monthTotals: last n months, oldest first, over the new year', () => {
-  const d = (closed_date, commission_amount) => ({ closed_date, commission_amount });
-  assert.deepEqual(L.monthTotals([d('2026-12-31', 100.1), d('2026-12-01', '200.2'), d('2027-01-31', 50), d('2026-10-31', 9)], '2027-01-31', 3),
-    [{ month: '2026-11', commission: 0 }, { month: '2026-12', commission: 300.3 }, { month: '2027-01', commission: 50 }]);
+test('followedUp: customers per day; notes and bare stage changes do not count', () => {
+  const x = (customer_id, date, note, a = 'A', b = 'A', kind) => ({ customer_id, date: date + ' 10:00:00', note, stage_before: a, stage_after: b, kind });
+  const r = L.followedUp([{ id: '1' }, { id: '2' }, { id: '3', last_contact_date: '2027-01-02' }], [
+    x('1', '2027-01-01', 'called'), x('1', '2027-01-01', 'again'), x('2', '2027-01-01', ''), x('1', '2027-01-02', 'memo', 'A', 'A', 'note'),
+    x('2', '2027-01-02', '', 'A', 'B'), x('gone', '2027-01-02', 'called'), x('1', '2026-12-30', 'too old')], '2027-01-02', 3, ['2']);
+  assert.deepEqual(r, [{ date: '2026-12-31', ids: [] }, { date: '2027-01-01', ids: ['1', '2'] }, { date: '2027-01-02', ids: ['3', '2'] }]);
+});
+
+test('stuckDays: 14 days in a stage, longer for stages with a longer wait, never for finished customers', () => {
+  const s = Object.assign(L.defaultSettings(), { stages: ['New Lead', 'Processing', 'Approved', 'Closed'], final_stages: ['Closed'] });
+  const c = (id, stage, created) => ({ id, stage, created_at: created + ' 09:00:00' });
+  const r = L.stuckDays([c('a', 'New Lead', '2027-01-01'), c('b', 'New Lead', '2027-01-02'), c('c', 'Processing', '2026-12-25'), c('d', 'Processing', '2026-12-16'),
+    c('e', 'Closed', '2026-01-01'), c('f', 'Approved', '2026-01-01')], [{ customer_id: 'f', date: '2027-01-10 08:00:00', stage_before: 'Processing', stage_after: 'Approved' },
+    { customer_id: 'a', date: '2027-01-14 08:00:00', note: 'talked', stage_before: 'New Lead', stage_after: 'New Lead' }], s, '2027-01-15');
+  assert.deepEqual(r, { a: 14, d: 30 });
+});
+
+test('worthACall: close first, then stuck, then no date; leaves out recent, planned, no phone and finished', () => {
+  const s = L.defaultSettings(), t = '2027-01-15'; // a Friday
+  const c = (id, stage, o) => Object.assign({ id, stage, phone: '1', created_at: '2026-11-01 09:00:00', last_contact_date: '2027-01-01', next_followup_date: '2027-01-25' }, o);
+  const moved = { created_at: '2027-01-05 09:00:00' };
+  const all = [c('nodate', 'Follow Up', { ...moved, next_followup_date: '' }), c('stuck', 'Pending Document'), c('close', 'Approved'), c('older', 'Pending Submission', { last_contact_date: '2026-12-20' }),
+    c('recent', 'Approved', { last_contact_date: '2027-01-10' }), c('monday', 'Approved', { next_followup_date: '2027-01-18' }), c('nophone', 'Approved', { phone: '' }),
+    c('closed', 'Closed', { next_followup_date: '' }), c('fine', 'Follow Up', moved)];
+  assert.deepEqual(L.worthACall(all, [], s, t, 9).map(x => x.customer.id + ':' + x.why), ['older:close', 'close:close', 'stuck:stuck', 'nodate:nodate']);
+  assert.equal(L.worthACall(all, [], s, t, 3).length, 3);
+  assert.deepEqual(L.nextPlanned(all, s, t), { date: '2027-01-18', count: 1 });
+  assert.equal(L.nextPlanned([], s, t), null);
+  assert.equal(L.isClose('Second', { stages: ['First', 'Second', 'Closed'], final_stages: ['Closed'] }), true);
 });

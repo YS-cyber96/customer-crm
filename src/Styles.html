@@ -403,17 +403,22 @@
   .dark-head { background: var(--black); color: #f6f1e7; margin: -14px -14px 14px; padding: 8px 16px 18px; border-radius: 0 0 22px 22px; }
   .page-head[hidden] + main { padding-top: 14px; }
   .hi { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: #b3aa99; }
-  .money { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; width: 100%; margin-top: 12px; padding: 0; border: 0;
-    background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-  .money-l { min-width: 0; }
-  .money-l > span { display: block; font-size: 12.5px; line-height: 1.5; color: #b3aa99; }
-  .money-l > b { display: block; font-family: var(--font-display); font-size: 33px; line-height: 1.2; color: var(--gold); font-variant-numeric: lining-nums; overflow-wrap: anywhere; }
-  .money-l .up { color: #8fd6b4; }
-  .bars { flex: none; display: flex; align-items: flex-end; gap: 6px; }
-  .bars > span { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; line-height: 1; color: #b3aa99; width: 13px; }
-  .bars i { display: block; width: 12px; border-radius: 3px; background: #5b5140; }
-  .bars > span:last-child { color: var(--gold); }
-  .bars > span:last-child i { background: var(--gold); }
+  .prog { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin-top: 12px; }
+  .prog-l { min-width: 0; }
+  .prog-l > span { display: block; font-size: 13px; line-height: 1.5; color: #b3aa99; }
+  .prog-l > b { display: block; font-family: var(--font-display); font-size: 32px; line-height: 1.25; color: var(--gold); font-variant-numeric: lining-nums; }
+  .prog-l .late { color: #ffa89c; }
+  .bars-box { flex: none; font-size: 11px; line-height: 1; text-align: center; color: #b3aa99; }
+  .bars { display: flex; align-items: flex-end; justify-content: center; gap: 5px; height: 44px; margin-bottom: 6px; }
+  .bars i { display: block; width: 9px; border-radius: 3px; background: #5b5140; }
+  .bars i:last-child { background: var(--gold); }
+  .prog-bar { height: 6px; margin-top: 12px; border-radius: 3px; background: #2b2823; overflow: hidden; }
+  .prog-bar i { display: block; height: 100%; border-radius: 3px; background: var(--gold); }
+  .prog-links { display: flex; flex-wrap: wrap; gap: 0 22px; margin: 4px 0 -10px; }
+  .prog-links button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--gold); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  .prog-links button::after { content: ' ›'; }
+  .count .group-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; margin-left: 10px; padding: 0 12px; border: 0; border-radius: 18px;
+    background: var(--black); color: var(--gold); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
   .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin-top: 18px; }
   .week button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 70px; padding: 6px 0; border: 0; border-radius: 13px;
     background: #2b2823; color: #cfc6b4; font: inherit; font-size: 11.5px; line-height: 1.25; cursor: pointer; transition: background .15s, color .15s; }

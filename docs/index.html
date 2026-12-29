@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612291012">
-  <link rel="icon" href="icon-192.png?v=202612291012">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612291012">
+  <link rel="manifest" href="manifest.webmanifest?v=202612291049">
+  <link rel="icon" href="icon-192.png?v=202612291049">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612291049">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -417,17 +417,22 @@
   .dark-head { background: var(--black); color: #f6f1e7; margin: -14px -14px 14px; padding: 8px 16px 18px; border-radius: 0 0 22px 22px; }
   .page-head[hidden] + main { padding-top: 14px; }
   .hi { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: #b3aa99; }
-  .money { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; width: 100%; margin-top: 12px; padding: 0; border: 0;
-    background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-  .money-l { min-width: 0; }
-  .money-l > span { display: block; font-size: 12.5px; line-height: 1.5; color: #b3aa99; }
-  .money-l > b { display: block; font-family: var(--font-display); font-size: 33px; line-height: 1.2; color: var(--gold); font-variant-numeric: lining-nums; overflow-wrap: anywhere; }
-  .money-l .up { color: #8fd6b4; }
-  .bars { flex: none; display: flex; align-items: flex-end; gap: 6px; }
-  .bars > span { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; line-height: 1; color: #b3aa99; width: 13px; }
-  .bars i { display: block; width: 12px; border-radius: 3px; background: #5b5140; }
-  .bars > span:last-child { color: var(--gold); }
-  .bars > span:last-child i { background: var(--gold); }
+  .prog { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin-top: 12px; }
+  .prog-l { min-width: 0; }
+  .prog-l > span { display: block; font-size: 13px; line-height: 1.5; color: #b3aa99; }
+  .prog-l > b { display: block; font-family: var(--font-display); font-size: 32px; line-height: 1.25; color: var(--gold); font-variant-numeric: lining-nums; }
+  .prog-l .late { color: #ffa89c; }
+  .bars-box { flex: none; font-size: 11px; line-height: 1; text-align: center; color: #b3aa99; }
+  .bars { display: flex; align-items: flex-end; justify-content: center; gap: 5px; height: 44px; margin-bottom: 6px; }
+  .bars i { display: block; width: 9px; border-radius: 3px; background: #5b5140; }
+  .bars i:last-child { background: var(--gold); }
+  .prog-bar { height: 6px; margin-top: 12px; border-radius: 3px; background: #2b2823; overflow: hidden; }
+  .prog-bar i { display: block; height: 100%; border-radius: 3px; background: var(--gold); }
+  .prog-links { display: flex; flex-wrap: wrap; gap: 0 22px; margin: 4px 0 -10px; }
+  .prog-links button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--gold); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  .prog-links button::after { content: ' ›'; }
+  .count .group-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; margin-left: 10px; padding: 0 12px; border: 0; border-radius: 18px;
+    background: var(--black); color: var(--gold); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
   .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin-top: 18px; }
   .week button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 70px; padding: 6px 0; border: 0; border-radius: 13px;
     background: #2b2823; color: #cfc6b4; font: inherit; font-size: 11.5px; line-height: 1.25; cursor: pointer; transition: background .15s, color .15s; }
@@ -1221,15 +1226,74 @@ var Logic = (function () {
     });
     return days;
   }
-  /** Commission of the last n months, oldest first: [{ month: 'YYYY-MM', commission }] */
-  function monthTotals(deals, todayIso, n) {
-    var out = [], first = todayIso.slice(0, 8) + '01';
-    for (var i = n - 1; i >= 0; i--) out.push({ month: addMonths(first, -i).slice(0, 7), commission: 0 });
-    (deals || []).forEach(function (d) {
-      out.forEach(function (m) { if (String(d.closed_date || '').slice(0, 7) === m.month) m.commission += Number(d.commission_amount) || 0; });
+  /**
+   * Customers followed up on each of the last n days, oldest first: [{ date, ids }].
+   * Notes and stage changes without a note are not follow-ups. alsoToday = ids still being saved.
+   */
+  function followedUp(customers, followups, todayIso, n, alsoToday) {
+    var days = [], byDate = {};
+    for (var i = n - 1; i >= 0; i--) { var d = { date: addDays(todayIso, -i), ids: [] }; days.push(d); byDate[d.date] = d.ids; }
+    function add(date, id) { var l = byDate[String(date || '').slice(0, 10)]; if (l && l.indexOf(id) === -1) l.push(id); }
+    var there = {};
+    (customers || []).forEach(function (c) { there[c.id] = true; if (c.last_contact_date === todayIso) add(todayIso, c.id); });
+    (followups || []).forEach(function (x) {
+      if (there[x.customer_id] && x.kind !== 'note' && (trim(x.note) || x.stage_before === x.stage_after)) add(x.date, x.customer_id);
     });
-    out.forEach(function (m) { m.commission = Math.round(m.commission * 100) / 100; });
+    (alsoToday || []).forEach(function (id) { add(todayIso, id); });
+    return days;
+  }
+
+  var STUCK_DAYS = 14, REST_DAYS = 7;
+  /** Is this stage close to a deal? Approved and Submission stages; if there are none, the last working stage. */
+  function isClose(stage, settings) {
+    var work = settings.stages.filter(function (x) { return !isFinalStage(x, settings); });
+    var near = work.filter(function (x) { return /approved|submission/i.test(x); });
+    return (near.length ? near : work.slice(-1)).indexOf(stage) !== -1;
+  }
+  /** { customer id: days in the same stage } for customers who are stuck: 14 days, or longer in a stage with its own longer wait. */
+  function stuckDays(customers, followups, settings, todayIso) {
+    var since = {}, out = {};
+    (followups || []).forEach(function (x) {
+      var d = String(x.date || '').slice(0, 10);
+      if (x.stage_before !== x.stage_after && d > (since[x.customer_id] || '')) since[x.customer_id] = d;
+    });
+    (customers || []).forEach(function (c) {
+      var from = since[c.id] || String(c.created_at || '').slice(0, 10);
+      if (isFinalStage(c.stage, settings) || !isISODate(from)) return;
+      var n = daysBetween(from, todayIso);
+      if (n >= Math.max(STUCK_DAYS, stageDays(c.stage, settings) || 0)) out[c.id] = n;
+    });
     return out;
+  }
+  /**
+   * Up to max customers worth a call when nobody is due: close to a deal first, then stuck, then without a date.
+   * Left out: no phone, contacted in the last 7 days, or already planned for today or the next working day.
+   * Returns [{ customer, why: 'close' | 'stuck' | 'nodate', days }].
+   */
+  function worthACall(customers, followups, settings, todayIso, max) {
+    var stuck = stuckDays(customers, followups, settings, todayIso), soon = followUpDate(todayIso, 1);
+    var order = { close: 0, stuck: 1, nodate: 2 }, out = [];
+    function lastSeen(c) { return c.last_contact_date || String(c.created_at || '').slice(0, 10); }
+    (customers || []).forEach(function (c) {
+      if (!c.phone || isFinalStage(c.stage, settings)) return;
+      if (c.next_followup_date && c.next_followup_date <= soon) return;
+      if (isISODate(lastSeen(c)) && daysBetween(lastSeen(c), todayIso) < REST_DAYS) return;
+      var why = isClose(c.stage, settings) ? 'close' : stuck[c.id] ? 'stuck' : c.next_followup_date ? '' : 'nodate';
+      if (why) out.push({ customer: c, why: why, days: stuck[c.id] || 0 });
+    });
+    out.sort(function (a, b) { return order[a.why] - order[b.why] || (lastSeen(a.customer) < lastSeen(b.customer) ? -1 : 1); });
+    return out.slice(0, max);
+  }
+  /** The next day after today with follow-ups: { date, count }, or null. */
+  function nextPlanned(customers, settings, todayIso) {
+    var best = null;
+    (customers || []).forEach(function (c) {
+      var d = canContactAgain(c.stage, settings) ? c.contact_again_date : isFinalStage(c.stage, settings) ? '' : c.next_followup_date;
+      if (!d || d <= todayIso) return;
+      if (!best || d < best.date) best = { date: d, count: 1 };
+      else if (d === best.date) best.count++;
+    });
+    return best;
   }
   /** Is this ISO birthday on the given ISO day? 29 Feb birthdays count on 28 Feb in non-leap years. */
   function birthdayOn(birthday, dayIso) {
@@ -1816,7 +1880,11 @@ var Logic = (function () {
     birthdayOn: birthdayOn,
     dashboard: dashboard,
     weekPlan: weekPlan,
-    monthTotals: monthTotals,
+    followedUp: followedUp,
+    isClose: isClose,
+    stuckDays: stuckDays,
+    worthACall: worthACall,
+    nextPlanned: nextPlanned,
     fillTemplate: fillTemplate,
     waLink: waLink,
     fmtRM: fmtRM,
@@ -1885,7 +1953,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     draft: null,                // customer being added (survives tab switches): { line, parsed, typed }
     edits: {},                  // unsaved changes in Edit, by customer id (only the changed fields, see trackForm in renderForm)
     noteText: {},               // half-written timeline notes, by customer id
-    filters: { q: '', stage: '', product: '', income_type: '', lead_source: '', platform: '', missing: false }
+    filters: { q: '', stage: '', product: '', income_type: '', lead_source: '', platform: '', missing: false, group: '' } // group: 'close' | 'stuck' (from Home)
   };
   var $app = document.getElementById('app');
   var $title = document.getElementById('title');
@@ -2696,22 +2764,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   }
 
   // ------------------------------------------------------------ home (dashboard)
-  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  function monthName(ym) { return MONTHS[+ym.slice(5, 7) - 1]; }
   function weekday(iso) { return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(iso + 'T00:00:00Z').getUTCDay()]; }
 
   function viewHome() {
     var t = today(), d = L.dashboard(S.customers, S.deals, S.settings, t);
-    var week = L.weekPlan(S.customers, S.settings, t), months = L.monthTotals(S.deals, t, 6);
+    var week = L.weekPlan(S.customers, S.settings, t);
     var day = week.filter(function (x) { return x.date === S.homeDay; })[0] || week[0], isToday = day === week[0];
 
     function laterLabel(c) {
       var to = laterDate(c);
       return to === L.addDays(t, 1) ? 'Tomorrow' : weekday(to) === 'Mon' ? 'Monday' : '+1 day';
     }
-    // A customer line. Tapping it opens four buttons under it.
-    function row(c, sub, bday, right) {
-      var key = (bday ? 'b:' : '') + c.id, on = S.homeOpen === key; // a birthday can also be in the list above
+    // A customer line. Tapping it opens four buttons under it. pre keeps lines of the same customer in two lists apart.
+    function row(c, sub, bday, right, pre) {
+      var key = (bday ? 'b:' : pre || '') + c.id, on = S.homeOpen === key; // a birthday can also be in the list above
       function b(name, label, off) { return '<button' + act(name, c.id) + (off ? ' disabled' : '') + '>' + icon(name === 'whatsapp' ? 'wa' : name) + label + '</button>'; }
       return '<div class="due' + (on ? ' on' : '') + '"><div class="due-line"><button class="due-row" data-row="' + esc(key) + '" aria-expanded="' + on + '">' + avatar(c) +
         '<span class="due-main"><span class="name">' + esc(displayName(c)) + '</span><span class="due-sub">' + sub + '</span></span></button>' + (right || '') + '</div>' +
@@ -2719,11 +2785,30 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     }
     function about(c, extra) { return [c.product, c.stage].filter(Boolean).map(esc).concat(extra || []).join(' · '); }
 
+    // Today's progress. With nobody left to follow up, it offers up to 3 customers worth a call (optional, never overdue).
+    var past = L.followedUp(S.customers, S.followups, t, 7, Object.keys(FOCUS_SAVES));
+    var left = d.due.length, late = d.due.filter(function (x) { return x.overdue > 0; }).length;
+    var dueIds = d.due.map(function (x) { return x.customer.id; });
+    var done = past[6].ids.filter(function (id) { return dueIds.indexOf(id) === -1; }).length;
+    var picks = left ? [] : L.worthACall(S.customers.filter(function (c) { return !FOCUS_SAVES[c.id]; }), S.followups, S.settings, t, 3);
+    var noDate = d.noDate.filter(function (c) { return !picks.some(function (x) { return x.customer === c; }); }); // not twice on one screen
+    var soon = L.nextPlanned(S.customers, S.settings, t);
+    var soonText = soon ? 'Next: ' + soon.count + ' customer' + (soon.count > 1 ? 's' : '') + ', ' + (soon.date === L.addDays(t, 1) ? 'tomorrow' : whenText(soon.date)) : 'Nothing planned yet';
+    var head = left ? ['Today', done + ' of ' + (done + left) + ' done', late ? '<span class="late">' + late + ' overdue</span>' : 'Nobody overdue']
+      : done ? ['Today', done > 1 ? 'All ' + done + ' done' : '1 done', soonText]
+      : picks.length ? ['Nobody due today', picks.length + ' worth a call', 'Picked for you, optional'] : ['Nobody due today', 'All clear', soonText];
+    var nClose = S.customers.filter(function (c) { return L.isClose(c.stage, S.settings); }).length;
+    var nStuck = Object.keys(L.stuckDays(S.customers, S.followups, S.settings, t)).length;
+    var top = Math.max.apply(null, past.map(function (x) { return x.ids.length; }));
+
     var dueHtml = day.items.length
       ? day.items.map(function (x) {
           return row(x.customer, about(x.customer, (x.again ? ['Contact again'] : []).concat(x.overdue > 0 ? ['<b class="late">' + overdueText(x.overdue) + '</b>'] : [])));
         }).join('')
-      : '<div class="due-none">' + (isToday ? 'All caught up. Nothing due today.' : 'Nothing planned for this day.') + '</div>';
+      : isToday && picks.length ? picks.map(function (x) {
+          return row(x.customer, about(x.customer, [x.why === 'close' ? 'close to closing' : x.why === 'stuck' ? x.days + ' days in this stage' : 'no follow-up date']), false, '', 's:');
+        }).join('')
+      : '<div class="due-none">' + (isToday ? 'All caught up.' : 'Nothing planned for this day.') + '</div>';
     function bdays(list, when) {
       return list.map(function (c) {
         return row(c, '🎂 ' + when, true, c.phone ? '<button class="btn wa small-btn"' + act('birthday', c.id) + '>Wish</button>' : '');
@@ -2731,43 +2816,43 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     }
     var bHtml = bdays(d.birthdaysToday, 'Birthday today') + bdays(d.birthdaysTomorrow, 'Birthday tomorrow');
 
-    var now = months[5].commission, last = months[4], top = Math.max.apply(null, months.map(function (m) { return m.commission; }));
-    var compare = now > last.commission && last.commission > 0 ? '<span class="up">' + esc(L.fmtRM(now - last.commission)) + ' more than ' + monthName(last.month) + '</span>'
-      : monthName(last.month) + ': ' + esc(L.fmtRM(last.commission));
-    var leads = d.month.newLeads, deals = d.month.dealsClosed;
-
     $app.innerHTML = '<div id="home"><div class="dark-head">' +
       '<div class="hi"><span>Hello' + (S.settings.profile_name ? ', ' + esc(S.settings.profile_name) : '') + '</span><span>' + weekday(t) + ' ' + L.fmtDMY(t) + '</span></div>' +
-      '<button class="money" id="hMoney"><span class="money-l"><span class="lbl">Commission, ' + monthName(t) + '</span>' +
-      '<b>' + esc(L.fmtRM(now)) + '</b><span>' + compare + '</span>' +
-      '<span>' + leads + ' new lead' + (leads === 1 ? '' : 's') + ' · ' + deals + ' deal' + (deals === 1 ? '' : 's') + ' closed</span></span>' +
-      '<span class="bars" role="img" aria-label="Commission, last 6 months: ' + months.map(function (m) { return monthName(m.month) + ' ' + esc(L.fmtRM(m.commission)); }).join(', ') + '">' +
-      months.map(function (m) {
-        return '<span><i style="height:' + (top > 0 && m.commission > 0 ? Math.max(4, Math.round(m.commission / top * 54)) : 2) + 'px"></i>' + monthName(m.month).charAt(0) + '</span>';
-      }).join('') + '</span></button>' +
+      '<div class="prog" id="hProg"><div class="prog-l"><span>' + head[0] + '</span><b>' + head[1] + '</b><span>' + head[2] + '</span></div>' +
+      '<div class="bars-box" role="img" aria-label="Customers followed up, last 7 days: ' + past.map(function (x) { return weekday(x.date) + ' ' + x.ids.length; }).join(', ') + '"><div class="bars">' +
+      past.map(function (x) { return '<i style="height:' + (x.ids.length ? Math.max(5, Math.round(x.ids.length / top * 44)) : 2) + 'px"></i>'; }).join('') + '</div><span>Last 7 days</span></div></div>' +
+      (left || done ? '<div class="prog-bar"><i style="width:' + Math.round(done / (done + left) * 100) + '%"></i></div>' : '') +
+      (nClose || nStuck ? '<div class="prog-links">' + (nClose ? '<button data-group="close">' + nClose + ' close to closing</button>' : '') +
+        (nStuck ? '<button data-group="stuck">' + nStuck + ' stuck</button>' : '') + '</div>' : '') +
       '<div class="week" id="hWeek">' + week.map(function (x) {
         var n = x.items.length, late = x.items.some(function (i) { return i.overdue > 0; });
         return '<button data-day="' + x.date + '" aria-pressed="' + (x === day) + '" aria-label="' + weekday(x.date) + ' ' + L.fmtDMY(x.date) + ', ' + n + ' to follow up' + (late ? ', some overdue' : '') + '">' +
           weekday(x.date) + '<b>' + (+x.date.slice(8)) + '</b><span class="' + (n ? 'n' + (late ? ' late' : '') : '') + '">' + (n || '–') + '</span></button>';
       }).join('') + '</div></div>' +
 
-      queueButton(d.due) +
-      '<div class="section-title">' + (isToday ? 'Follow up today' : weekday(day.date) + ' ' + L.fmtDMY(day.date)) + ' (' + day.items.length + ')</div>' +
+      queueButton(d.due, picks, done) +
+      '<div class="section-title">' + (isToday && picks.length ? 'Worth a call' : isToday ? 'Follow up today' : weekday(day.date) + ' ' + L.fmtDMY(day.date)) + ' (' + (isToday && picks.length || day.items.length) + ')</div>' +
       '<div class="due-list" id="hDue">' + dueHtml + '</div>' +
       (isToday && bHtml ? '<div class="section-title">Birthdays</div><div class="due-list" id="hBday">' + bHtml + '</div>' : '') +
-      (isToday && d.noDate.length
-        ? '<div class="section-title">No follow-up date (' + d.noDate.length + ')</div>' +
+      (isToday && noDate.length
+        ? '<div class="section-title">No follow-up date (' + noDate.length + ')</div>' +
           '<div class="hint" style="margin:0 4px 2px">No reminder yet. Set a date so they are not forgotten.</div>' +
-          '<div class="due-list" id="hNoDate">' + d.noDate.slice(0, 5).map(function (c) { return row(c, about(c)); }).join('') +
-          (d.noDate.length > 5 ? '<div class="muted small" style="padding-top:8px">and ' + (d.noDate.length - 5) + ' more. Use Customers → Has missing info to work through them.</div>' : '') + '</div>'
+          '<div class="due-list" id="hNoDate">' + noDate.slice(0, 5).map(function (c) { return row(c, about(c)); }).join('') +
+          (noDate.length > 5 ? '<div class="muted small" style="padding-top:8px">and ' + (noDate.length - 5) + ' more. Use Customers → Has missing info to work through them.</div>' : '') + '</div>'
         : '') + '</div>';
 
     var qb = document.getElementById('hQueue');
     if (qb) qb.onclick = function () {
       if (queueLeft()) { go('queue'); return; }
-      startFocus(d.due.map(function (x) { return x.customer.id; }));
+      startFocus((left ? d.due : picks).map(function (x) { return x.customer.id; }), !left);
     };
-    document.getElementById('hMoney').onclick = function () { go('stats'); };
+    Array.prototype.forEach.call($app.querySelectorAll('[data-group]'), function (b) {
+      b.onclick = function () {
+        Object.assign(S.filters, { q: '', stage: '', product: '', income_type: '', lead_source: '', platform: '', missing: false, group: b.getAttribute('data-group') });
+        S.picking = null;
+        go('list');
+      };
+    });
     document.getElementById('hWeek').onclick = function (e) {
       var b = e.target.closest('[data-day]');
       if (!b) return;
@@ -2788,12 +2873,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
 
   /** Customers left in an unfinished message queue. */
   function queueLeft() { var q = S.queue; return q && !q.focus ? Math.max(0, q.ids.length - q.i) : 0; }
-  function queueButton(due) {
+  function queueButton(due, picks, done) {
     if (queueLeft()) return '<button class="btn accent block" id="hQueue" style="margin-bottom:12px">Continue message queue (' + queueLeft() + ' left)</button>';
-    if (!due.length) return '';
-    var late = due.filter(function (x) { return x.overdue > 0; }).length;
-    return '<button class="start" id="hQueue"><span class="stack">' + due.slice(0, 3).map(function (x) { return avatar(x.customer); }).join('') + '</span>' +
-      '<span class="start-t"><b>Start follow-ups</b><span>' + due.length + ' customer' + (due.length > 1 ? 's' : '') + (late ? ' · ' + late + ' overdue' : '') + '</span></span><span class="go" aria-hidden="true">→</span></button>';
+    var list = due.length ? due : picks, late = due.filter(function (x) { return x.overdue > 0; }).length, n = list.length;
+    if (!n) return '';
+    var title = due.length ? 'Start follow-ups' : done ? n + ' more worth a call' : 'Call them now';
+    var sub = due.length ? n + ' customer' + (n > 1 ? 's' : '') + (late ? ' · ' + late + ' overdue' : '') : done ? 'Only if you have time' : 'Optional, not counted as late';
+    return '<button class="start" id="hQueue"><span class="stack">' + list.slice(0, 3).map(function (x) { return avatar(x.customer); }).join('') + '</span>' +
+      '<span class="start-t"><b>' + title + '</b><span>' + sub + '</span></span><span class="go" aria-hidden="true">→</span></button>';
   }
 
   // ------------------------------------------------------------ closed deal form
@@ -3536,10 +3623,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   // Tapping a result shows the next customer at once; the save runs in the background. If it fails, that customer comes back.
   var FOCUS_SAVES = {}; // customer id -> true while saving
   function dateKey(c) { return isFinal(c.stage) ? 'contact_again_date' : 'next_followup_date'; }
-  function startFocus(ids) {
+  /** picked = customers worth a call: they are not due, so only a call made today takes them off the list. */
+  function startFocus(ids, picked) {
     ids = ids.filter(function (id) { return !FOCUS_SAVES[id]; });
     if (!ids.length) { toast('Still saving. Try again in a moment.'); return; }
-    S.queue = { focus: true, ids: ids, i: 0, done: 0, skipped: 0, note: '', wa: '', last: null };
+    S.queue = { focus: true, picked: !!picked, ids: ids, i: 0, done: 0, skipped: 0, note: '', wa: '', last: null };
     go('queue');
   }
   function whenText(iso) { return iso === L.addDays(today(), 1) ? 'Tomorrow' : weekday(iso) + ' ' + iso.slice(8) + '/' + iso.slice(5, 7); }
@@ -3587,19 +3675,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     // already handled on the customer page, or deleted: go past them
     for (; q.i < q.ids.length; q.i++) {
       c = byId(q.ids[q.i]);
-      if (c && c[dateKey(c)] && c[dateKey(c)] <= t) break;
+      if (c && (q.picked ? !isFinal(c.stage) && c.last_contact_date !== t : c[dateKey(c)] && c[dateKey(c)] <= t)) break;
       if (c) q.done++;
       q.note = q.wa = '';
     }
     var n = q.ids.length, saving = Object.keys(FOCUS_SAVES).length;
     if (q.i >= n) {
-      $app.innerHTML = '<div class="f-end" id="fEnd"><b>' + q.done + '</b><h2>' + (q.skipped ? 'done, ' + q.skipped + ' skipped' : 'All done for today') + '</h2>' +
+      $app.innerHTML = '<div class="f-end" id="fEnd"><b>' + q.done + '</b><h2>' + (q.skipped ? 'done, ' + q.skipped + ' skipped' : (q.picked ? 'called. Well done' : 'All done for today')) + '</h2>' +
         '<p>' + (saving ? 'Saving the last ' + (saving > 1 ? saving : 'one') + '…' : q.skipped ? 'Skipped customers are still on Home.' : 'Everything is saved.') + '</p>' +
         '<button class="btn accent block" id="fHome">Back to Home</button></div>';
       document.getElementById('fHome').onclick = function () { S.queue = null; go('home', {}, true); };
       return;
     }
-    var late = L.daysBetween(c[dateKey(c)], t), miss = L.missingInfo(c, S.settings), all = miss.fields.concat(miss.docs);
+    var late = c[dateKey(c)] ? L.daysBetween(c[dateKey(c)], t) : 0, miss = L.missingInfo(c, S.settings), all = miss.fields.concat(miss.docs);
     var last = S.followups.filter(function (x) { return x.customer_id === c.id && x.note; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; })[0];
     var d1 = L.followUpDate(t, 1), d3 = L.followUpDate(t, 3);
     function out(id, label, sub) { return '<button id="' + id + '"><b>' + label + '</b><span>' + sub + '</span></button>'; }
@@ -3608,7 +3696,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       '<div class="f-bar"><i style="width:' + Math.round((q.i + 1) / n * 100) + '%"></i></div>' +
       '<div class="f-card" id="fCard"><button class="f-who"' + act('open', c.id) + '>' + avatar(c) + '<span><b>' + esc(displayName(c)) + '</b><span>' +
       [c.product, c.stage].filter(Boolean).map(esc).join(' · ') + '</span></span><span aria-hidden="true">›</span></button>' +
-      '<div class="f-pills">' + (late > 0 ? '<span class="pill over">' + overdueText(late) + '</span>' : '') + (isFinal(c.stage) ? '<span class="pill">Contact again</span>' : '') + '</div>' +
+      '<div class="f-pills">' + (late > 0 ? '<span class="pill over">' + overdueText(late) + '</span>' : '') + (isFinal(c.stage) ? '<span class="pill">Contact again</span>' : '') +
+        (q.picked ? '<span class="pill">' + (c.next_followup_date ? 'Planned: ' + whenText(c.next_followup_date) : 'No follow-up date') + '</span>' : '') + '</div>' +
       (last ? '<div class="f-lbl">Last note · ' + esc(L.fmtDMY(last.date.slice(0, 10))) + '</div><p class="clamp">' + esc(last.note) + '</p>' : '') +
       (c.inquiry ? '<div class="f-lbl">Inquiry</div><p class="clamp">' + esc(c.inquiry) + '</p>' : '') +
       (all.length ? '<div class="f-lbl">Still missing</div><p>' + esc(all.join(', ')) + '</p>' : '') +
@@ -3804,6 +3893,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   }
   function filteredCustomers(anyStage) {
     var f = S.filters, q = f.q.trim().toLowerCase(), qDigits = q.replace(/\D/g, '');
+    var stuck = f.group === 'stuck' ? L.stuckDays(S.customers, S.followups, S.settings, today()) : null;
     return S.customers.filter(function (c) {
       if (q) {
         var hay = (c.full_name + ' ' + c.nickname + ' ' + (c.company_name || '') + (L.isUsername(c.phone) ? ' @' + c.phone : '')).toLowerCase();
@@ -3817,6 +3907,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       else if (f.income_type && c.income_type !== f.income_type) return false;
       if (f.lead_source && c.lead_source !== f.lead_source) return false;
       if (f.platform && c.platform !== f.platform) return false;
+      if (stuck && !stuck[c.id]) return false;
+      if (f.group === 'close' && !L.isClose(c.stage, S.settings)) return false;
       if (f.missing && L.missingInfo(c, S.settings).count === 0) return false;
       return true;
     }).sort(function (a, b) {
@@ -3882,10 +3974,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       });
       results.innerHTML = S.customers.length === 0
         ? '<div class="empty">No customers yet.<br><br><button class="btn accent" id="lAdd">+ Add your first customer</button></div>'
-        : '<div class="count">' + list.length + ' of ' + S.customers.length + ' customers</div>' +
+        : '<div class="count">' + list.length + ' of ' + S.customers.length + ' customers' +
+          (f.group ? '<button class="group-chip" id="lGroup">' + (f.group === 'stuck' ? 'Stuck: 14+ days in one stage' : 'Close to closing') + '<span aria-label="Show everyone">✕</span></button>' : '') + '</div>' +
           (list.length ? list.map(customerCard).join('') : '<div class="empty">No match.</div>');
       var a = document.getElementById('lAdd');
       if (a) a.onclick = function () { go('add'); };
+      var gr = document.getElementById('lGroup');
+      if (gr) gr.onclick = function () { f.group = ''; draw(); };
       var pc = document.getElementById('pickCount');
       if (pc) pc.textContent = S.picking.length + ' selected';
     }

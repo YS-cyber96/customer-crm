@@ -379,15 +379,74 @@ var Logic = (function () {
     });
     return days;
   }
-  /** Commission of the last n months, oldest first: [{ month: 'YYYY-MM', commission }] */
-  function monthTotals(deals, todayIso, n) {
-    var out = [], first = todayIso.slice(0, 8) + '01';
-    for (var i = n - 1; i >= 0; i--) out.push({ month: addMonths(first, -i).slice(0, 7), commission: 0 });
-    (deals || []).forEach(function (d) {
-      out.forEach(function (m) { if (String(d.closed_date || '').slice(0, 7) === m.month) m.commission += Number(d.commission_amount) || 0; });
+  /**
+   * Customers followed up on each of the last n days, oldest first: [{ date, ids }].
+   * Notes and stage changes without a note are not follow-ups. alsoToday = ids still being saved.
+   */
+  function followedUp(customers, followups, todayIso, n, alsoToday) {
+    var days = [], byDate = {};
+    for (var i = n - 1; i >= 0; i--) { var d = { date: addDays(todayIso, -i), ids: [] }; days.push(d); byDate[d.date] = d.ids; }
+    function add(date, id) { var l = byDate[String(date || '').slice(0, 10)]; if (l && l.indexOf(id) === -1) l.push(id); }
+    var there = {};
+    (customers || []).forEach(function (c) { there[c.id] = true; if (c.last_contact_date === todayIso) add(todayIso, c.id); });
+    (followups || []).forEach(function (x) {
+      if (there[x.customer_id] && x.kind !== 'note' && (trim(x.note) || x.stage_before === x.stage_after)) add(x.date, x.customer_id);
     });
-    out.forEach(function (m) { m.commission = Math.round(m.commission * 100) / 100; });
+    (alsoToday || []).forEach(function (id) { add(todayIso, id); });
+    return days;
+  }
+
+  var STUCK_DAYS = 14, REST_DAYS = 7;
+  /** Is this stage close to a deal? Approved and Submission stages; if there are none, the last working stage. */
+  function isClose(stage, settings) {
+    var work = settings.stages.filter(function (x) { return !isFinalStage(x, settings); });
+    var near = work.filter(function (x) { return /approved|submission/i.test(x); });
+    return (near.length ? near : work.slice(-1)).indexOf(stage) !== -1;
+  }
+  /** { customer id: days in the same stage } for customers who are stuck: 14 days, or longer in a stage with its own longer wait. */
+  function stuckDays(customers, followups, settings, todayIso) {
+    var since = {}, out = {};
+    (followups || []).forEach(function (x) {
+      var d = String(x.date || '').slice(0, 10);
+      if (x.stage_before !== x.stage_after && d > (since[x.customer_id] || '')) since[x.customer_id] = d;
+    });
+    (customers || []).forEach(function (c) {
+      var from = since[c.id] || String(c.created_at || '').slice(0, 10);
+      if (isFinalStage(c.stage, settings) || !isISODate(from)) return;
+      var n = daysBetween(from, todayIso);
+      if (n >= Math.max(STUCK_DAYS, stageDays(c.stage, settings) || 0)) out[c.id] = n;
+    });
     return out;
+  }
+  /**
+   * Up to max customers worth a call when nobody is due: close to a deal first, then stuck, then without a date.
+   * Left out: no phone, contacted in the last 7 days, or already planned for today or the next working day.
+   * Returns [{ customer, why: 'close' | 'stuck' | 'nodate', days }].
+   */
+  function worthACall(customers, followups, settings, todayIso, max) {
+    var stuck = stuckDays(customers, followups, settings, todayIso), soon = followUpDate(todayIso, 1);
+    var order = { close: 0, stuck: 1, nodate: 2 }, out = [];
+    function lastSeen(c) { return c.last_contact_date || String(c.created_at || '').slice(0, 10); }
+    (customers || []).forEach(function (c) {
+      if (!c.phone || isFinalStage(c.stage, settings)) return;
+      if (c.next_followup_date && c.next_followup_date <= soon) return;
+      if (isISODate(lastSeen(c)) && daysBetween(lastSeen(c), todayIso) < REST_DAYS) return;
+      var why = isClose(c.stage, settings) ? 'close' : stuck[c.id] ? 'stuck' : c.next_followup_date ? '' : 'nodate';
+      if (why) out.push({ customer: c, why: why, days: stuck[c.id] || 0 });
+    });
+    out.sort(function (a, b) { return order[a.why] - order[b.why] || (lastSeen(a.customer) < lastSeen(b.customer) ? -1 : 1); });
+    return out.slice(0, max);
+  }
+  /** The next day after today with follow-ups: { date, count }, or null. */
+  function nextPlanned(customers, settings, todayIso) {
+    var best = null;
+    (customers || []).forEach(function (c) {
+      var d = canContactAgain(c.stage, settings) ? c.contact_again_date : isFinalStage(c.stage, settings) ? '' : c.next_followup_date;
+      if (!d || d <= todayIso) return;
+      if (!best || d < best.date) best = { date: d, count: 1 };
+      else if (d === best.date) best.count++;
+    });
+    return best;
   }
   /** Is this ISO birthday on the given ISO day? 29 Feb birthdays count on 28 Feb in non-leap years. */
   function birthdayOn(birthday, dayIso) {
@@ -974,7 +1033,11 @@ var Logic = (function () {
     birthdayOn: birthdayOn,
     dashboard: dashboard,
     weekPlan: weekPlan,
-    monthTotals: monthTotals,
+    followedUp: followedUp,
+    isClose: isClose,
+    stuckDays: stuckDays,
+    worthACall: worthACall,
+    nextPlanned: nextPlanned,
     fillTemplate: fillTemplate,
     waLink: waLink,
     fmtRM: fmtRM,
