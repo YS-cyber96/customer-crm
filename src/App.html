@@ -11,7 +11,7 @@
     templates: [],
     followups: [],
     deals: [],
-    queue: null,                // Queue mode: { ids, i, templateId, title, step, text, sent, skipped }
+    queue: null,                // { focus: true, ... } = today's follow-ups (viewFocus), else a message queue: { ids, i, templateId, title, step, text, sent, skipped }
     picking: null,
     statsPeriod: null,          // { type: 'month'|'year', value }              // list multi-select: array of ids, or null when off
     view: 'home',
@@ -173,6 +173,7 @@
         toast('Moved to ' + L.fmtDMY(data[key]));
       }).catch(fail);
     },
+    next: function (c) { moveStage(c, nextStage(c.stage)); },
     birthday: function (c) { openMessage(c, { template: 'Birthday greeting', title: 'Birthday wish' }); }
   };
   function act(name, id) { return ' data-act="' + name + '" data-cid="' + esc(id) + '"'; }
@@ -184,6 +185,38 @@
     var c = byId(b.getAttribute('data-cid'));
     if (c) CUST_ACTS[b.getAttribute('data-act')](c);
   });
+  function callLink(c, cls, inner, attrs) {
+    return '<a class="' + cls + '" href="tel:+' + esc(c.phone) + '" target="_blank" rel="noopener"' + (attrs || '') + '>' + inner + '</a>';
+  }
+  /** The stage after this one: the next working stage, then Closed. '' for finished customers. */
+  function nextStage(stage) {
+    var s = S.settings, list = s.stages.filter(function (x) { return !isFinal(x); }), i = list.indexOf(stage);
+    return i === -1 ? '' : list[i + 1] || s.closed_stage || '';
+  }
+  /** Arrow button that moves a customer one stage on, in the colour of that stage. */
+  function moveBtn(c) {
+    var to = nextStage(c.stage);
+    return to ? '<button class="move ' + toneOf(to) + '"' + act('next', c.id) + ' aria-label="Move to ' + esc(to) + '">Next<span aria-hidden="true">→</span></button>' : '';
+  }
+  /** Asks, then changes the stage. cancelled() runs when nothing was saved. */
+  function moveStage(c, next, cancelled) {
+    cancelled = cancelled || function () {};
+    if (next === S.settings.closed_stage) { cancelled(); openDealForm(c, { onSaved: redraw }); return; }
+    askStage(next, c).then(function (data) {
+      if (!data) { cancelled(); return; }
+      busy(true);
+      call('saveCustomer', data).then(function (res) {
+        busy(false);
+        if (!res.ok) { toast(res.error, true); cancelled(); return; }
+        upsertLocal(res.customer);
+        if (res.followup) S.followups.push(res.followup);
+        toast('Stage: ' + next + (res.warnings && res.warnings.length ? '. ' + res.warnings.join(' ') : ''));
+        redraw();
+      }).catch(function (err) { cancelled(); fail(err); });
+    });
+  }
+  /** Draws the page again without losing the place. */
+  function redraw() { var y = window.scrollY; render(); window.scrollTo(0, y); }
   /** Text link that opens a customer. */
   function custLink(c, label, attrs) { return '<a href="#"' + act('open', c.id) + (attrs || '') + '>' + esc(label || displayName(c)) + ' ›</a>'; }
   function logBtn(c) { return '<button class="btn small-btn"' + act('log', c.id) + '>Log</button>'; }
@@ -413,7 +446,7 @@
 
   /**
    * Pre-filled, editable message -> wa.me, then "Sent?".
-   * opts: { template (default name), title, afterSent(text, templateName) }
+   * opts: { template (default name), title, afterSent(text, templateName), onOpen(templateName): no "Sent?" question }
    */
   function openMessage(c, o) {
     if (!c.phone) { toast('No phone number for this customer.', true); return; }
@@ -428,6 +461,7 @@
       var text = box.value, used = templateById(sel.value);
       openWa(c.phone, text);
       m.close();
+      if (o.onOpen) o.onOpen(used ? used.name : '');
       if (o.afterSent) ask('Sent?', 'Yes, sent').then(function (yes) { if (yes) o.afterSent(text, used ? used.name : ''); });
     };
   }
@@ -631,9 +665,11 @@
     setBars(true);
     $title.textContent = TITLES[v] || 'LeadBook';
     // the top bar always shows the brand; the page name sits under it (not on Home or a customer: they have their own header)
-    document.getElementById('pageHead').hidden = ['home', 'detail', 'wizard'].indexOf(v) !== -1;
+    var focus = v === 'queue' && !!S.queue && !!S.queue.focus; // one customer at a time: dark, no tabs
+    document.documentElement.classList.toggle('focus', focus);
+    document.getElementById('pageHead').hidden = focus || ['home', 'detail', 'wizard'].indexOf(v) !== -1;
     $back.hidden = TOP_LEVEL.indexOf(v) !== -1 || v === 'wizard';
-    $tabbar.hidden = v === 'wizard';
+    $tabbar.hidden = v === 'wizard' || focus;
     updateChrome();
     Array.prototype.forEach.call($tabbar.querySelectorAll('button'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-view') === v);
@@ -863,9 +899,8 @@
 
     var qb = document.getElementById('hQueue');
     if (qb) qb.onclick = function () {
-      if (S.queue && S.queue.i < S.queue.ids.length) { go('queue'); return; }
-      var tpl = templateByName('Follow-up');
-      startQueue(d.due.map(function (x) { return x.customer.id; }), tpl ? tpl.id : '', "Today's follow-ups");
+      if (queueLeft()) { go('queue'); return; }
+      startFocus(d.due.map(function (x) { return x.customer.id; }));
     };
     document.getElementById('hMoney').onclick = function () { go('stats'); };
     document.getElementById('hWeek').onclick = function (e) {
@@ -886,12 +921,14 @@
   }
 
 
+  /** Customers left in an unfinished message queue. */
+  function queueLeft() { var q = S.queue; return q && !q.focus ? Math.max(0, q.ids.length - q.i) : 0; }
   function queueButton(due) {
-    var q = S.queue;
-    if (q && q.i < q.ids.length) {
-      return '<button class="btn accent block" id="hQueue" style="margin-bottom:12px">Continue queue (' + (q.ids.length - q.i) + ' left)</button>';
-    }
-    return due.length ? '<button class="btn accent block" id="hQueue" style="margin-bottom:12px">▶ Start Today\'s Follow-ups (' + due.length + ')</button>' : '';
+    if (queueLeft()) return '<button class="btn accent block" id="hQueue" style="margin-bottom:12px">Continue message queue (' + queueLeft() + ' left)</button>';
+    if (!due.length) return '';
+    var late = due.filter(function (x) { return x.overdue > 0; }).length;
+    return '<button class="start" id="hQueue"><span class="stack">' + due.slice(0, 3).map(function (x) { return avatar(x.customer); }).join('') + '</span>' +
+      '<span class="start-t"><b>Start follow-ups</b><span>' + due.length + ' customer' + (due.length > 1 ? 's' : '') + (late ? ' · ' + late + ' overdue' : '') + '</span></span><span class="go" aria-hidden="true">→</span></button>';
   }
 
   // ------------------------------------------------------------ closed deal form
@@ -1630,7 +1667,140 @@
     };
   }
 
-  // ------------------------------------------------------------ queue mode
+  // ------------------------------------------------------------ focus mode: today's follow-ups, one customer at a time
+  // Tapping a result shows the next customer at once; the save runs in the background. If it fails, that customer comes back.
+  var FOCUS_SAVES = {}; // customer id -> true while saving
+  function dateKey(c) { return isFinal(c.stage) ? 'contact_again_date' : 'next_followup_date'; }
+  function startFocus(ids) {
+    ids = ids.filter(function (id) { return !FOCUS_SAVES[id]; });
+    if (!ids.length) { toast('Still saving. Try again in a moment.'); return; }
+    S.queue = { focus: true, ids: ids, i: 0, done: 0, skipped: 0, note: '', wa: '', last: null };
+    go('queue');
+  }
+  function whenText(iso) { return iso === L.addDays(today(), 1) ? 'Tomorrow' : weekday(iso) + ' ' + iso.slice(8) + '/' + iso.slice(5, 7); }
+
+  /** Saves a result in the background: ticked documents first, then the follow-up. */
+  function focusSave(c, note, date, docs) {
+    var q = S.queue, key = dateKey(c), was = c[key], hadDocs = c.docs_status;
+    var data = { customer_id: c.id, note: note, stage_after: c.stage };
+    data[key] = date;
+    c[key] = date;
+    if (docs) c.docs_status = docs;
+    FOCUS_SAVES[c.id] = true;
+    q.last = { id: c.id, name: c.nickname || c.full_name, date: date };
+    (docs ? call('saveDocs', c.id, docs).then(function (res) { if (!res.ok) throw new Error(res.error); hadDocs = docs; }) : Promise.resolve())
+      .then(function () { return call('logFollowUp', data); })
+      .then(function (res) {
+        if (!res.ok) throw new Error(res.error);
+        delete FOCUS_SAVES[c.id];
+        upsertLocal(res.customer);
+        S.followups.push(res.followup);
+        focusSaved(q);
+      }).catch(function (err) {
+        delete FOCUS_SAVES[c.id];
+        var now = byId(c.id);
+        if (now) { if (now[key] === date) now[key] = was; if (docs && now.docs_status === docs) now.docs_status = hadDocs; }
+        q.done--;
+        if (now) q.ids.push(c.id);
+        if (q.last && q.last.id === c.id) q.last = null;
+        toast(displayName(c) + ' was not saved: ' + ((err && err.message) || err), true);
+        focusSaved(q);
+      });
+  }
+  /** After a background save: refresh only what waits for it, never a card that is being used. */
+  function focusSaved(q) {
+    if (S.view === 'home') { if (!document.querySelector('.modal')) redraw(); }
+    else if (S.view === 'queue' && S.queue === q) {
+      var pos = document.getElementById('fPos');
+      if (pos) pos.textContent = (q.i + 1) + ' of ' + q.ids.length; // one came back
+      else render();
+    }
+  }
+
+  function viewFocus() {
+    var q = S.queue, c, t = today();
+    // already handled on the customer page, or deleted: go past them
+    for (; q.i < q.ids.length; q.i++) {
+      c = byId(q.ids[q.i]);
+      if (c && c[dateKey(c)] && c[dateKey(c)] <= t) break;
+      if (c) q.done++;
+      q.note = q.wa = '';
+    }
+    var n = q.ids.length, saving = Object.keys(FOCUS_SAVES).length;
+    if (q.i >= n) {
+      $app.innerHTML = '<div class="f-end" id="fEnd"><b>' + q.done + '</b><h2>' + (q.skipped ? 'done, ' + q.skipped + ' skipped' : 'All done for today') + '</h2>' +
+        '<p>' + (saving ? 'Saving the last ' + (saving > 1 ? saving : 'one') + '…' : q.skipped ? 'Skipped customers are still on Home.' : 'Everything is saved.') + '</p>' +
+        '<button class="btn accent block" id="fHome">Back to Home</button></div>';
+      document.getElementById('fHome').onclick = function () { S.queue = null; go('home', {}, true); };
+      return;
+    }
+    var late = L.daysBetween(c[dateKey(c)], t), miss = L.missingInfo(c, S.settings), all = miss.fields.concat(miss.docs);
+    var last = S.followups.filter(function (x) { return x.customer_id === c.id && x.note; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; })[0];
+    var d1 = L.followUpDate(t, 1), d3 = L.followUpDate(t, 3);
+    function out(id, label, sub) { return '<button id="' + id + '"><b>' + label + '</b><span>' + sub + '</span></button>'; }
+
+    $app.innerHTML = '<div class="f-top"><span id="fPos">' + (q.i + 1) + ' of ' + n + '</span><button id="fSkip">Skip</button></div>' +
+      '<div class="f-bar"><i style="width:' + Math.round((q.i + 1) / n * 100) + '%"></i></div>' +
+      '<div class="f-card" id="fCard"><button class="f-who"' + act('open', c.id) + '>' + avatar(c) + '<span><b>' + esc(displayName(c)) + '</b><span>' +
+      [c.product, c.stage].filter(Boolean).map(esc).join(' · ') + '</span></span><span aria-hidden="true">›</span></button>' +
+      '<div class="f-pills">' + (late > 0 ? '<span class="pill over">' + overdueText(late) + '</span>' : '') + (isFinal(c.stage) ? '<span class="pill">Contact again</span>' : '') + '</div>' +
+      (last ? '<div class="f-lbl">Last note · ' + esc(L.fmtDMY(last.date.slice(0, 10))) + '</div><p class="clamp">' + esc(last.note) + '</p>' : '') +
+      (c.inquiry ? '<div class="f-lbl">Inquiry</div><p class="clamp">' + esc(c.inquiry) + '</p>' : '') +
+      (all.length ? '<div class="f-lbl">Still missing</div><p>' + esc(all.join(', ')) + '</p>' : '') +
+      '<div class="f-go"><button class="btn wa" id="fWa"' + (c.phone ? '' : ' disabled') + '>' + icon('wa') + 'WhatsApp</button>' +
+      (L.canCall(c.phone) ? callLink(c, 'btn', icon('call') + 'Call') : '<button class="btn" disabled>' + icon('call') + 'Call</button>') + '</div></div>' +
+      '<div class="f-ask"><span>What happened?</span><input type="text" id="fNote" maxlength="500" placeholder="Add a note (optional)" value="' + esc(q.note) + '"></div>' +
+      '<div class="f-outs">' + out('fNo', q.wa ? 'Sent, no reply yet' : 'No reply', whenText(d1)) + out('fTalk', 'Talked', whenText(d3)) +
+      (miss.docs.length ? out('fDocs', 'Got documents', miss.docs.length + ' missing') : '') +
+      out('fMore', 'Something else', 'Stage, other date') + '</div>' +
+      (q.last ? '<button class="f-last"' + act('open', q.last.id) + '>' + esc(q.last.name) + ' → ' + whenText(q.last.date) + ' <u>Change</u></button>' : '');
+
+    var note = document.getElementById('fNote'), card = document.getElementById('fCard'), leaving = false;
+    note.oninput = function () { q.note = note.value; };
+    /** Slides the card away, then shows the next customer. */
+    function next(count) {
+      if (leaving) return;
+      leaving = true;
+      q[count]++;
+      card.classList.add('out');
+      setTimeout(function () {
+        q.i++; q.note = q.wa = '';
+        if (S.view !== 'queue' || S.queue !== q) return;
+        viewFocus(); window.scrollTo(0, 0);
+      }, 200);
+    }
+    function withNote(text) { var x = q.note.trim(); return x ? text + '. ' + x : text; }
+    function result(text, date) { if (!leaving) { focusSave(c, withNote(text), date); next('done'); } }
+    document.getElementById('fSkip').onclick = function () { next('skipped'); };
+    document.getElementById('fWa').onclick = function () {
+      openMessage(c, { template: 'Follow-up', title: 'WhatsApp', onOpen: function (name) { q.wa = 'WhatsApp' + (name ? ' (' + name + ')' : ''); viewFocus(); } });
+    };
+    document.getElementById('fNo').onclick = function () { result(q.wa ? q.wa + ' sent, no reply yet' : 'No reply', d1); };
+    document.getElementById('fTalk').onclick = function () { result('Talked', d3); };
+    document.getElementById('fMore').onclick = function () {
+      openLogFollowUp(c, { note: [q.wa, q.note.trim()].filter(Boolean).join('. '), onDone: function () { next('done'); } });
+    };
+    var fd = document.getElementById('fDocs');
+    if (fd) fd.onclick = function () {
+      var m = sheet('<div class="sheet-title">What came in?</div>' + miss.docs.map(function (x) {
+        return '<label class="check"><input type="checkbox" data-doc="' + esc(x) + '">' + esc(x) + '</label>';
+      }).join('') + '<label class="f" style="margin-top:14px"><span>Next follow-up</span><input type="date" id="fdDate" data-workday min="' + t + '" value="' + d1 + '">' + quickDays() + '</label>' +
+        cancelRow('fdGo', 'Save'));
+      bindQuickDays(m.el, m.el.querySelector('#fdDate'));
+      m.el.querySelector('#fdGo').onclick = function () {
+        var got = Array.prototype.map.call(m.el.querySelectorAll('[data-doc]:checked'), function (x) { return x.getAttribute('data-doc'); });
+        if (!got.length) { toast('Tick what came in.', true); return; }
+        var docs = Object.assign({}, L.parseJSON(c.docs_status, {}));
+        got.forEach(function (x) { docs[x] = true; });
+        var date = L.workday(m.el.querySelector('#fdDate').value) || d1;
+        m.close();
+        focusSave(c, withNote('Received: ' + got.join(', ')), date, JSON.stringify(docs));
+        next('done');
+      };
+    };
+  }
+
+  // ------------------------------------------------------------ queue mode (a message to customers picked in Customers)
   function startQueue(ids, templateId, title) {
     if (!ids.length) { toast('Nobody in the queue.', true); return; }
     S.queue = { ids: ids.slice(), i: 0, templateId: templateId || '', title: title, step: 'msg', text: null, sent: 0, skipped: 0 };
@@ -1640,6 +1810,7 @@
   function viewQueue() {
     var q = S.queue;
     if (!q) { go('home', {}, true); return; }
+    if (q.focus) { viewFocus(); return; }
     var n = q.ids.length;
     if (q.i >= n) {
       $app.innerHTML = '<div class="card empty" style="padding:28px 14px"><div style="font-size:40px">✅</div>' +
@@ -1738,13 +1909,14 @@
   function option(value, label, selected) {
     return '<option value="' + esc(value) + '"' + (value === selected ? ' selected' : '') + '>' + esc(label) + '</option>';
   }
-  function stageFilterOpts(s, sel) {
+  /** Coloured tiles above the list: one for each stage, with how many customers are in it. */
+  function stageTiles(s) {
     var unsucc = s.stages.filter(function (x) { return L.isUnsuccessful(x, s); });
     var shown = s.stages.filter(function (x) { return unsucc.indexOf(x) === -1 && (!L.isFinalStage(x, s) || x === s.closed_stage); });
-    var hidden = s.stages.length - shown.length - unsucc.length;
-    return option('', 'All stages', sel) + shown.map(function (x) { return option(x, x, sel); }).join('') +
-      (unsucc.length ? option(UNSUCC, 'Unsuccessful', sel) : '') +
-      (hidden ? option(FINAL_GROUP, unsucc.length ? 'Other inactive (' + hidden + ')' : 'Inactive (' + hidden + ' final stages)', sel) : '');
+    function tile(value, label, tone) { return '<button data-stage="' + esc(value) + '" class="' + tone + '"><b></b>' + esc(label) + '</button>'; }
+    return tile('', 'All', 'tone-all') + shown.map(function (x) { return tile(x, x, toneOf(x)); }).join('') +
+      (unsucc.length ? tile(UNSUCC, 'Unsuccessful', 'tone-final') : '') +
+      (s.stages.length > shown.length + unsucc.length ? tile(FINAL_GROUP, unsucc.length ? 'Other inactive' : 'Inactive', 'tone-final') : '');
   }
   function companyGroupLabel(s) {
     var co = s.company_income_types || [], first = co.length ? co[0].split(' ')[0] : '';
@@ -1759,7 +1931,13 @@
     return html;
   }
 
-  function filteredCustomers() {
+  function inStage(c, stage) {
+    var s = S.settings;
+    if (stage === UNSUCC) return L.isUnsuccessful(c.stage, s);
+    if (stage === FINAL_GROUP) return isFinal(c.stage) && c.stage !== s.closed_stage && !L.isUnsuccessful(c.stage, s);
+    return !stage || c.stage === stage;
+  }
+  function filteredCustomers(anyStage) {
     var f = S.filters, q = f.q.trim().toLowerCase(), qDigits = q.replace(/\D/g, '');
     return S.customers.filter(function (c) {
       if (q) {
@@ -1768,9 +1946,7 @@
           (L.canCall(c.phone) && ('0' + c.phone.slice(2)).indexOf(qDigits) !== -1));
         if (hay.indexOf(q) === -1 && !phoneHit) return false;
       }
-      if (f.stage === UNSUCC) { if (!L.isUnsuccessful(c.stage, S.settings)) return false; }
-      else if (f.stage === FINAL_GROUP) { if (!isFinal(c.stage) || c.stage === S.settings.closed_stage || L.isUnsuccessful(c.stage, S.settings)) return false; }
-      else if (f.stage && c.stage !== f.stage) return false;
+      if (!anyStage && !inStage(c, f.stage)) return false;
       if (f.product && c.product !== f.product) return false;
       if (f.income_type === COMPANY_GROUP) { if (!L.hasCompany(c, S.settings)) return false; }
       else if (f.income_type && c.income_type !== f.income_type) return false;
@@ -1797,18 +1973,19 @@
         ? '<span class="pill over">' + d + ' day' + (d > 1 ? 's' : '') + ' overdue</span>'
         : '<span class="pill">Next: ' + esc(L.fmtDMY(c.next_followup_date)) + (d === 0 ? ' (today)' : '') + '</span>';
     } else if (c.contact_again_date) fu = '<span class="pill">Again: ' + esc(L.fmtDMY(c.contact_again_date)) + '</span>';
-    return '<button class="card cust' + (S.picking ? ' pickable' : '') + (picked ? ' picked' : '') + '" data-id="' + esc(c.id) + '">' +
-      (S.picking ? '<span class="pick-box">' + (picked ? '✓' : '') + '</span>' : '') +
+    var move = S.filters.stage && !S.picking ? moveBtn(c) : ''; // one stage on screen: move them on from here
+    return '<div class="cust-line' + (move ? ' has-move' : '') + '"><button class="card cust' + (S.picking ? ' pickable' : '') + (picked ? ' picked' : '') + '" data-id="' + esc(c.id) + '">' +
+      (S.picking ? '<span class="pick-box">' + (picked ? '✓' : '') + '</span>' : avatar(c)) + '<div class="cust-main">' +
       (c.company_name ? '<div class="co">' + esc(c.company_name) + '</div>' : '') +
       '<div class="name">' + esc(displayName(c)) + '</div>' +
       (c.inquiry ? '<div class="inq">' + esc(c.inquiry) + '</div>' : '') +
       '<div class="meta">' +
       (c.product ? '<span class="pill">' + esc(c.product) + '</span>' : '') +
-      '<span class="pill ' + (isFinal(c.stage) ? 'final' : 'stage') + '">' + esc(c.stage) + '</span>' +
+      '<span class="pill ' + toneOf(c.stage) + '">' + esc(c.stage) + '</span>' +
       fu +
       (S.edits[c.id] ? '<span class="pill over">Edit not saved</span>' : '') +
       (miss ? '<span class="pill miss">' + miss + ' missing</span>' : '') +
-      '</div></button>';
+      '</div></div></button>' + move + '</div>';
   }
 
   function viewList() {
@@ -1817,8 +1994,8 @@
       '<div class="searchbar">' +
       '<div class="row" style="flex-wrap:nowrap"><input type="search" id="q" placeholder="Search name, company or phone" value="' + esc(f.q) + '">' +
       '<button class="btn small-btn' + (S.picking ? ' primary' : '') + '" id="lPick">' + (S.picking ? 'Done' : 'Select') + '</button></div>' +
-      '<div class="filters" style="margin-top:8px">' +
-      '<select data-f="stage">' + stageFilterOpts(s, f.stage) + '</select>' +
+      '<div class="filters stages" id="lStages">' + stageTiles(s) + '</div>' +
+      '<div class="filters">' +
       '<select data-f="product">' + opts(s.products, f.product, 'All products') + '</select>' +
       '<select data-f="income_type">' + incomeFilterOpts(s, f.income_type) + '</select>' +
       '<select data-f="lead_source">' + opts(s.lead_sources, f.lead_source, 'All lead sources') + '</select>' +
@@ -1829,9 +2006,15 @@
       (S.picking ? '<div class="pick-bar"><span id="pickCount"></span><button class="btn small-btn" id="pickAll">All shown</button>' +
         '<button class="btn wa small-btn" id="pickSend">Message</button></div>' : '');
 
-    var results = document.getElementById('results');
+    var results = document.getElementById('results'), strip = document.getElementById('lStages');
     function draw() {
-      var list = filteredCustomers();
+      var any = filteredCustomers(true), list = any.filter(function (c) { return inStage(c, f.stage); });
+      Array.prototype.forEach.call(strip.children, function (b) {
+        var v = b.getAttribute('data-stage'), k = any.filter(function (c) { return inStage(c, v); }).length;
+        b.firstChild.textContent = k;
+        b.classList.toggle('none', !k);
+        b.setAttribute('aria-pressed', String(v === f.stage));
+      });
       results.innerHTML = S.customers.length === 0
         ? '<div class="empty">No customers yet.<br><br><button class="btn accent" id="lAdd">+ Add your first customer</button></div>'
         : '<div class="count">' + list.length + ' of ' + S.customers.length + ' customers</div>' +
@@ -1842,6 +2025,16 @@
       if (pc) pc.textContent = S.picking.length + ' selected';
     }
     draw();
+    var on = strip.querySelector('[aria-pressed="true"]');
+    if (!on) { f.stage = ''; draw(); } // that stage was removed in Settings
+    else strip.scrollLeft = on.offsetLeft - strip.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
+    strip.onclick = function (e) {
+      var b = e.target.closest('[data-stage]');
+      if (!b) return;
+      var v = b.getAttribute('data-stage');
+      f.stage = f.stage === v ? '' : v; // tapping it again shows everyone
+      draw();
+    };
     document.getElementById('q').addEventListener('input', function (e) { f.q = e.target.value; draw(); });
     Array.prototype.forEach.call($app.querySelectorAll('select[data-f]'), function (sel) {
       sel.addEventListener('change', function () { f[sel.getAttribute('data-f')] = sel.value; draw(); });
@@ -2279,6 +2472,14 @@
     });
   }
 
+  /** How far along: one bar per working stage. */
+  function stepsHtml(c) {
+    var list = S.settings.stages.filter(function (x) { return !isFinal(x); }), at = list.indexOf(c.stage);
+    if (at === -1) return '';
+    return '<div class="steps ' + toneOf(c.stage) + '" role="img" aria-label="Step ' + (at + 1) + ' of ' + list.length + '">' +
+      list.map(function (x, i) { return '<i' + (i <= at ? ' class="on"' : '') + '></i>'; }).join('') + '</div>';
+  }
+
   function viewDetail() {
     var c = byId(S.params.id);
     if (!c) { go('list', {}, true); return; }
@@ -2307,9 +2508,6 @@
       .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })[0];
 
     var age = L.ageText(c.ic_number, t);
-    function callLink(c, cls, inner, attrs) {
-      return '<a class="' + cls + '" href="tel:+' + esc(c.phone) + '" target="_blank" rel="noopener"' + (attrs || '') + '>' + inner + '</a>';
-    }
     function kv(label, value, raw) {
       return '<dt>' + label + '</dt><dd>' + (raw ? value : esc(value || '—')) + '</dd>';
     }
@@ -2335,7 +2533,7 @@
       '</div></div>' +
       '<div class="next' + fuTone + '" id="dNext"><span>' + fuLabel + '</span><b>' + fuText + '</b></div>' +
       (S.edits[c.id] ? '<div class="unsaved"><span>You have an edit that is not saved yet.</span><button class="btn small-btn" id="dDraft"' + act('edit', c.id) + '>Continue</button></div>' : '') +
-      '<div class="card now-card"><label class="stage-line"><span class="pill ' + toneOf(c.stage) + '">Stage</span><select id="dStage" aria-label="Change stage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select></label>' +
+      '<div class="card now-card"><div class="stage-line"><span class="pill ' + toneOf(c.stage) + '">Stage</span><select id="dStage" aria-label="Change stage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select>' + moveBtn(c) + '</div>' + stepsHtml(c) +
       (c.inquiry || lastFu ? '<div class="glance">' +
         (c.inquiry ? '<div><span>Inquiry</span><b class="clamp">' + esc(c.inquiry) + '</b></div>' : '') +
         (lastFu ? '<div><span>Last note · ' + esc(L.fmtDMY(lastFu.date.slice(0, 10))) + '</span><b class="clamp">' + esc(lastFu.note || '—') + '</b></div>' : '') + '</div>' : '') +
@@ -2472,23 +2670,7 @@
 
     document.getElementById('dStage').onchange = function (e) {
       var next = e.target.value, sel = e.target;
-      if (next === s.closed_stage) {
-        sel.value = c.stage;
-        openDealForm(c, { onSaved: function () { viewDetail(); } });
-        return;
-      }
-      askStage(next, c).then(function (data) {
-        if (!data) { sel.value = c.stage; return; }
-        busy(true);
-        call('saveCustomer', data).then(function (res) {
-          busy(false);
-          if (!res.ok) { toast(res.error, true); sel.value = c.stage; return; }
-          upsertLocal(res.customer);
-          if (res.followup) S.followups.push(res.followup);
-          toast('Stage: ' + next + (res.warnings && res.warnings.length ? '. ' + res.warnings.join(' ') : ''));
-          viewDetail();
-        }).catch(function (err) { sel.value = c.stage; fail(err); });
-      });
+      moveStage(c, next, function () { sel.value = c.stage; });
     };
 
     // Ticks update the screen at once; saving runs in the background (see queueDocs).
