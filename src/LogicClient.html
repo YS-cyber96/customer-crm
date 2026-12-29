@@ -714,6 +714,43 @@ var Logic = (function () {
   }
 
   /**
+   * What each lead source earns per lead. Looks at the customers added from month fromYm to toYm (both 'YYYY-MM', included)
+   * and at every deal those same customers closed, whenever that was: leads often close months later.
+   * Returns [{ key, leads, closed, commission, perLead }], best first.
+   */
+  function leadValue(customers, deals, settings, fromYm, toYm) {
+    var map = {}, src = {}, won = {};
+    (customers || []).forEach(function (c) {
+      var ym = String(c.created_at || '').slice(0, 7);
+      if (ym.length !== 7 || ym < fromYm || ym > toYm) return;
+      var k = src[c.id] = sourceKey(c, settings);
+      (map[k] || (map[k] = { key: k, leads: 0, closed: 0, commission: 0, perLead: 0 })).leads++;
+    });
+    (deals || []).forEach(function (d) {
+      var b = map[src[d.customer_id]];
+      if (!b) return;
+      if (!won[d.customer_id]) { won[d.customer_id] = true; b.closed++; }
+      b.commission += Number(d.commission_amount) || 0;
+    });
+    return Object.keys(map).map(function (k) {
+      var b = map[k];
+      b.commission = money(b.commission);
+      b.perLead = money(b.commission / b.leads);
+      return b;
+    }).sort(function (a, b) { return b.perLead - a.perLead || b.leads - a.leads; });
+  }
+
+  /** Commission of the last n months, oldest first: [{ month: 'YYYY-MM', commission }] */
+  function monthTotals(deals, todayIso, n) {
+    var out = [], first = todayIso.slice(0, 8) + '01';
+    for (var i = n - 1; i >= 0; i--) out.push({ month: addMonths(first, -i).slice(0, 7), commission: 0 });
+    (deals || []).forEach(function (d) {
+      out.forEach(function (m) { if (String(d.closed_date || '').slice(0, 7) === m.month) m.commission += Number(d.commission_amount) || 0; });
+    });
+    out.forEach(function (m) { m.commission = Math.round(m.commission * 100) / 100; });
+    return out;
+  }
+  /**
    * period: { type: 'month', value: 'YYYY-MM' } | { type: 'year', value: 'YYYY' }
    * Returns totals, byProduct, bySource (deals + new leads per source), list (newest first).
    */
@@ -1038,6 +1075,8 @@ var Logic = (function () {
     stuckDays: stuckDays,
     worthACall: worthACall,
     nextPlanned: nextPlanned,
+    monthTotals: monthTotals,
+    leadValue: leadValue,
     fillTemplate: fillTemplate,
     waLink: waLink,
     fmtRM: fmtRM,

@@ -400,6 +400,24 @@ test('weekPlan: today holds overdue, later days by date, final stages only by co
   assert.equal(w[1].items[0].again, true);
 });
 
+test('leadValue: commission per lead of customers added in the period, whenever they closed', () => {
+  const s = Object.assign(L.defaultSettings(), { platform_for: 'Marketing Lead' });
+  const c = (id, lead_source, created, platform) => ({ id, lead_source, platform, created_at: created + ' 09:00:00' });
+  const d = (customer_id, commission_amount, closed_date) => ({ customer_id, commission_amount, closed_date });
+  const r = L.leadValue([c('a', 'Normal Lead', '2026-01-01'), c('b', 'Normal Lead', '2026-12-31'), c('x', 'Marketing Lead', '2026-05-05', 'Facebook'),
+    c('y', 'Marketing Lead', '2026-05-06', 'Facebook'), c('z', 'Marketing Lead', '2026-05-07', 'Facebook'), c('old', 'Normal Lead', '2025-12-31'), c('new', 'Normal Lead', '2027-01-01'), c('n', '', '2026-03-03')],
+  [d('a', '1000', '2027-02-01'), d('a', 500.5, '2026-02-01'), d('x', 1000, '2026-06-01'), d('old', 9999, '2026-02-02'), d('gone', 9999, '2026-02-02')], s, '2026-01', '2026-12');
+  assert.deepEqual(r, [{ key: 'Normal Lead', leads: 2, closed: 1, commission: 1500.5, perLead: 750.25 },
+    { key: 'Marketing Lead · Facebook', leads: 3, closed: 1, commission: 1000, perLead: 333.33 }, { key: 'Unknown', leads: 1, closed: 0, commission: 0, perLead: 0 }]);
+  assert.deepEqual(L.leadValue([], [], s, '2026-01', '2026-12'), []);
+});
+
+test('monthTotals: last n months, oldest first, over the new year', () => {
+  const d = (closed_date, commission_amount) => ({ closed_date, commission_amount });
+  assert.deepEqual(L.monthTotals([d('2026-12-31', 100.1), d('2026-12-01', '200.2'), d('2027-01-31', 50), d('2026-10-31', 9)], '2027-01-31', 3),
+    [{ month: '2026-11', commission: 0 }, { month: '2026-12', commission: 300.3 }, { month: '2027-01', commission: 50 }]);
+});
+
 test('followedUp: customers per day; notes and bare stage changes do not count', () => {
   const x = (customer_id, date, note, a = 'A', b = 'A', kind) => ({ customer_id, date: date + ' 10:00:00', note, stage_before: a, stage_after: b, kind });
   const r = L.followedUp([{ id: '1' }, { id: '2' }, { id: '3', last_contact_date: '2027-01-02' }], [

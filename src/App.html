@@ -13,7 +13,8 @@
     deals: [],
     queue: null,                // { focus: true, ... } = today's follow-ups (viewFocus), else a message queue: { ids, i, templateId, title, step, text, sent, skipped }
     picking: null,
-    statsPeriod: null,          // { type: 'month'|'year', value }              // list multi-select: array of ids, or null when off
+    statsPeriod: null,          // { type: 'month'|'year', value }
+    statsBy: 'product',         // breakdown shown in Stats: 'product' | 'source'              // list multi-select: array of ids, or null when off
     view: 'home',
     params: {},
     addMode: 'quick',
@@ -667,7 +668,7 @@
     // the top bar always shows the brand; the page name sits under it (not on Home or a customer: they have their own header)
     var focus = v === 'queue' && !!S.queue && !!S.queue.focus; // one customer at a time: dark, no tabs
     document.documentElement.classList.toggle('focus', focus);
-    document.getElementById('pageHead').hidden = focus || ['home', 'detail', 'wizard'].indexOf(v) !== -1;
+    document.getElementById('pageHead').hidden = focus || ['home', 'stats', 'detail', 'wizard'].indexOf(v) !== -1;
     $back.hidden = TOP_LEVEL.indexOf(v) !== -1 || v === 'wizard';
     $tabbar.hidden = v === 'wizard' || focus;
     updateChrome();
@@ -1073,55 +1074,81 @@
   }
 
   // ------------------------------------------------------------ stats
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function monthName(ym, short) { var n = MONTHS[+ym.slice(5, 7) - 1]; return short ? n.slice(0, 3) : n; }
+  function addMonths(ym, n) { var k = +ym.slice(0, 4) * 12 + (+ym.slice(5, 7)) - 1 + n; return Math.floor(k / 12) + '-' + ('0' + (k % 12 + 1)).slice(-2); }
+  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+
   function viewStats() {
-    var t = today();
-    if (!S.statsPeriod) S.statsPeriod = { type: 'month', value: t.slice(0, 7) };
-    var p = S.statsPeriod;
-    var years = {};
-    years[t.slice(0, 4)] = 1;
-    S.deals.forEach(function (d) { if (d.closed_date) years[d.closed_date.slice(0, 4)] = 1; });
-    var yearList = Object.keys(years).sort().reverse();
-    var st = L.stats(S.deals, S.customers, S.settings, p);
+    var nowYm = today().slice(0, 7);
+    var p = S.statsPeriod || (S.statsPeriod = { type: 'month', value: nowYm });
+    var isYear = p.type === 'year', now = isYear ? nowYm.slice(0, 4) : nowYm;
+    function step(n) { return isYear ? String(+p.value + n) : addMonths(p.value, n); }
+    var st = L.stats(S.deals, S.customers, S.settings, p), sum = st.totals;
+    var before = L.stats(S.deals, S.customers, S.settings, { type: p.type, value: step(-1) }).totals.commission;
+    var beforeName = isYear ? step(-1) : monthName(step(-1)), diff = sum.commission - before;
+    var compare = !before ? '' : !diff ? 'Same as ' + beforeName
+      : '<span class="' + (diff > 0 ? 'up' : 'down') + '">' + esc(L.fmtRM(Math.abs(diff))) + (diff > 0 ? ' more' : ' less') + ' than ' + beforeName + '</span>';
 
-    function table(rows, withLeads) {
-      if (!rows.length) return '<div class="muted small">No deals in this period.</div>';
-      return '<table class="bd stat"><tr><th></th>' + (withLeads ? '<th class="num">Leads</th>' : '') + '<th class="num">Deals</th><th class="num">Loan</th><th class="num">Comm.</th></tr>' +
-        rows.map(function (r) {
-          return '<tr><td>' + esc(r.key) + '</td>' + (withLeads ? '<td class="num">' + r.leads + '</td>' : '') + '<td class="num">' + r.deals + '</td>' +
-            '<td class="num">' + esc(L.fmtRM(r.loan)) + '</td><td class="num"><b>' + esc(L.fmtRM(r.commission)) + '</b></td></tr>';
-        }).join('') + '</table>';
-    }
+    // Bars: 12 months of the year, or 6 months. The 6 end this month, unless the month shown is older than that.
+    var last = isYear ? p.value + '-12' : p.value >= addMonths(nowYm, -5) ? nowYm : p.value;
+    var bars = L.monthTotals(S.deals, last + '-01', isYear ? 12 : 6);
+    var top = Math.max.apply(null, bars.map(function (b) { return b.commission; }));
 
-    $app.innerHTML =
-      seg('data-pt', [['month', 'Month'], ['year', 'Year']], p.type) +
-      (p.type === 'month'
-        ? '<input type="month" id="stMonth" value="' + esc(p.value) + '" max="' + t.slice(0, 7) + '" style="margin-bottom:12px">'
-        : '<select id="stYear" style="margin-bottom:12px">' + opts(yearList, p.value) + '</select>') +
-      '<div class="tiles tiles-2">' +
-      '<div class="tile"><b>' + st.totals.deals + '</b><span>Deals closed</span></div>' +
-      '<div class="tile"><b>' + esc(L.fmtRM(st.totals.commission)) + '</b><span>Total commission</span></div>' +
-      '<div class="tile"><b>' + esc(L.fmtRM(st.totals.loan)) + '</b><span>Total loan amount</span></div>' +
-      '<div class="tile"><b>' + esc(L.fmtRM(st.totals.fee)) + '</b><span>Total fees</span></div></div>' +
-      '<div class="section-title">By product</div><div class="card">' + table(st.byProduct, false) + '</div>' +
-      '<div class="section-title">By lead source</div><div class="card">' + table(st.bySource, true) +
-      '<div class="hint">Leads = new customers added in this period.</div></div>' +
-      '<div class="section-title">Deals (' + st.list.length + ')</div><div class="card" id="stList">' +
-      (st.list.length ? st.list.map(function (d) {
-        var c = byId(d.customer_id);
-        return '<div class="link-row" data-deal="' + esc(d.id) + '"><span>' + esc(L.fmtDMY(d.closed_date)) + ' · ' + esc(c ? (c.nickname || c.full_name) : '?') +
-          ' · ' + esc(d.product) + '<div class="muted small">' + esc(L.fmtRM(d.loan_amount)) + '</div></span><b>' + esc(L.fmtRM(d.commission_amount)) + '</b></div>';
-      }).join('') : '<div class="muted small">No deals in this period.</div>') + '</div>';
+    var rows = (S.statsBy === 'source' ? st.bySource : st.byProduct).filter(function (r) { return r.deals; });
+    var most = Math.max.apply(null, rows.map(function (r) { return r.commission; }).concat(0));
+    function meter(v, max) { return '<div class="meter"><i style="width:' + (max > 0 && v > 0 ? Math.max(2, Math.round(v / max * 100)) : 0) + '%"></i></div>'; }
 
-    $app.querySelector('.seg').onclick = function (e) {
-      var b = e.target.closest('button[data-pt]');
+    var to = isYear ? p.value + '-12' : p.value, from = isYear ? p.value + '-01' : addMonths(p.value, -11);
+    var worth = L.leadValue(S.customers, S.deals, S.settings, from, to);
+
+    $app.innerHTML = '<div id="stats"><div class="dark-head">' +
+      '<div class="st-top"><div class="st-type">' + [['month', 'Month'], ['year', 'Year']].map(function (x) {
+        return '<button data-pt="' + x[0] + '" aria-pressed="' + (p.type === x[0]) + '">' + x[1] + '</button>';
+      }).join('') + '</div><div class="st-step"><button data-step="-1" aria-label="Earlier">‹</button><span>' + (isYear ? p.value : monthName(p.value, true) + ' ' + p.value.slice(0, 4)) + '</span>' +
+      '<button data-step="1" aria-label="Later"' + (p.value >= now ? ' disabled' : '') + '>›</button></div></div>' +
+      '<div class="prog-l" id="stSum"><span>Commission</span><b>' + esc(L.fmtRM(sum.commission)) + '</b>' + (compare ? '<span>' + compare + '</span>' : '') + '</div>' +
+      '<div class="st-bars' + (isYear ? ' year' : '') + '" id="stBars">' + bars.map(function (b) {
+        return '<button data-month="' + b.month + '" aria-pressed="' + (!isYear && b.month === p.value) + '"' + (b.month > nowYm ? ' disabled' : '') +
+          ' aria-label="' + monthName(b.month) + ' ' + b.month.slice(0, 4) + ': ' + esc(L.fmtRM(b.commission)) + '"><i style="height:' +
+          (top > 0 && b.commission > 0 ? Math.max(5, Math.round(b.commission / top * 78)) : 2) + 'px"></i>' + (isYear ? monthName(b.month).charAt(0) : monthName(b.month, true)) + '</button>';
+      }).join('') + '</div></div>' +
+
+      (sum.deals ? '<dl class="st-facts"><div><dt>Deals</dt><dd>' + sum.deals + '</dd></div><div><dt>Loan</dt><dd>' + esc(L.fmtRM(sum.loan)) + '</dd></div><div><dt>Fees</dt><dd>' + esc(L.fmtRM(sum.fee)) + '</dd></div></dl>' +
+        '<div class="card"><div class="st-by">' + [['product', 'Product'], ['source', 'Lead source']].map(function (x) {
+          return '<button data-by="' + x[0] + '" aria-pressed="' + (S.statsBy === x[0]) + '">' + x[1] + '</button>';
+        }).join('') + '</div><div id="stBy">' + rows.map(function (r) {
+          return '<div class="st-row"><div><span>' + esc(r.key) + '</span><b>' + esc(L.fmtRM(r.commission)) + '</b></div>' + meter(r.commission, most) +
+            '<span class="muted small">' + plural(r.deals, 'deal') + ' · ' + esc(L.fmtRM(r.loan)) + ' loan</span></div>';
+        }).join('') + '</div></div>' +
+        '<div class="section-title">Deals (' + st.list.length + ')</div><div id="stList">' + st.list.map(function (d) {
+          var c = byId(d.customer_id);
+          return '<button class="st-deal" data-deal="' + esc(d.id) + '">' + (c ? avatar(c) : '<span class="avatar tone-final" aria-hidden="true">?</span>') + '<span><b>' + esc(c ? displayName(c) : 'Deleted customer') + '</b>' +
+            '<span class="due-sub">' + [d.product, L.fmtRM(d.loan_amount), L.fmtDMY(d.closed_date)].filter(Boolean).map(esc).join(' · ') + '</span></span><b>' + esc(L.fmtRM(d.commission_amount)) + '</b></button>';
+        }).join('') + '</div>'
+        : '<div class="due-none">No deals ' + (p.value === now ? 'yet ' : '') + 'in ' + (isYear ? p.value : monthName(p.value)) + '.</div>') +
+
+      (worth.some(function (r) { return r.closed; }) ? '<div class="section-title">What each lead is worth</div><div class="card" id="stWorth">' + worth.map(function (r) {
+        return '<div class="st-row"><div><span>' + esc(r.key) + '</span><b>' + esc(L.fmtRM(Math.round(r.perLead))) + ' per lead</b></div>' + meter(r.perLead, worth[0].perLead) +
+          '<span class="muted small">' + plural(r.leads, 'lead') + ', ' + r.closed + ' closed, ' + esc(L.fmtRM(r.commission)) + (r.leads < 10 ? ' · few leads' : '') + '</span></div>';
+      }).join('') + '<div class="hint">Customers added ' + monthName(from, true) + ' ' + from.slice(0, 4) + ' to ' + monthName(to, true) + ' ' + to.slice(0, 4) + ' and what they have earned you so far. Ad costs are not taken off.' + (worth.some(function (r) { return r.leads < 10; }) ? ' Under 10 leads is only a rough guide.' : '') + '</div></div>' : '') + '</div>';
+
+    document.getElementById('stats').onclick = function (e) {
+      var b = e.target.closest('[data-pt], [data-step], [data-month], [data-by]');
       if (!b) return;
-      var ty = b.getAttribute('data-pt');
-      S.statsPeriod = { type: ty, value: ty === 'month' ? (p.type === 'year' ? p.value + t.slice(4, 7) : p.value) : p.value.slice(0, 4) };
+      var a = ['data-pt', 'data-step', 'data-month', 'data-by'].filter(function (x) { return b.hasAttribute(x); })[0], v = b.getAttribute(a);
+      if (a === 'data-by') S.statsBy = v;
+      else if (a === 'data-month') S.statsPeriod = { type: 'month', value: v };
+      else if (a === 'data-step') S.statsPeriod = { type: p.type, value: step(+v) };
+      else if (v === p.type) return;
+      else { // Year -> Month: the same month of that year, but never a month that has not come yet
+        var ym = p.value.slice(0, 4) + nowYm.slice(4);
+        S.statsPeriod = v === 'year' ? { type: 'year', value: p.value.slice(0, 4) } : { type: 'month', value: ym };
+      }
       viewStats();
+      var again = $app.querySelector('[' + a + '="' + v + '"]');
+      if (again) again.focus({ preventScroll: true });
     };
-    var mo = document.getElementById('stMonth'), yr = document.getElementById('stYear');
-    if (mo) mo.onchange = function () { if (mo.value) { S.statsPeriod = { type: 'month', value: mo.value }; viewStats(); } };
-    if (yr) yr.onchange = function () { S.statsPeriod = { type: 'year', value: yr.value }; viewStats(); };
   }
 
   // ------------------------------------------------------------ tools
