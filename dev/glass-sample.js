@@ -39,14 +39,22 @@ const css = `
   html.moving .dark-head { background: transparent; box-shadow: none; }
   html.moving .searchbar { background: transparent; }
   @media (min-width: 760px) { #curtain { border-radius: 0; } }
-  @media (prefers-reduced-motion: reduce) { #pill { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { #pill, #tabbar #fab, #fab svg, #setBtn, #setBtn svg { transition: none; } }
   #tabbar button.active .ico { transform: none; }
   #tabbar .ico { position: relative; }
   #dueBadge { position: absolute; top: -5px; left: 14px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #c0392b; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
   #tabbar #fab { position: static; flex: none; width: 52px; height: 52px; min-height: 0; margin: 0 5px; padding: 0; border: 0; background: var(--gold); color: #2a1f08; box-shadow: none; transition: none; }
   @media (max-width: 350px) { #tabbar { width: calc(100% - 12px); padding: 4px; } #tabbar button[data-view] { font-size: 10.5px; } #tabbar #fab { width: 48px; height: 48px; margin: 0 2px; } }
   body.bars-hidden #tabbar { transform: translateY(calc(100% + 16px + env(safe-area-inset-bottom))); }
-  #tabbar #fab { transition: transform .15s; }
+  #tabbar #fab { transition: transform .15s, background-color .25s, color .25s; }
+  #fab svg { transition: transform .42s cubic-bezier(.3,1.5,.5,1); }
+  #tabbar #fab.open { background: var(--black); color: var(--gold); }
+  #fab.open svg { transform: rotate(135deg); } /* + turns into x */
+  #setBtn { transition: background-color .25s; }
+  #setBtn svg { transition: transform .55s cubic-bezier(.3,1.3,.5,1); }
+  #setBtn.active svg { transform: rotate(120deg); }
+  #setBtn:active svg { transform: rotate(30deg) scale(.9); }
+  #setBtn.active:active svg { transform: rotate(120deg) scale(.9); }
   #tabbar #fab:active { transform: scale(.9); }
   body.bars-hidden #fab { transform: none; opacity: 1; pointer-events: auto; }
   body:not(.bars-hidden) .sticky-save, body:not(.bars-hidden) .pick-bar { bottom: calc(88px + env(safe-area-inset-bottom)); }
@@ -96,52 +104,76 @@ const motion = `
     var head = $app.querySelector('.dark-head'), top = document.getElementById('topbar').getBoundingClientRect().bottom;
     return head ? Math.min(Math.max(0, head.getBoundingClientRect().bottom - top), window.innerHeight) : 0;
   }
-  function glide(view) {
-    if (glideTo) { glideTo = view; placePill(view); return; } // tapped again while leaving: go to the last one
-    var from = S.view, a = TOP_LEVEL.indexOf(from), b = TOP_LEVEL.indexOf(view);
-    if (a === -1 || a === b || (b === -1 && view !== 'add') || !$app.animate || document.querySelector('.modal') ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches) { go(view); return; }
-    if (glideEnd) glideEnd();
-    glideTo = view;
+  // Which way the new page comes from: [x, y]. Add rises from below and sinks again; Settings comes from the right and goes back there.
+  function wayTo(from, to) {
+    if (to === 'add') return [0, 1];
+    if (from === 'add') return [0, -1];
+    if (to === 'settings') return [1, 0];
+    var a = TOP_LEVEL.indexOf(from), b = TOP_LEVEL.indexOf(to);
+    return [a === -1 || (b !== -1 && b < a) ? -1 : 1, 0];
+  }
+  function slide(way, px) { return 'translate3d(' + way[0] * px + 'px,' + way[1] * px + 'px,0)'; }
+  // The bar and the gear answer the tap at once, before the page has changed.
+  function markChrome(view) {
     placePill(view);
     Array.prototype.forEach.call($tabbar.querySelectorAll('[data-view]'), function (x) { x.classList.toggle('active', x.getAttribute('data-view') === view); });
-    var before = headHeight();
-    function shift(px, v) { return v === 'add' ? 'translate3d(0,' + Math.abs(px) + 'px,0)' : 'translate3d(' + (TOP_LEVEL.indexOf(v) > a ? px : -px) + 'px,0,0)'; }
-    var out = pageParts().map(function (x) {
-      return x.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: view === 'add' ? 'none' : shift(-14, view) }], { duration: OUT, easing: 'ease-in', fill: 'forwards' });
+    $setBtn.classList.toggle('active', SETTINGS_VIEWS.indexOf(view) !== -1);
+    $fab.classList.toggle('open', view === 'add');
+    $fab.setAttribute('aria-label', view === 'add' ? 'Close' : 'Add customer');
+  }
+  function still() { return !$app.animate || matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  var glideAct = null;
+  /** Goes to a page with the glide. act = how to get there, when it is not simply go(view). */
+  function glide(view, act) {
+    if (glideTo) { glideTo = view; glideAct = act; markChrome(view); return; } // tapped again while leaving: go to the last one
+    var from = S.view;
+    if (from === view || still() || document.querySelector('.modal') || (from === 'edit' && S.edits[S.params.id])) { if (act) act(); else go(view); return; }
+    if (glideEnd) glideEnd();
+    glideTo = view; glideAct = act;
+    markChrome(view);
+    var before = headHeight(), out = pageParts().map(function (x) {
+      return x.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: slide(wayTo(from, view), -14) }], { duration: OUT, easing: 'ease-in', fill: 'forwards' });
     });
     setTimeout(function () {
-      var to = glideTo;
-      glideTo = null;
+      var to = glideTo, how = glideAct;
+      glideTo = glideAct = null;
       out.forEach(function (x) { x.cancel(); });
       if (S.view !== from) return; // something else changed the page meanwhile (the phone's back button)
       if (to === from) { render(); return; }
       firstRows = 30;
-      try { go(to); } finally { firstRows = Infinity; }
-      if (S.view !== to) return;
-      var after = headHeight(), tall = Math.max(before, after), curtain = document.createElement('div'), root = document.documentElement;
-      root.classList.add('moving');
-      curtain.id = 'curtain';
-      curtain.style.top = document.getElementById('topbar').getBoundingClientRect().bottom - 1 + 'px';
-      curtain.style.height = tall + 1 + 'px';
-      document.body.appendChild(curtain);
-      var ease = 'cubic-bezier(.2,.8,.2,1)';
-      var runs = [curtain.animate([{ transform: 'translateY(' + (before - tall) + 'px)' }, { transform: 'translateY(' + (after - tall) + 'px)' }], { duration: IN, easing: ease, fill: 'both' })];
-      pageParts().forEach(function (x, i) {
-        runs.push(x.animate([{ opacity: 0, transform: shift(26, to) }, { opacity: 1, transform: 'none' }], { duration: IN, delay: Math.min(i, 6) * 16, easing: ease, fill: 'backwards' }));
-      });
-      var ico = $tabbar.querySelector('[data-view="' + to + '"] .ico');
-      if (ico) ico.animate([{ transform: 'scale(.82)' }, { transform: 'scale(1.1)', offset: .55 }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
-      var timer = setTimeout(function () { glideEnd(); }, IN + 110);
-      glideEnd = function () {
-        clearTimeout(timer);
-        glideEnd = null;
-        runs.forEach(function (x) { x.cancel(); });
-        root.classList.remove('moving');
-        curtain.remove();
-        if (addRest) addRest();
-      };
+      try { if (how) how(); else go(to); } finally { firstRows = Infinity; }
+      if (S.view === to) glideIn(from, to, before);
     }, OUT);
+  }
+  function glideIn(from, to, before) {
+    if (glideEnd) glideEnd();
+    var after = headHeight(), tall = Math.max(before, after), curtain = document.createElement('div'), root = document.documentElement, way = wayTo(from, to);
+    root.classList.add('moving');
+    curtain.id = 'curtain';
+    curtain.style.top = document.getElementById('topbar').getBoundingClientRect().bottom - 1 + 'px';
+    curtain.style.height = tall + 1 + 'px';
+    document.body.appendChild(curtain);
+    var ease = 'cubic-bezier(.2,.8,.2,1)';
+    var runs = [curtain.animate([{ transform: 'translateY(' + (before - tall) + 'px)' }, { transform: 'translateY(' + (after - tall) + 'px)' }], { duration: IN, easing: ease, fill: 'both' })];
+    pageParts().forEach(function (x, i) {
+      runs.push(x.animate([{ opacity: 0, transform: slide(way, way[1] > 0 ? 44 : 26) }, { opacity: 1, transform: 'none' }], { duration: IN, delay: Math.min(i, 6) * 16, easing: ease, fill: 'backwards' }));
+    });
+    var ico = $tabbar.querySelector('[data-view="' + to + '"] .ico');
+    if (ico) ico.animate([{ transform: 'scale(.82)' }, { transform: 'scale(1.1)', offset: .55 }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
+    var timer = setTimeout(function () { glideEnd(); }, IN + 110);
+    glideEnd = function () {
+      clearTimeout(timer);
+      glideEnd = null;
+      runs.forEach(function (x) { x.cancel(); });
+      root.classList.remove('moving');
+      curtain.remove();
+      if (addRest) addRest();
+    };
+  }
+  /** Back out of Add or Settings the way it came. Other pages go back as before. */
+  function glideBack() {
+    if (S.view !== 'add' && S.view !== 'settings') { goBack(); return; }
+    glide(NAV.length > 1 ? NAV[NAV.length - 2].view : parentOf(S.view, S.params || {}).view, goBack);
   }
 `;
 
@@ -191,7 +223,12 @@ seed().then(({ data, key, today }) => {
   app = once(app, "    function draw() {\n      var any = filteredCustomers(true)", "    function draw() {\n      addRest = null;\n      var any = filteredCustomers(true)");
   app = once(app, "(list.length ? list.map(customerCard).join('') :", "(list.length ? list.slice(0, firstRows).map(customerCard).join('') :");
   app = once(app, "      var a = document.getElementById('lAdd');\n", "      if (list.length > firstRows) {\n        var n = firstRows;\n        addRest = function () {\n          addRest = null;\n          if (results.isConnected) results.insertAdjacentHTML('beforeend', list.slice(n).map(customerCard).join(''));\n        };\n      }\n      var a = document.getElementById('lAdd');\n");
-  app = once(app, "if (S.view !== 'add') go('add');", "if (S.view !== 'add') glide('add');");
+  app = once(app, "if (S.view !== 'add') go('add');", "if (S.view === 'add') glideBack(); else glide('add');");
+  app = once(app, "if (S.view !== 'settings') go('settings');", "if (S.view !== 'settings') glide('settings');");
+  app = once(app, "  $back.addEventListener('click', goBack);", "  $back.addEventListener('click', function () { glideBack(); });");
+  // the phone's back button has already left the page, so only the way in is shown
+  app = once(app, "      S.view = e.state.view;\n      S.params = e.state.params || {};\n      render();", "      var from = S.view, before = headHeight();\n      S.view = e.state.view;\n      S.params = e.state.params || {};\n      render();\n      if ((from === 'add' || from === 'settings') && S.view !== from && !still()) glideIn(from, S.view, before);");
+  app = once(app, "    $fab.hidden = false;", "    $fab.hidden = false;\n    $fab.classList.toggle('open', v === 'add');\n    $fab.setAttribute('aria-label', v === 'add' ? 'Close' : 'Add customer');");
   const parts = { Styles: read('src', 'Styles.html').replace(/<\/style>\s*$/, () => css), Logo: read('src', 'Logo.html'), App: app, LogicClient: start + read('src', 'LogicClient.html') + '<script>\n' + mock + '\n</script>' };
   let page = read('src', 'Index.html').replace(/<\?!=\s*include_\('(\w+)'\)\s*\?>/g, (_, n) => parts[n]);
   page = once(page, '<base target="_top">', '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n  <title>LeadBook sample</title>\n  <meta name="robots" content="noindex">\n  <link rel="icon" href="icon-192.png">');
