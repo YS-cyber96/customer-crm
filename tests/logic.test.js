@@ -375,3 +375,19 @@ test('summary groups: links cleaned and checked, SME and others go to their own 
   for (const bad of ['https://evil.example/chat.whatsapp.com/abcdefghijkl', 'javascript:alert(1)', 'https://wa.me/60121111111'])
     assert.ok(!L.normalizeSettings(Object.assign({}, s, { summary_group_sme: bad })).ok, bad);
 });
+
+test('weekPlan: today holds overdue, later days by date, final stages only by contact again', () => {
+  const s = L.defaultSettings(), T = '2026-12-29', c = (id, stage, next, again) => ({ id, stage, next_followup_date: next || '', contact_again_date: again || '' });
+  const w = L.weekPlan([c('late', 'Follow Up', '2026-12-26'), c('now', 'New Lead', T), c('ny', 'New Lead', '2027-01-01'), c('far', 'New Lead', '2027-01-05'), c('none', 'New Lead'),
+    c('again', 'Went Missing', '', '2026-12-30'), c('closed', 'Closed', '2026-12-30', '2026-12-30')], s, T);
+  assert.deepEqual(w.map(d => d.date.slice(5)), ['12-29', '12-30', '12-31', '01-01', '01-02', '01-03', '01-04']);
+  assert.deepEqual(w.map(d => d.items.map(x => x.customer.id).join()), ['late,now', 'again', '', 'ny', '', '', '']);
+  assert.equal(w[0].items[0].overdue, 3);
+  assert.equal(w[1].items[0].again, true);
+});
+
+test('monthTotals: last n months, oldest first, over the new year', () => {
+  const d = (closed_date, commission_amount) => ({ closed_date, commission_amount });
+  assert.deepEqual(L.monthTotals([d('2026-12-31', 100.1), d('2026-12-01', '200.2'), d('2027-01-31', 50), d('2026-10-31', 9)], '2027-01-31', 3),
+    [{ month: '2026-11', commission: 0 }, { month: '2026-12', commission: 300.3 }, { month: '2027-01', commission: 50 }]);
+});

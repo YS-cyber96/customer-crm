@@ -351,6 +351,29 @@ var Logic = (function () {
   }
 
   // ---------------------------------------------------------------- dashboard
+  /** Follow-ups of today and the next 6 days: [{ date, items: [{ customer, overdue, again }] }]. Today also holds everything overdue. */
+  function weekPlan(customers, settings, todayIso) {
+    var days = [];
+    for (var i = 0; i < 7; i++) days.push({ date: addDays(todayIso, i), items: [] });
+    days[0].items = dashboard(customers, [], settings, todayIso).due;
+    (customers || []).forEach(function (c) {
+      var again = canContactAgain(c.stage, settings);
+      var date = again ? c.contact_again_date : isFinalStage(c.stage, settings) ? '' : c.next_followup_date;
+      if (!date || date <= todayIso) return;
+      days.forEach(function (d) { if (d.date === date) d.items.push({ customer: c, overdue: 0, again: again }); });
+    });
+    return days;
+  }
+  /** Commission of the last n months, oldest first: [{ month: 'YYYY-MM', commission }] */
+  function monthTotals(deals, todayIso, n) {
+    var out = [], first = todayIso.slice(0, 8) + '01';
+    for (var i = n - 1; i >= 0; i--) out.push({ month: addMonths(first, -i).slice(0, 7), commission: 0 });
+    (deals || []).forEach(function (d) {
+      out.forEach(function (m) { if (String(d.closed_date || '').slice(0, 7) === m.month) m.commission += Number(d.commission_amount) || 0; });
+    });
+    out.forEach(function (m) { m.commission = Math.round(m.commission * 100) / 100; });
+    return out;
+  }
   /** Is this ISO birthday on the given ISO day? 29 Feb birthdays count on 28 Feb in non-leap years. */
   function birthdayOn(birthday, dayIso) {
     if (!isISODate(birthday) || !isISODate(dayIso)) return false;
@@ -936,6 +959,8 @@ var Logic = (function () {
     money: money,
     birthdayOn: birthdayOn,
     dashboard: dashboard,
+    weekPlan: weekPlan,
+    monthTotals: monthTotals,
     fillTemplate: fillTemplate,
     waLink: waLink,
     fmtRM: fmtRM,
