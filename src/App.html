@@ -91,8 +91,8 @@
       return new Promise(function (resolve) {
         var result = null, def = L.addDays(today(), L.nextDays(next, S.settings));
         var m = sheet('<div class="sheet-title">Change stage to "' + esc(next) + '"?</div>' +
-          '<label class="f"><span>Next follow-up</span><input type="date" min="' + today() + '" value="' + def + '">' + quickDays('st') + '</label>' +
-          '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="stGo">Change stage</button></div>',
+          '<label class="f"><span>Next follow-up</span><input type="date" min="' + today() + '" value="' + def + '">' + quickDays() + '</label>' +
+          cancelRow('stGo', 'Change stage'),
           function () { resolve(result); });
         var date = m.el.querySelector('input');
         bindQuickDays(m.el, date);
@@ -107,7 +107,7 @@
       var result = null;
       var m = sheet('<div class="sheet-title">Change stage to "' + esc(next) + '"?</div>' +
         '<div class="hint" style="margin:0 0 12px">Follow-up reminders will stop.</div>' + againHtml(c.contact_again_date) +
-        '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="stGo">Change stage</button></div>',
+        cancelRow('stGo', 'Change stage'),
         function () { resolve(result); });
       var again = bindAgain(m.el);
       m.el.querySelector('#stGo').onclick = function () { result = { id: c.id, stage: next, contact_again_date: again.value() }; m.close(); };
@@ -123,8 +123,79 @@
     document.body.appendChild(wrap);
     return { el: wrap.querySelector('.modal-box'), close: close };
   }
-  function quickDays(name) {
-    return '<div class="quick-days" data-for="' + name + '">' + [1, 3, 7, 14, 30].map(function (n) {
+  // ------------------------------------------------------------ shared buttons
+  // A button that does the same thing is written once, here.
+  var ICONS = {
+    edit: 'M3 17.2V21h3.8l11-11-3.8-3.8-11 11zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.8 3.8L20.7 7z',
+    call: 'M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z',
+    wa: 'M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2c0 1.3.9 2.5 1.1 2.7.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2l-.4-.2z',
+    log: 'M19 3h-4.2A3 3 0 0 0 12 1a3 3 0 0 0-2.8 2H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm-2 14-4-4 1.4-1.4 2.6 2.6 6.6-6.6L18 9l-8 8z',
+    copy: 'M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14zM10 10h7v1.8h-7zm0 3.4h7v1.8h-7zm0 3.4h5v1.8h-5z'
+  };
+  function icon(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="' + ICONS[name] + '"/></svg>'; }
+
+  /** Things you can do to a customer. Any element made with act(name, id) does it when tapped, on every page. */
+  var CUST_ACTS = {
+    open: function (c) { go('detail', { id: c.id }); },
+    edit: function (c) { go('edit', { id: c.id }); },
+    log: function (c) { openLogFollowUp(c); },
+    whatsapp: function (c) {
+      openMessage(c, {
+        template: '', title: 'WhatsApp', // blank by default; a template can still be picked
+        afterSent: function (text, name) { openLogFollowUp(c, { note: 'WhatsApp' + (name ? ' (' + name + ')' : '') }); }
+      });
+    },
+    docs: function (c) {
+      var docs = L.missingInfo(c, S.settings).docs;
+      openMessage(c, {
+        template: 'Document request', title: 'Request documents',
+        afterSent: function () { openLogFollowUp(c, { note: 'Requested documents: ' + docs.join(', ') }); }
+      });
+    },
+    birthday: function (c) { openMessage(c, { template: 'Birthday greeting', title: 'Birthday wish' }); }
+  };
+  function act(name, id) { return ' data-act="' + name + '" data-cid="' + esc(id) + '"'; }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act], [data-deal]'); // the innermost one: Log inside a row logs, the row itself opens
+    if (!b) return;
+    e.preventDefault();
+    if (b.hasAttribute('data-deal')) { showDeal(dealById(b.getAttribute('data-deal')), { fromCustomer: S.view === 'detail' }); return; }
+    var c = byId(b.getAttribute('data-cid'));
+    if (c) CUST_ACTS[b.getAttribute('data-act')](c);
+  });
+  /** Text link that opens a customer. */
+  function custLink(c, label, attrs) { return '<a href="#"' + act('open', c.id) + (attrs || '') + '>' + esc(label || displayName(c)) + ' ›</a>'; }
+  function logBtn(c) { return '<button class="btn small-btn"' + act('log', c.id) + '>Log</button>'; }
+
+  /** Bottom of a pop-up: Cancel + the main button. */
+  function cancelRow(id, label, cls) {
+    return '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn ' + (cls || 'primary') + '" id="' + id + '">' + label + '</button></div>';
+  }
+  /** Two-way switch. items: [[value, label], ...] */
+  function seg(attr, items, current) {
+    return '<div class="seg">' + items.map(function (x) {
+      return '<button ' + attr + '="' + x[0] + '"' + (x[0] === current ? ' class="on"' : '') + '>' + x[1] + '</button>';
+    }).join('') + '</div>';
+  }
+  /** Card that opens a page (Settings, Tools). */
+  function menuCard(attr, value, title, sub) {
+    return '<button class="card cust set-item" ' + attr + '="' + value + '"><div class="name">' + esc(title) + ' ›</div><div class="muted small">' + esc(sub) + '</div></button>';
+  }
+  /** Deletes on the server; done(res) only when it worked. */
+  function runDelete(args, done) {
+    busy(true);
+    call.apply(null, args).then(function (res) {
+      busy(false);
+      if (!res.ok) { toast(res.error, true); return; }
+      done(res);
+    }).catch(fail);
+  }
+  function askDelete(message, args, done) {
+    ask(message, 'Delete').then(function (yes) { if (yes) runDelete(args, done); });
+  }
+
+  function quickDays() {
+    return '<div class="quick-days">' + [1, 3, 7, 14, 30].map(function (n) {
       return '<button type="button" data-days="' + n + '">+' + n + 'd</button>';
     }).join('') + '</div>';
   }
@@ -133,7 +204,7 @@
       var b = e.target.closest('button[data-days]');
       if (!b) return;
       input.value = L.addDays(today(), +b.getAttribute('data-days'));
-      Array.prototype.forEach.call(root.querySelectorAll('.quick-days button'), function (x) { x.classList.toggle('on', x === b); });
+      Array.prototype.forEach.call(b.parentNode.children, function (x) { x.classList.toggle('on', x === b); });
     });
   }
   // "Contact again?" for final stages (not Closed): a date, or no reminder
@@ -158,11 +229,6 @@
   }
   function overdueText(days) { return days + ' day' + (days > 1 ? 's' : '') + ' overdue'; }
   function fmtStamp(s) { s = String(s || ''); return L.fmtDMY(s.slice(0, 10)) + (s.length > 10 ? ' ' + s.slice(11, 16) : ''); }
-  function templateByName(name) {
-    var n = name.toLowerCase();
-    return S.templates.filter(function (x) { return String(x.name).toLowerCase() === n; })[0] ||
-      S.templates.filter(function (x) { return String(x.name).toLowerCase().indexOf(n.split(' ')[0]) !== -1; })[0];
-  }
 
   // ------------------------------------------------------------ stage menu
   // The "unsuccessful" stages are one line in the menu. Choosing it asks for the reason, and the reason is the stage that is saved,
@@ -220,7 +286,7 @@
     var s = S.settings;
     return '<label class="f"><span>What happened?</span><textarea id="lfNote" rows="3" placeholder="e.g. Called, waiting for payslips">' + esc(note || '') + '</textarea></label>' +
       '<label class="f"><span>Stage</span><select id="lfStage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select><div class="hint" id="lfStHint"></div></label>' +
-      '<label class="f" id="lfDateBox"><span>Next follow-up</span><input type="date" id="lfDate" min="' + today() + '">' + quickDays('lf') +
+      '<label class="f" id="lfDateBox"><span>Next follow-up</span><input type="date" id="lfDate" min="' + today() + '">' + quickDays() +
       '<div class="hint" id="lfDef"></div></label>' + againHtml(c.contact_again_date);
   }
   /** Wires the form inside el; saveBtn saves it. onSaved(customer) after a successful save. */
@@ -265,7 +331,7 @@
   function openLogFollowUp(c, o) {
     o = o || {};
     var m = sheet('<div class="sheet-title">Log follow-up — ' + esc(c.nickname || c.full_name) + '</div>' + logFormHtml(c, o.note) +
-      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="lfSave">Save</button></div>');
+      cancelRow('lfSave', 'Save'));
     bindLogForm(m.el, c, m.el.querySelector('#lfSave'), function (cust) {
       m.close();
       if (o.onDone) o.onDone(cust); else render();
@@ -285,6 +351,12 @@
       return '<option value="' + esc(x.id) + '"' + (x.id === selectedId ? ' selected' : '') + '>' + esc(x.name) + '</option>';
     }).join('') + '</select>';
   }
+  /** Template menu + editable message (WhatsApp pop-up and Queue). */
+  function msgFields(selId, textId, tplId, text, rows) {
+    return '<label class="f"><span>Template</span>' + tplSelect(selId, tplId) + '</label>' +
+      '<label class="f"><span>Message (edit before sending)</span><textarea id="' + textId + '" rows="' + rows + '">' + esc(text) + '</textarea>' +
+      '<div class="hint">Photos or PDFs: attach them inside WhatsApp.</div></label>';
+  }
   function tplText(tplId, c) { var x = templateById(tplId); return x ? L.fillTemplate(x.body, c, S.settings) : ''; }
 
   /**
@@ -296,10 +368,8 @@
     var tpl = templateByName(o.template);
     var m = sheet(
       '<div class="sheet-title">' + esc(o.title) + ' — ' + esc(c.nickname || c.full_name) + '</div>' +
-      '<label class="f"><span>Template</span>' + tplSelect('msgTpl', tpl ? tpl.id : '') + '</label>' +
-      '<label class="f"><span>Message (edit before sending)</span><textarea id="msgText" rows="8">' + esc(tpl ? tplText(tpl.id, c) : '') + '</textarea>' +
-      '<div class="hint">Photos or PDFs: attach them inside WhatsApp.</div></label>' +
-      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn wa" id="msgGo">Open WhatsApp</button></div>');
+      msgFields('msgTpl', 'msgText', tpl ? tpl.id : '', tpl ? tplText(tpl.id, c) : '', 8) +
+      cancelRow('msgGo', 'Open WhatsApp', 'wa'));
     var sel = m.el.querySelector('#msgTpl'), box = m.el.querySelector('#msgText');
     sel.onchange = function () { box.value = tplText(sel.value, c); };
     m.el.querySelector('#msgGo').onclick = function () {
@@ -676,21 +746,21 @@
   function viewHome() {
     var d = L.dashboard(S.customers, S.deals, S.settings, today());
     function row(c, right) {
-      return '<div class="due-row" data-id="' + esc(c.id) + '"><div class="due-main"><div class="name">' + esc(displayName(c)) + '</div>' +
+      return '<div class="due-row"' + act('open', c.id) + '><div class="due-main"><div class="name">' + esc(displayName(c)) + '</div>' +
         '<div class="meta">' + (c.product ? '<span class="pill">' + esc(c.product) + '</span>' : '') +
         '<span class="pill stage">' + esc(c.stage) + '</span>' + (right || '') + '</div></div>';
     }
     var dueHtml = d.due.length
       ? d.due.map(function (x) {
           return row(x.customer, (x.again ? '<span class="pill">Contact again</span>' : '') + (x.overdue > 0 ? '<span class="pill over">' + overdueText(x.overdue) + '</span>' : '<span class="pill">Today</span>')) +
-            '<button class="btn small-btn" data-log="' + esc(x.customer.id) + '">Log</button></div>';
+            logBtn(x.customer) + '</div>';
         }).join('')
       : '<div class="hint ok">All caught up. Nothing due today.</div>';
     function bdays(list, when) {
       return list.map(function (c) {
-        return '<div class="due-row" data-id="' + esc(c.id) + '"><div class="due-main"><div class="name">🎂 ' + esc(displayName(c)) + '</div>' +
+        return '<div class="due-row"' + act('open', c.id) + '><div class="due-main"><div class="name">🎂 ' + esc(displayName(c)) + '</div>' +
           '<div class="meta"><span class="pill">' + when + '</span></div></div>' +
-          (c.phone ? '<button class="btn wa small-btn" data-bday="' + esc(c.id) + '">Send Birthday Wish</button>' : '') + '</div>';
+          (c.phone ? '<button class="btn wa small-btn"' + act('birthday', c.id) + '>Send Birthday Wish</button>' : '') + '</div>';
       }).join('');
     }
     var bHtml = bdays(d.birthdaysToday, 'Today') + bdays(d.birthdaysTomorrow, 'Tomorrow');
@@ -708,7 +778,7 @@
       (d.noDate.length
         ? '<div class="section-title">No follow-up date (' + d.noDate.length + ')</div>' +
           '<div class="card" id="hNoDate"><div class="hint warn" style="margin:0 0 6px">Active customers with no reminder. Set a date so they are not forgotten.</div>' +
-          d.noDate.slice(0, 5).map(function (c) { return row(c) + '<button class="btn small-btn" data-log="' + esc(c.id) + '">Log</button></div>'; }).join('') +
+          d.noDate.slice(0, 5).map(function (c) { return row(c) + logBtn(c) + '</div>'; }).join('') +
           (d.noDate.length > 5 ? '<div class="muted small" style="padding-top:8px">and ' + (d.noDate.length - 5) + ' more. Use Customers → Has missing info to work through them.</div>' : '') + '</div>'
         : '') +
       '<button class="btn block" id="hList" style="margin-top:12px">All customers</button></div>';
@@ -720,12 +790,6 @@
       startQueue(d.due.map(function (x) { return x.customer.id; }), tpl ? tpl.id : '', "Today's follow-ups");
     };
     document.getElementById('hList').onclick = function () { go('list'); };
-    document.getElementById('home').addEventListener('click', function (e) {
-      var lg = e.target.closest('[data-log]'), bd = e.target.closest('[data-bday]'), r = e.target.closest('.due-row[data-id]');
-      if (lg) { openLogFollowUp(byId(lg.getAttribute('data-log'))); return; }
-      if (bd) { openMessage(byId(bd.getAttribute('data-bday')), { template: 'Birthday greeting', title: 'Birthday wish' }); return; }
-      if (r) go('detail', { id: r.getAttribute('data-id') });
-    });
   }
 
 
@@ -762,7 +826,7 @@
       '<label class="f"><span>Loan amount (RM)</span><input type="text" id="dfLoan" inputmode="decimal" placeholder="e.g. 80000"></label>' +
       '<div id="dfFields"></div>' +
       '<div class="card deal-result" id="dfResult"></div>' +
-      '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="dfSave">Save deal</button></div>');
+      cancelRow('dfSave', 'Save deal'));
     var el = m.el, prod = el.querySelector('#dfProd'), fields = el.querySelector('#dfFields'), out = el.querySelector('#dfResult');
     var v = function (id) { var x = el.querySelector('#' + id); return x ? x.value : ''; };
 
@@ -841,19 +905,11 @@
       '<dt>Fee</dt><dd>' + esc(L.fmtRM(d.fee_amount)) + '</dd><dt>Commission</dt><dd><b>' + esc(L.fmtRM(d.commission_amount)) + '</b></dd></dl>' +
       '<div class="section-title">Breakdown</div>' + breakdownHtml(bd.lines, bd.warnings) +
       '<div class="btn-row" style="margin-top:14px"><button class="btn" id="sdDel">Delete</button>' +
-      (c && !o.fromCustomer ? '<button class="btn" id="sdCust">Customer ›</button>' : '') + '<button class="btn primary" data-close>Close</button></div>');
-    var cu = m.el.querySelector('#sdCust');
-    if (cu) cu.onclick = function () { m.close(); go('detail', { id: c.id }); };
+      (c && !o.fromCustomer ? '<button class="btn" data-close' + act('open', c.id) + '>Customer ›</button>' : '') + '<button class="btn primary" data-close>Close</button></div>');
     m.el.querySelector('#sdDel').onclick = function () {
-      ask('Delete this deal (' + L.fmtRM(d.commission_amount) + ' commission)? The customer stays ' + (c ? c.stage : '') + '.', 'Delete').then(function (yes) {
-        if (!yes) return;
-        busy(true);
-        call('deleteDeal', d.id).then(function (res) {
-          busy(false);
-          if (!res.ok) { toast(res.error, true); return; }
-          S.deals = S.deals.filter(function (x) { return x.id !== d.id; });
-          m.close(); toast('Deal deleted'); render();
-        }).catch(fail);
+      askDelete('Delete this deal (' + L.fmtRM(d.commission_amount) + ' commission)? The customer stays ' + (c ? c.stage : '') + '.', ['deleteDeal', d.id], function () {
+        S.deals = S.deals.filter(function (x) { return x.id !== d.id; });
+        m.close(); toast('Deal deleted'); render();
       });
     };
   }
@@ -888,8 +944,7 @@
     }
 
     $app.innerHTML =
-      '<div class="seg"><button data-pt="month"' + (p.type === 'month' ? ' class="on"' : '') + '>Month</button>' +
-      '<button data-pt="year"' + (p.type === 'year' ? ' class="on"' : '') + '>Year</button></div>' +
+      seg('data-pt', [['month', 'Month'], ['year', 'Year']], p.type) +
       (p.type === 'month'
         ? '<input type="month" id="stMonth" value="' + esc(p.value) + '" max="' + t.slice(0, 7) + '" style="margin-bottom:12px">'
         : '<select id="stYear" style="margin-bottom:12px">' + opts(yearList, p.value) + '</select>') +
@@ -918,10 +973,6 @@
     var mo = document.getElementById('stMonth'), yr = document.getElementById('stYear');
     if (mo) mo.onchange = function () { if (mo.value) { S.statsPeriod = { type: 'month', value: mo.value }; viewStats(); } };
     if (yr) yr.onchange = function () { S.statsPeriod = { type: 'year', value: yr.value }; viewStats(); };
-    document.getElementById('stList').onclick = function (e) {
-      var r = e.target.closest('[data-deal]');
-      if (r) showDeal(dealById(r.getAttribute('data-deal')));
-    };
   }
 
   // ------------------------------------------------------------ tools
@@ -931,7 +982,7 @@
   ];
   function viewTools() {
     $app.innerHTML = '<div id="toolList">' + TOOLS.map(function (t) {
-      return '<button class="card cust set-item" data-tool="' + t.id + '"><div class="name">' + esc(t.name) + ' ›</div><div class="muted small">' + esc(t.desc) + '</div></button>';
+      return menuCard('data-tool', t.id, t.name, t.desc);
     }).join('') + '</div>';
     document.getElementById('toolList').onclick = function (e) {
       var b = e.target.closest('[data-tool]');
@@ -1030,7 +1081,7 @@
   function viewSettings() {
     var s = S.settings;
     function item(page, title, sub) {
-      return '<button class="card cust set-item" data-page="' + page + '"><div class="name">' + esc(title) + ' ›</div><div class="muted small">' + esc(sub) + '</div></button>';
+      return menuCard('data-page', page, title, sub);
     }
     $app.innerHTML = '<div id="setMenu">' +
       '<div class="section-title" style="margin-top:0">You</div>' +
@@ -1478,16 +1529,10 @@
     };
     var del = document.getElementById('tDel');
     if (del) del.onclick = function () {
-      ask('Delete the template "' + x.name + '"?', 'Delete').then(function (yes) {
-        if (!yes) return;
-        busy(true);
-        call('deleteTemplate', x.id).then(function (res) {
-          busy(false);
-          if (!res.ok) { toast(res.error, true); return; }
-          S.templates = S.templates.filter(function (y) { return y.id !== x.id; });
-          toast('Deleted');
-          goBack();
-        }).catch(fail);
+      askDelete('Delete the template "' + x.name + '"?', ['deleteTemplate', x.id], function () {
+        S.templates = S.templates.filter(function (y) { return y.id !== x.id; });
+        toast('Deleted');
+        goBack();
       });
     };
   }
@@ -1534,16 +1579,14 @@
       (miss ? '<span class="pill miss">' + miss + ' missing</span>' : '') + '</div>' +
       (last ? '<div class="small" style="margin-top:8px"><span class="muted">Last note (' + esc(L.fmtDMY(last.date.slice(0, 10))) + '):</span> ' + esc(last.note) + '</div>' : '') +
       (c.inquiry && !last ? '<div class="small" style="margin-top:8px"><span class="muted">Inquiry:</span> ' + esc(c.inquiry) + '</div>' : '') +
-      '<a href="#" id="qOpen" class="small" style="display:inline-block;margin-top:8px">Open customer ›</a>' +
+      custLink(c, 'Open customer', ' id="qOpen" class="small" style="display:inline-block;margin-top:8px"') +
       '</div>';
 
     var body = '';
     if (q.step === 'msg') {
       if (q.text === null) q.text = tplText(q.templateId, c);
       body = c.phone
-        ? '<div class="card"><label class="f"><span>Template</span>' + tplSelect('qTpl', q.templateId) + '</label>' +
-          '<label class="f"><span>Message (edit before sending)</span><textarea id="qText" rows="7">' + esc(q.text) + '</textarea>' +
-          '<div class="hint">Photos or PDFs: attach them inside WhatsApp.</div></label></div>' +
+        ? '<div class="card">' + msgFields('qTpl', 'qText', q.templateId, q.text, 7) + '</div>' +
           '<div class="btn-row"><button class="btn" id="qSkip">Skip</button><button class="btn wa" id="qGo">Open WhatsApp</button></div>'
         : '<div class="card hint warn" style="margin-top:0">No phone number, so WhatsApp cannot open.</div>' +
           '<div class="btn-row"><button class="btn" id="qSkip">Skip</button><button class="btn primary" id="qLogOnly">Log without message</button></div>';
@@ -1566,7 +1609,6 @@
         if (yes) { S.queue = null; go('home', {}, true); }
       });
     };
-    document.getElementById('qOpen').onclick = function (e) { e.preventDefault(); go('detail', { id: c.id }); };
 
     if (q.step === 'msg') {
       document.getElementById('qSkip').onclick = function () { next(true); };
@@ -1735,7 +1777,7 @@
           '<label class="f"><span>Template</span>' + tplSelect('pkTpl', (templateByName('Follow-up') || {}).id) + '</label>' +
           '<div class="hint" style="margin-bottom:12px">You will send them one by one in WhatsApp. ' +
           (noPhone ? noPhone + ' without a phone number will be left out.' : '') + '</div>' +
-          '<div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="pkGo">Start queue</button></div>');
+          cancelRow('pkGo', 'Start queue'));
         m.el.querySelector('#pkGo').onclick = function () {
           var tpl = m.el.querySelector('#pkTpl').value;
           m.close(); S.picking = null;
@@ -1794,7 +1836,7 @@
       (showStage ? '<label class="f"><span>Stage</span><select data-k="stage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages.filter(function (x) { return x !== s.closed_stage || c.stage === x; }), c.stage) + '</select>' +
         '<div class="hint" id="stHint"></div>' + (c.stage !== s.closed_stage ? '<div class="hint">To close a deal, use "Change stage → ' + esc(s.closed_stage) + '" on the customer page.</div>' : '') + '</label>' : '') +
       '<label class="f" id="fuBox"><span>Next follow-up</span><input type="date" data-k="next_followup_date" value="' + esc(c.next_followup_date) + '">' +
-      '<div class="quick-days">' + [1, 3, 7, 14, 30].map(function (n) { return '<button type="button" data-days="' + n + '">+' + n + 'd</button>'; }).join('') + '</div></label>' + againHtml(c.contact_again_date) +
+      quickDays() + '</label>' + againHtml(c.contact_again_date) +
       '</div>' +
       '<div class="sticky-save"><button class="btn primary block" id="saveBtn">' + (o.isNew ? 'Save customer' : 'Save changes') + '</button></div>';
 
@@ -1815,8 +1857,7 @@
       var dup = byPhone(p);
       if (dup && dup.id !== c.id) {
         hint.className = 'hint err';
-        hint.innerHTML = 'Customer already exists: <a href="#" id="dupOpen">' + esc(displayName(dup)) + ' ›</a>';
-        el.querySelector('#dupOpen').onclick = function (e) { e.preventDefault(); go('detail', { id: dup.id }); };
+        hint.innerHTML = 'Customer already exists: ' + custLink(dup);
         return;
       }
       hint.className = 'hint ok'; hint.textContent = 'Saved as ' + L.formatPhone(p) + (L.isUsername(p) ? ' (WhatsApp username, no calls)' : L.canCall(p) ? '' : ' (Singapore, WhatsApp only)');
@@ -1925,10 +1966,7 @@
       var hint = el.querySelector('#stHint');
       if (hint && hint.textContent) setTimeout(function () { hint.closest('label').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 50);
     });
-    el.querySelector('.quick-days').addEventListener('click', function (e) {
-      var b = e.target.closest('button[data-days]');
-      if (b) f('next_followup_date').value = L.addDays(today(), +b.getAttribute('data-days'));
-    });
+    bindQuickDays(el, f('next_followup_date'));
     var againTouched = false;
     ['click', 'input'].forEach(function (ev) { again.box.addEventListener(ev, function (e) { if (ev === 'input' || e.target.closest('button')) againTouched = true; }); });
     checkPhone(); checkIC(); drawRef(); checkStage();
@@ -2009,8 +2047,7 @@
     var d = S.draft;
     if (d.parsed && d.parsed.next_followup_date < today()) d.parsed.next_followup_date = blankCustomer().next_followup_date; // started on another day
     $app.innerHTML =
-      '<div class="seg"><button data-m="quick"' + (S.addMode === 'quick' ? ' class="on"' : '') + '>Quick Add</button>' +
-      '<button data-m="form"' + (S.addMode === 'form' ? ' class="on"' : '') + '>Full Form</button></div>' +
+      seg('data-m', [['quick', 'Quick Add'], ['form', 'Full Form']], S.addMode) +
       '<div id="quickBox"></div><div id="formBox"></div>';
 
     $app.querySelector('.seg').onclick = function (e) {
@@ -2132,10 +2169,7 @@
         'The deal' + (deals.length === 1 ? ' is' : 's are') + ' deleted too, so Stats will show less commission.', 'Delete with deals');
     }).then(function (yes) {
       if (!yes) return;
-      busy(true);
-      call('deleteCustomer', c.id, { withDeals: deals.length > 0 }).then(function (res) {
-        busy(false);
-        if (!res.ok) { toast(res.error, true); return; }
+      runDelete(['deleteCustomer', c.id, { withDeals: deals.length > 0 }], function (res) {
         S.customers = S.customers.filter(function (x) { return x.id !== c.id; });
         delete S.edits[c.id]; delete S.noteText[c.id]; saveDrafts();
         S.followups = S.followups.filter(function (x) { return x.customer_id !== c.id; });
@@ -2148,7 +2182,7 @@
         }
         toast('Deleted ' + displayName(c));
         go('list', {}, true);
-      }).catch(fail);
+      });
     });
   }
 
@@ -2179,6 +2213,9 @@
       .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })[0];
 
     var age = L.ageText(c.ic_number, t);
+    function callLink(c, cls, inner, attrs) {
+      return '<a class="' + cls + '" href="tel:+' + esc(c.phone) + '" target="_blank" rel="noopener"' + (attrs || '') + '>' + inner + '</a>';
+    }
     function kv(label, value, raw) {
       return '<dt>' + label + '</dt><dd>' + (raw ? value : esc(value || '—')) + '</dd>';
     }
@@ -2188,26 +2225,26 @@
       (c.company_name ? '<div class="co">' + esc(c.company_name) + '</div>' : '') +
       '<div class="name">' + esc(c.full_name || c.nickname) + '</div>' +
       (c.full_name && c.nickname ? '<div class="muted">"' + esc(c.nickname) + '"</div>' : '') +
-      '</div><button class="act edit" id="dEdit" aria-label="Edit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17.2V21h3.8l11-11-3.8-3.8-11 11zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.8 3.8L20.7 7z"/></svg></i></button></div>' +
+      '</div><button class="act edit" id="dEdit"' + act('edit', c.id) + ' aria-label="Edit"><i>' + icon('edit') + '</i></button></div>' +
       '<div class="cust"><div class="meta">' +
       (c.product ? '<span class="pill">' + esc(c.product) + '</span>' : '') +
       '<span class="pill ' + (isFinal(c.stage) ? 'final' : 'stage') + '">' + esc(c.stage) + '</span></div></div>' +
       '<div class="hero-phone">' +
-      (c.phone && !L.canCall(c.phone) ? '<div class="phone">' + esc(L.formatPhone(c.phone)) + ' <span class="muted small">WhatsApp</span></div>' : c.phone ? '<a class="phone" href="tel:+' + esc(c.phone) + '" target="_blank" rel="noopener">' + esc(L.formatPhone(c.phone)) + '</a>' : '<div class="phone muted">No phone</div>') +
+      (c.phone && !L.canCall(c.phone) ? '<div class="phone">' + esc(L.formatPhone(c.phone)) + ' <span class="muted small">WhatsApp</span></div>' : c.phone ? callLink(c, 'phone', esc(L.formatPhone(c.phone))) : '<div class="phone muted">No phone</div>') +
       '<div class="acts">' +
-      (L.canCall(c.phone) ? '<a class="act call" href="tel:+' + esc(c.phone) + '" target="_blank" rel="noopener" aria-label="Call"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg></i></a>'
-        : '<button class="act call" disabled aria-label="Call"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg></i></button>') +
-      '<button class="act wa" id="dWa"' + (c.phone ? '' : ' disabled') + ' aria-label="WhatsApp"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2c0 1.3.9 2.5 1.1 2.7.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2l-.4-.2z"/></svg></i></button>' +
+      (L.canCall(c.phone) ? callLink(c, 'act call', '<i>' + icon('call') + '</i>', ' aria-label="Call"')
+        : '<button class="act call" disabled aria-label="Call"><i>' + icon('call') + '</i></button>') +
+      '<button class="act wa" id="dWa"' + act('whatsapp', c.id) + (c.phone ? '' : ' disabled') + ' aria-label="WhatsApp"><i>' + icon('wa') + '</i></button>' +
       '</div></div>' +
       '<div class="glance">' +
       '<div><span>' + fuLabel + '</span><b>' + fuText + '</b></div>' +
       (c.inquiry ? '<div><span>Inquiry</span><b class="clamp">' + esc(c.inquiry) + '</b></div>' : '') +
       (lastFu ? '<div><span>Last note · ' + esc(L.fmtDMY(lastFu.date.slice(0, 10))) + '</span><b class="clamp">' + esc(lastFu.note || '—') + '</b></div>' : '') +
       '</div>' +
-      (S.edits[c.id] ? '<div class="unsaved" style="margin:12px 0 0"><span>You have an edit that is not saved yet.</span><button class="btn small-btn" id="dDraft">Continue</button></div>' : '') +
+      (S.edits[c.id] ? '<div class="unsaved" style="margin:12px 0 0"><span>You have an edit that is not saved yet.</span><button class="btn small-btn" id="dDraft"' + act('edit', c.id) + '>Continue</button></div>' : '') +
       '<label class="f" style="margin:12px 0 0"><span>Change stage</span><select id="dStage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select></label>' +
-      '<div class="hero-btns"><button class="btn primary" id="dLog"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 3h-4.2A3 3 0 0 0 12 1a3 3 0 0 0-2.8 2H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm-2 14-4-4 1.4-1.4 2.6 2.6 6.6-6.6L18 9l-8 8z"/></svg>Log follow-up</button>' +
-      '<button class="btn" id="dSum" aria-label="' + (L.summaryGroup(c, s) ? 'Copy summary and open group' : 'Copy summary') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14zM10 10h7v1.8h-7zm0 3.4h7v1.8h-7zm0 3.4h5v1.8h-5z"/></svg>Summary</button></div>' +
+      '<div class="hero-btns"><button class="btn primary" id="dLog"' + act('log', c.id) + '>' + icon('log') + 'Log follow-up</button>' +
+      '<button class="btn" id="dSum" aria-label="' + (L.summaryGroup(c, s) ? 'Copy summary and open group' : 'Copy summary') + '">' + icon('copy') + 'Summary</button></div>' +
       '</div>' +
 
       '<div class="dtabs" id="dTabs"><button data-pane="0">Details</button>' +
@@ -2219,7 +2256,7 @@
         ? '<div class="section-title">Missing (' + miss.count + ')</div><div class="card">' +
           (miss.fields.length ? '<div><b>Info:</b> ' + esc(miss.fields.join(', ')) + '</div>' : '') +
           (miss.docs.length ? '<div style="margin-top:6px"><b>Documents:</b><ul class="miss-list">' + miss.docs.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : '') +
-          (miss.docs.length && c.phone ? '<button class="btn wa block" id="dReqDocs" style="margin-top:8px">Request Documents</button>' : '') +
+          (miss.docs.length && c.phone ? '<button class="btn wa block" id="dReqDocs"' + act('docs', c.id) + ' style="margin-top:8px">Request Documents</button>' : '') +
           '</div>'
         : '<div class="section-title">Missing</div><div class="card hint ok" style="margin-top:0">Nothing missing.</div>') +
 
@@ -2245,7 +2282,7 @@
       kv('Lead source', c.lead_source) +
       (c.lead_source === s.platform_for ? kv('Platform', c.platform) : '') +
       (c.referrer_id || c.referrer_name
-        ? kv('Referred by', referrer ? '<a href="#" id="dRef">' + esc(displayName(referrer)) + ' ›</a>' : esc(c.referrer_name || '—'), true)
+        ? kv('Referred by', referrer ? custLink(referrer) : esc(c.referrer_name || '—'), true)
         : '') +
       kv('Inquiry', c.inquiry) +
       kv('Created', L.fmtDMY((c.created_at || '').slice(0, 10))) +
@@ -2257,7 +2294,7 @@
       (referred.length
         ? '<div class="section-title">Customers referred (' + referred.length + ')</div><div class="card" id="refList">' +
           referred.map(function (x) {
-            return '<div class="link-row" data-id="' + esc(x.id) + '"><span>' + esc(displayName(x)) + '</span><span class="pill">' + esc(x.stage) + '</span></div>';
+            return '<div class="link-row"' + act('open', x.id) + '><span>' + esc(displayName(x)) + '</span><span class="pill">' + esc(x.stage) + '</span></div>';
           }).join('') + '</div>'
         : '') +
 
@@ -2268,7 +2305,6 @@
       '</section><section class="pane">' + historyHtml(c) + '</section></div>';
     setupPanes();
 
-    document.getElementById('dEdit').onclick = function () { go('edit', { id: c.id }); };
     document.getElementById('dSum').onclick = function () {
       var text = L.summaryText(c, s), noCo = L.hasCompany(c, s) && !c.company_name, group = L.summaryGroup(c, s);
       copyText(text).then(function () {
@@ -2281,14 +2317,11 @@
         m.el.querySelector('textarea').select();
       });
     };
-    var dDraft = document.getElementById('dDraft');
-    if (dDraft) dDraft.onclick = function () { go('edit', { id: c.id }); };
     document.getElementById('noteText').addEventListener('input', function (e) {
       if (e.target.value) S.noteText[c.id] = e.target.value; else delete S.noteText[c.id];
       saveDrafts();
     });
     document.getElementById('dDelete').onclick = function () { deleteCustomerFlow(c); };
-    document.getElementById('dLog').onclick = function () { openLogFollowUp(c); };
     document.getElementById('noteAdd').onclick = function () {
       var box = document.getElementById('noteText'), text = box.value.trim();
       if (!text) { box.focus(); return; }
@@ -2310,18 +2343,12 @@
       if (!b) return;
       var nid = b.getAttribute('data-del-note');
       var entry = S.followups.filter(function (x) { return x.id === nid; })[0] || {};
-      ask(entry.kind === 'note' ? 'Delete this note?'
+      askDelete(entry.kind === 'note' ? 'Delete this note?'
         : entry.stage_before !== entry.stage_after ? 'Delete the text of this follow-up?\nThe stage change stays in the timeline.'
-        : 'Delete this follow-up?\nThe next follow-up date does not change.', 'Delete').then(function (yes) {
-        if (!yes) return;
-        busy(true);
-        call('deleteNote', nid).then(function (res) {
-          busy(false);
-          if (!res.ok) { toast(res.error, true); return; }
-          if (res.note) S.followups.forEach(function (x) { if (x.id === nid) x.note = ''; }); // the stage change stays
-          else S.followups = S.followups.filter(function (x) { return x.id !== nid; });
-          redrawDetail();
-        }).catch(fail);
+        : 'Delete this follow-up?\nThe next follow-up date does not change.', ['deleteNote', nid], function (res) {
+        if (res.note) S.followups.forEach(function (x) { if (x.id === nid) x.note = ''; }); // the stage change stays
+        else S.followups = S.followups.filter(function (x) { return x.id !== nid; });
+        redrawDetail();
       });
     };
     function editNoteInline(nid) {
@@ -2351,31 +2378,6 @@
         }).catch(fail);
       };
     }
-    var rq = document.getElementById('dReqDocs');
-    if (rq) rq.onclick = function () {
-      openMessage(c, {
-        template: 'Document request', title: 'Request documents',
-        afterSent: function () { openLogFollowUp(c, { note: 'Requested documents: ' + miss.docs.join(', ') }); }
-      });
-    };
-    document.getElementById('dWa').onclick = function () {
-      openMessage(c, {
-        template: '', title: 'WhatsApp', // blank by default; a template can still be picked
-        afterSent: function (text, name) { openLogFollowUp(c, { note: 'WhatsApp' + (name ? ' (' + name + ')' : '') }); }
-      });
-    };
-    var dDeals = document.getElementById('dDeals');
-    if (dDeals) dDeals.onclick = function (e) {
-      var r = e.target.closest('[data-deal]');
-      if (r) showDeal(dealById(r.getAttribute('data-deal')), { fromCustomer: true });
-    };
-    var dRef = document.getElementById('dRef');
-    if (dRef) dRef.onclick = function (e) { e.preventDefault(); go('detail', { id: referrer.id }); };
-    var refList = document.getElementById('refList');
-    if (refList) refList.onclick = function (e) {
-      var r = e.target.closest('[data-id]');
-      if (r) go('detail', { id: r.getAttribute('data-id') });
-    };
 
     document.getElementById('dStage').onchange = function (e) {
       var next = e.target.value, sel = e.target;
