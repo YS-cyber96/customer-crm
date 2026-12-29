@@ -507,9 +507,19 @@
     tools: 'Tools', tool: 'Tools', set: 'Settings', csv: 'Import Google Contacts', backup: 'Backup & Restore' };
   var TOP_LEVEL = ['home', 'list', 'stats', 'tools']; // the tabs in the bottom bar; Settings (top right) and Add (+ in the middle) get a back button
 
-  // The app keeps its own page stack: history.back() inside the Apps Script
-  // iframe often does nothing on phones (home-screen app, after a reload).
+  // The pages you came through, the current one last: { view, params, y = how far it was scrolled }.
+  // The browser's own history must match it, or the phone's back button needs extra presses. So each browser
+  // entry carries the pages before it (up), and the app's back arrow really steps back in the browser too.
   var NAV = [];
+  var backWait = null, histLater = []; // a step back in the browser takes a moment: later changes wait for it
+  function hist(change) { if (backWait) histLater.push(change); else try { change(); } catch (e) { /* no history in preview */ } }
+  function histStepDone() {
+    clearTimeout(backWait); backWait = null;
+    while (histLater.length && !backWait) hist(histLater.shift());
+  }
+  function histState() { return { view: S.view, params: S.params, up: NAV.slice(0, -1) }; }
+  function scrollToY(y) { barsLastY = y; window.scrollTo(0, y); barsLastY = window.scrollY; } // without tucking the bars away
+  try { history.scrollRestoration = 'manual'; } catch (e) {} // the app puts the page back where it was
   /**
    * Leaving Edit with unsaved changes: asks first. Returns true when it asked (the caller stops);
    * leave() runs only after "Discard". Tapping outside the box means keep editing.
@@ -527,28 +537,31 @@
   }
   function go(view, params, replace) {
     if (askLeave(function () { go(view, params, replace); })) return;
+    if (NAV.length) NAV[NAV.length - 1].y = window.scrollY;
     S.view = view;
     S.params = params || {};
-    var state = { view: view, params: S.params };
+    var state = { view: view, params: S.params, y: 0 };
     if (TOP_LEVEL.indexOf(view) !== -1) NAV = [state];
     else if (replace && NAV.length) NAV[NAV.length - 1] = state;
     else NAV.push(state);
-    try {
-      if (replace) google.script.history.replace(state, {}, '');
-      else google.script.history.push(state, {}, '');
-    } catch (e) { /* history API not available in preview */ }
+    var entry = histState();
+    hist(function () { google.script.history[replace ? 'replace' : 'push'](entry, {}, ''); });
     render();
     window.scrollTo(0, 0);
   }
   try {
     google.script.history.setChangeHandler(function (e) {
+      if (backWait) { histStepDone(); return; } // our own step back: the page has already changed
       if (!e.state || !e.state.view || !S.settings) return;
-      if (askLeave(goBack)) { google.script.history.push({ view: S.view, params: S.params }, {}, ''); return; } // the phone's back button: stay here until answered
-      if (NAV.length > 1) NAV.pop();
+      if (e.state.view === S.view && JSON.stringify(e.state.params) === JSON.stringify(S.params)) { google.script.history.back(); return; } // the same page twice in a row: one press is enough
+      if (askLeave(goBack)) { google.script.history.push(histState(), {}, ''); return; } // the phone's back button: stay here until answered
+      var prev = NAV[NAV.length - 2], y = prev && prev.view === e.state.view ? prev.y : 0;
+      NAV = (e.state.up || []).concat([{ view: e.state.view, params: e.state.params || {}, y: y }]);
       var from = S.view, was = S.params, before = headHeight();
       S.view = e.state.view;
       S.params = e.state.params || {};
       render();
+      scrollToY(y || 0);
       // not when the phone already slid the page itself (its own back gesture)
       if (!e.visual && !still() && !inFocus() && (S.view !== from || S.params.id !== was.id)) glideIn(from, S.view, before, true);
     });
@@ -564,15 +577,17 @@
   }
   function goBack() {
     if (askLeave(goBack)) return;
-    var prev;
-    if (NAV.length > 1) { NAV.pop(); prev = NAV[NAV.length - 1]; }
+    var prev, gone = false, step = NAV.length > 1;
+    if (step) { NAV.pop(); prev = NAV[NAV.length - 1]; }
     else { prev = parentOf(S.view, S.params || {}); NAV = [prev]; }
-    if (prev.view === 'detail' && !byId(prev.params.id)) prev = { view: 'list', params: {} };
+    if (prev.view === 'detail' && !byId(prev.params.id)) { prev = { view: 'list', params: {} }; NAV = [prev]; gone = true; }
     S.view = prev.view;
     S.params = prev.params || {};
-    try { google.script.history.replace({ view: S.view, params: S.params }, {}, ''); } catch (e) {}
+    if (step) hist(function () { backWait = setTimeout(histStepDone, 3000); google.script.history.back(); });
+    var entry = histState();
+    if (!step || gone) hist(function () { google.script.history.replace(entry, {}, ''); });
     render();
-    window.scrollTo(0, 0);
+    scrollToY(prev.y || 0);
   }
   $back.addEventListener('click', function () { glideBack(); });
 
@@ -720,7 +735,7 @@
       out.forEach(function (x) { x.cancel(); });
       if (S.view !== from || S.params !== was) return; // something else changed the page meanwhile (the phone's back button)
       if (to === from && !how) { render(); return; }
-      firstRows = 30;
+      firstRows = isBack && NAV.length > 1 ? Math.max(30, Math.ceil(((NAV[NAV.length - 2].y || 0) + window.innerHeight) / 90)) : 30; // going back: enough rows to stand where you were
       try { if (how) how(); else go(to); } finally { firstRows = Infinity; }
       if (S.view === to && !inFocus()) glideIn(from, to, before, isBack);
     }, OUT);

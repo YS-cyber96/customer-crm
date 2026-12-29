@@ -209,6 +209,7 @@
   var history = {
     push: function (state) { window.history.pushState(state, ''); },
     replace: function (state) { window.history.replaceState(state, ''); },
+    back: function () { window.history.back(); },
     setChangeHandler: function (fn) { window.addEventListener('popstate', function (e) { fn({ state: e.state }); }); }
   };
   window.google = { script: { run: runner(), history: history } };
