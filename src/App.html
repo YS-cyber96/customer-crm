@@ -591,29 +591,38 @@
   }
   $back.addEventListener('click', function () { glideBack(); });
 
-  // Swipe sideways to change page. The page follows your finger, then slides out and the next one slides in.
+  // Swipe sideways to change page. The page and the mark in the bottom bar follow your finger;
+  //  letting go does the same flowing change as a tap on the bar.
   //  Home / Customers / Stats / Tools -> next or previous tab;  other pages -> swipe right = back.
   //  Forms are left out (a stray swipe would throw away what you typed), and so are places
   //  that scroll sideways themselves (customer Details/Timeline, filter chips, tables) and pop-ups.
   var SWIPE_TABS = ['home', 'list', 'stats', 'tools'], NO_SWIPE = ['add', 'edit', 'template', 'set', 'wizard', 'tool'];
   var $pageHead = document.getElementById('pageHead');
-  var sw = null, swBusy = false;
+  var sw = null, swBusy = false, dragged = [];
   function swipeTarget(dir) { // dir -1 = finger moves left (next), +1 = right (previous / back)
     if (NO_SWIPE.indexOf(S.view) !== -1) return null;
     var i = SWIPE_TABS.indexOf(S.view);
-    if (i !== -1) { var j = i - dir; return j >= 0 && j < SWIPE_TABS.length ? function () { go(SWIPE_TABS[j]); } : null; }
-    return dir > 0 ? goBack : null;
+    if (i !== -1) return SWIPE_TABS[i - dir] ? { view: SWIPE_TABS[i - dir] } : null;
+    return dir > 0 ? { view: backView(), act: goBack, back: true } : null;
   }
-  function moveTo(x, ms, fade) {
-    [$app, $pageHead].forEach(function (el) {
-      el.style.transition = ms ? 'transform ' + ms + 'ms cubic-bezier(.2,.7,.3,1), opacity ' + ms + 'ms' : 'none';
-      el.style.transform = x ? 'translate3d(' + x + 'px,0,0)' : '';
-      el.style.opacity = fade == null ? '' : String(fade);
-    });
+  /** Moves the parts of the page with the finger (the black header stays, as with a tap on the bar). */
+  function dragTo(x, fade) {
+    dragged.forEach(function (el) { el.style.transition = 'none'; el.style.transform = 'translate3d(' + x + 'px,0,0)'; el.style.opacity = String(fade); });
+  }
+  function dragClear() {
+    dragged.forEach(function (el) { el.style.transition = el.style.transform = el.style.opacity = ''; });
+    dragged = [];
+  }
+  /** Let go too early: everything springs back. */
+  function dragBack() {
+    swBusy = true;
+    placePill(S.view);
+    dragged.forEach(function (el) { el.style.transition = 'transform 220ms cubic-bezier(.2,.7,.3,1), opacity 220ms'; el.style.transform = 'translate3d(0,0,0)'; el.style.opacity = '1'; });
+    setTimeout(function () { dragClear(); swBusy = false; }, 230);
   }
   document.addEventListener('touchstart', function (e) {
     sw = null;
-    if (swBusy || e.touches.length !== 1 || !S.settings || document.querySelector('.modal')) return;
+    if (swBusy || glideTo || e.touches.length !== 1 || !S.settings || document.querySelector('.modal')) return;
     if (e.target.closest('input, textarea, select, .panes, .filters, .modal, .bd, #tabbar, #topbar, #fab')) return;
     sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), lock: null, dx: 0 };
   }, { passive: true });
@@ -625,30 +634,25 @@
       sw.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
       sw.go = sw.lock === 'x' ? swipeTarget(dx < 0 ? -1 : 1) : null;
       if (sw.lock === 'x' && !sw.go && SWIPE_TABS.indexOf(S.view) === -1 && dx < 0) sw.lock = 'y'; // nothing to the right of a sub-page
+      if (sw.lock === 'x') { if (glideEnd) glideEnd(); dragged = pageParts(); }
     }
     if (sw.lock !== 'x') return;
     e.preventDefault(); // keep the page from scrolling up/down while swiping sideways
     if ((dx < 0 ? -1 : 1) !== sw.dir) { sw.dir = dx < 0 ? -1 : 1; sw.go = swipeTarget(sw.dir); }
     sw.dx = dx;
-    moveTo(sw.go ? dx : dx * 0.25, 0, sw.go ? 1 - Math.min(Math.abs(dx) / window.innerWidth, 1) * 0.5 : null); // nowhere to go: stretch a little
+    var part = Math.min(Math.abs(dx) / window.innerWidth, 1);
+    dragTo(sw.go ? dx : dx * 0.25, sw.go ? 1 - part * 0.5 : 1); // nowhere to go: stretch a little
+    if (sw.go) pillDrag(sw.go.view, part); else placePill(S.view);
   }, { passive: false });
   document.addEventListener('touchend', function () {
     if (!sw || sw.lock !== 'x') { sw = null; return; }
     var dx = sw.dx, speed = Math.abs(dx) / Math.max(Date.now() - sw.t, 1), go_ = sw.go, w = window.innerWidth;
     sw = null;
-    if (!go_ || (Math.abs(dx) < w * 0.25 && speed < 0.45)) { moveTo(0, 220); return; } // not far or fast enough: spring back
-    var dir = dx < 0 ? -1 : 1;
-    swBusy = true;
-    moveTo(dir * w, 160, 0);
-    setTimeout(function () {
-      go_();
-      moveTo(-dir * w * 0.35, 0, 0);
-      void $app.offsetWidth;
-      moveTo(0, 240, 1);
-      setTimeout(function () { moveTo(0, 0); swBusy = false; }, 260);
-    }, 160);
+    if (!go_ || (Math.abs(dx) < w * 0.25 && speed < 0.45)) { dragBack(); return; } // not far or fast enough: spring back
+    pillDrag(go_.view, Math.abs(dx) / w + .2, OUT);
+    glide(go_.view, go_.act, go_.back, dx);
   }, { passive: true });
-  document.addEventListener('touchcancel', function () { if (sw && sw.lock === 'x') moveTo(0, 220); sw = null; }, { passive: true });
+  document.addEventListener('touchcancel', function () { if (sw && sw.lock === 'x') dragBack(); sw = null; }, { passive: true });
   var $setBtn = document.getElementById('setBtn'), $fab = document.getElementById('fab');
   $setBtn.addEventListener('click', function () { if (S.view !== 'settings') glide('settings'); });
   $fab.addEventListener('click', function () { if (S.view === 'add') glideBack(); else glide('add'); });
@@ -715,6 +719,19 @@
     }
     pillMove(frames, IN);
   }
+  /** The mark follows the finger: part = how much of the screen it has crossed. */
+  function pillDrag(view, part, ms) {
+    var b = $tabbar.querySelector('[data-view="' + view + '"]'), a = $tabbar.querySelector('[data-view="' + S.view + '"]');
+    if (!a || !b || !b.offsetWidth || still()) return; // from a page that is not a tab: the mark appears when the page changes
+    var now = pillNow(), gap = b.offsetLeft - a.offsetLeft, front = gap * Math.min(.7, part * .8), rear = front * .45;
+    var left = a.offsetLeft + (gap > 0 ? rear : front), right = a.offsetLeft + a.offsetWidth + (gap > 0 ? front : rear);
+    pillStop();
+    pillTo = view;
+    $pill.style.width = b.offsetWidth + 'px';
+    $pill.style.transform = 'translateX(' + b.offsetLeft + 'px)';
+    var to = pillShape(left, right - left, .92);
+    pillMove([{ transform: ms ? pillShape(now.x, now.w, now.tall) : to }, { transform: to }], ms || 1, true);
+  }
   function pillSettle() {
     if (!pillHeld) return;
     var now = pillNow(), b = $tabbar.querySelector('[data-view="' + pillTo + '"]'), x = b.offsetLeft, w = b.offsetWidth;
@@ -762,30 +779,33 @@
   function inFocus() { return document.documentElement.classList.contains('focus'); } // the dark one-at-a-time page: changes directly
   var glideAct = null, glideIsBack = false;
   /** Goes to a page with the glide. act = how to get there, when it is not simply go(view); back = it is a step back. */
-  function glide(view, act, back) {
+  function glide(view, act, back, drag) { // drag = how far a finger has already moved the page
     if (glideTo) { glideTo = view; glideAct = act; glideIsBack = !!back; markChrome(view); return; } // tapped again while leaving: go to the last one
     var from = S.view, was = S.params;
-    if ((from === view && view !== 'detail') || still() || inFocus() || document.querySelector('.modal') || (from === 'edit' && S.edits[S.params.id])) { if (act) act(); else go(view); return; }
+    if ((from === view && view !== 'detail') || still() || (inFocus() && !drag) || document.querySelector('.modal') || (from === 'edit' && S.edits[S.params.id])) { dragClear(); if (act) act(); else go(view); return; }
     addRest = null; // leaving: no need to draw the rest of the list
     if (glideEnd) glideEnd();
     glideTo = view; glideAct = act; glideIsBack = !!back;
     markChrome(view);
     var before = headHeight(), out = pageParts().map(function (x) {
-      return x.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: slide(wayTo(from, view, back), -24) }], { duration: OUT, easing: 'ease-in', fill: 'forwards' });
+      var end = { opacity: 0, transform: slide(wayTo(from, view, back), -24 - Math.abs(drag || 0) * 1.25) };
+      return x.animate(drag ? [end] : [{ opacity: 1, transform: 'none' }, end], { duration: OUT, easing: drag ? 'linear' : 'ease-in', fill: 'forwards' });
     });
     setTimeout(function () {
       var to = glideTo, how = glideAct, isBack = glideIsBack;
       glideTo = glideAct = null;
       out.forEach(function (x) { x.cancel(); });
+      dragClear();
       if (S.view !== from || S.params !== was) { pillSettle(); placePill(S.view); return; } // something else changed the page meanwhile (the phone's back button)
       if (to === from && !how) { render(); pillSettle(); return; }
       firstRows = isBack && NAV.length > 1 ? Math.max(30, Math.ceil(((NAV[NAV.length - 2].y || 0) + window.innerHeight) / 90)) : 30; // going back: enough rows to stand where you were
       try { if (how) how(); else go(to); } finally { firstRows = Infinity; }
-      if (S.view === to && !inFocus()) glideIn(from, to, before, isBack);
+      if (S.view === to && !inFocus()) glideIn(from, to, before, isBack, !!drag);
+      else if (S.view !== to) markChrome(S.view); // stayed after all
       pillSettle(); // when the page did not glide
     }, OUT);
   }
-  function glideIn(from, to, before, back) {
+  function glideIn(from, to, before, back, swiped) {
     if (glideEnd) glideEnd();
     var after = headHeight(), tall = Math.max(before, after), curtain = document.createElement('div'), root = document.documentElement, way = wayTo(from, to, back);
     root.classList.add('moving');
@@ -793,7 +813,7 @@
     curtain.style.top = document.getElementById('topbar').offsetHeight - 1 + 'px';
     curtain.style.height = tall + 1 + 'px';
     document.body.appendChild(curtain);
-    var px = way[1] > 0 ? 44 : TOP_LEVEL.indexOf(from) === -1 || TOP_LEVEL.indexOf(to) === -1 ? 44 : 56;
+    var px = swiped ? 110 : way[1] > 0 ? 44 : TOP_LEVEL.indexOf(from) === -1 || TOP_LEVEL.indexOf(to) === -1 ? 44 : 56;
     pillSettle();
     var runs = [curtain.animate([{ transform: 'translateY(' + (before - tall) + 'px)' }, { transform: 'translateY(' + (after - tall) + 'px)' }], { duration: IN, easing: FLOW, fill: 'both' })];
     flowParts().forEach(function (x, i) { // like a wave: each part starts a little later and comes from a little further
@@ -815,9 +835,8 @@
   /** Opens a page inside the current one: a customer, Edit, a tool, a settings page. */
   function openPage(view, params, replace) { glide(view, function () { go(view, params, replace); }); }
   /** One page back, the way it came. */
-  function glideBack() {
-    glide(NAV.length > 1 ? NAV[NAV.length - 2].view : parentOf(S.view, S.params || {}).view, goBack, true);
-  }
+  function backView() { return NAV.length > 1 ? NAV[NAV.length - 2].view : parentOf(S.view, S.params || {}).view; }
+  function glideBack() { glide(backView(), goBack, true); }
 
   // Scrolling down tucks away the top bar and the bottom bar; scrolling up (or reaching the top) brings them back.
   var barsLastY = window.scrollY, barsRun = 0;
