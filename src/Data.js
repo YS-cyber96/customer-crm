@@ -60,6 +60,25 @@ function exportData() {
   return { app: 'customer-crm', version: APP_VERSION_, exported_at: nowStamp_(), tables: tables };
 }
 
+/** What is remembered about the weekly backup (WeeklyBackup.js): { on, last, customers, folder, files } */
+function backupState_() {
+  return Logic.parseJSON(PropertiesService.getScriptProperties().getProperty('WEEKLY_BACKUP'), {}) || {};
+}
+function saveBackupState_(b) {
+  PropertiesService.getScriptProperties().setProperty('WEEKLY_BACKUP', JSON.stringify(b));
+}
+/** For the Backup page. Needs no Drive permission. Never stops the app from opening. */
+function backupStatus_() {
+  try {
+    var b = backupState_();
+    return {
+      on: !!b.on, last: b.last || '', customers: b.customers || 0, kept: (b.files || []).length,
+      folder: b.folder ? 'https://drive.google.com/drive/folders/' + b.folder : '',
+      sheet: SpreadsheetApp.getActive().getUrl()
+    };
+  } catch (e) { return null; }
+}
+
 /**
  * Restores a backup made by exportData (also into a brand-new copy that has not run setup).
  * opts.replace must be true when the sheet already holds customers: all current data is replaced.
@@ -81,6 +100,12 @@ function importData(payload, opts) {
     Object.keys(grp).forEach(function (k) { merged[k] = grp[k]; });
   }
   var oldRef = Logic.dropReferralSource(merged); // backup from before v2.3
+  // A shortcut word for something no longer in the lists must not stop a whole backup from being restored.
+  [['product_keywords', 'products'], ['lead_source_keywords', 'lead_sources'], ['platform_keywords', 'platforms']].forEach(function (x) {
+    var words = merged[x[0]] || {}, list = merged[x[1]] || [], kept = {};
+    Object.keys(words).forEach(function (k) { if (list.indexOf(words[k]) !== -1) kept[k] = words[k]; });
+    merged[x[0]] = kept;
+  });
   var r = Logic.normalizeSettings(merged);
   if (!r.ok) return { ok: false, error: 'The settings in this backup are not valid:\n' + r.errors.join('\n') };
 

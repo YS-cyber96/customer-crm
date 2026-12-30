@@ -24,7 +24,8 @@
         { id: id(), name: 'Follow-up', body: 'Hi {nickname}, this is {my_name} from {company}. Just checking in on your financing enquiry.' },
         { id: id(), name: 'Document request', body: 'Hi {nickname}, to move your application forward I still need these documents:\n{missing_docs}\n\nThank you!\n{my_name}, {company}' },
         { id: id(), name: 'Birthday greeting', body: 'Happy birthday, {nickname}! 🎂 {my_name}' }];
-      return { setupDone: true, today: today(), settings: db.settings, customers: db.customers, templates: db.templates, followups: db.followups, deals: db.deals };
+      return { setupDone: true, today: today(), settings: db.settings, customers: db.customers, templates: db.templates, followups: db.followups, deals: db.deals,
+        backup: { on: false, last: '', customers: 0, kept: 0, folder: '', sheet: 'https://docs.google.com/spreadsheets/' } };
     },
     runSetup: function (p) {
       db.settings = Object.assign(Logic.defaultSettings(), p);

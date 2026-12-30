@@ -29,6 +29,7 @@ Phone / computer: standalone app (GitHub Pages, installable)  ──fetch + key�
 | `src/Deals.js` | Closed Deal form: the only way a customer becomes Closed. Commission is recalculated on the server. |
 | `src/Data.js` | Save settings, Google Contacts import, JSON backup / restore. |
 | `src/Api.js`, `src/Connect.html` | JSON API for the standalone app, Sheet menu, Connect dialog and tab. |
+| `src/WeeklyBackup.js` | Weekly backup file in the owner's Google Drive (Sheet menu → Weekly backup). Runs from a weekly trigger, not from the web app. |
 | `src/DailyEmail.js` | Morning email to the Sheet owner (Sheet menu → Daily email). Runs from a daily trigger, not from the web app. |
 | `web/` | Standalone-only parts: \`google.script.run\` over fetch, connect screen, offline copy, service worker, manifest. |
 | `docs/` | **Generated** standalone app served by GitHub Pages. Don't edit by hand. |
@@ -67,7 +68,8 @@ Phone / computer: standalone app (GitHub Pages, installable)  ──fetch + key�
    (or `clasp create-deployment -i <deploymentId>`). Access must be **Anyone**, Execute as **Me** (set in `manifest/appsscript.json`).
    **Permissions:** the web app runs as the owner. If a new version needs a permission the owner has not granted yet, every device can lose
    its connection. Push first, let the owner use the new item in the Sheet menu (Google asks for the permission there), then make the new version.
-   The daily email (send mail, triggers) was added this way: do not make a version that contains it before the owner has turned it on once.
+   The daily email (send mail, triggers) and the weekly backup (Google Drive) are not needed by the web app: leave `DailyEmail.js` and `WeeklyBackup.js`
+   out of the pushed files when making a version, then push everything again so the Sheet menu has them.
 2. App: `npm run build` regenerates `docs/`; commit and push. GitHub Pages serves `main` / `docs`.
 3. Connecting devices: see `SETUP_GUIDE.md` Step 5.
 

@@ -893,6 +893,7 @@
     S.templates = data.templates || [];
     S.followups = data.followups || [];
     S.deals = data.deals || [];
+    S.backup = data.backup || null;
     if (!stayHere()) go('home', {}, true);
   }
 
@@ -932,10 +933,10 @@
   var DEV = window.CRM_DEVICE || {};
   function saveCopy() {
     if (!DEV.saveCopy || !S.settings || SYNC) return;
-    DEV.saveCopy({ setupDone: true, settings: S.settings, customers: S.customers, templates: S.templates, followups: S.followups, deals: S.deals });
+    DEV.saveCopy({ setupDone: true, settings: S.settings, customers: S.customers, templates: S.templates, followups: S.followups, deals: S.deals, backup: S.backup });
   }
   function sameData(a, b) {
-    return ['settings'].concat(TABLES).every(function (k) { return JSON.stringify(a[k]) === JSON.stringify(b[k]); });
+    return ['settings', 'backup'].concat(TABLES).every(function (k) { return JSON.stringify(a[k]) === JSON.stringify(b[k]); });
   }
   function syncBar(on) { document.getElementById('syncBar').hidden = !on; }
   function refresh(y) {
@@ -973,12 +974,13 @@
       });
     });
     S.settings = y.fresh.settings;
+    S.backup = y.fresh.backup || null;
   }
   /** Redraws with the fresh data, but never while something is being typed, chosen or swiped, or a page is still moving. */
   function applyWhenIdle(y) {
     if (y.applied || y.writers) return;
     var a = document.activeElement;
-    var idle = ['home', 'list', 'detail', 'stats', 'tools', 'settings', 'templates'].indexOf(S.view) !== -1 &&
+    var idle = ['home', 'list', 'detail', 'stats', 'tools', 'settings', 'templates', 'backup'].indexOf(S.view) !== -1 &&
       !document.querySelector('.modal') && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) &&
       !Array.prototype.some.call($app.querySelectorAll('textarea'), function (t) { return t.value; }) &&
       !sw && !swBusy && !glideTo && !glideEnd && !Object.keys(DOCSAVE).length && document.getElementById('busy').hidden;
@@ -1120,6 +1122,7 @@
           weekday(x.date) + '<b>' + (+x.date.slice(8)) + '</b><span class="' + (n ? 'n' + (late ? ' late' : '') : '') + '">' + (n || '–') + '</span></button>';
       }).join('') + '</div></div>' +
 
+      (backupLate() ? '<button class="card wb-late" id="hBackup"><b>Weekly backup has stopped</b><span>›</span></button>' : '') +
       queueButton(d.due, picks, done) +
       '<div class="section-title">' + (isToday && picks.length ? 'Worth a call' : isToday ? 'Follow up today' : weekday(day.date) + ' ' + L.fmtDMY(day.date)) + ' (' + (isToday && picks.length || day.items.length) + ')</div>' +
       '<div class="due-list" id="hDue">' + dueHtml + '</div>' +
@@ -1132,6 +1135,8 @@
         : '') + '</div>';
 
     var qb = document.getElementById('hQueue');
+    var late = document.getElementById('hBackup');
+    if (late) late.onclick = function () { openPage('backup'); };
     if (qb) qb.onclick = function () {
       if (queueLeft()) { go('queue'); return; }
       startFocus((left ? d.due : picks).map(function (x) { return x.customer.id; }), !left);
@@ -1407,6 +1412,21 @@
     var to = isYear ? p.value + '-12' : p.value, from = isYear ? p.value + '-01' : addMonths(p.value, -11);
     var worth = L.leadValue(S.customers, S.deals, S.settings, from, to);
 
+    // Who sends you customers: a dot per person, filled when they closed.
+    var refs = L.referrers(S.customers, S.deals, from, to), MANY = 5, DOTS = 12;
+    function refRow(r) {
+      var on = open.ref === r.key, who = r.id ? byId(r.id) : null, gap = r.people.some(function (p) { return p.unfilled; });
+      return '<div class="rf"><button class="rf-row" data-ref="' + esc(r.key) + '" aria-expanded="' + on + '" aria-label="' + esc(r.name + ': ' + r.people.length + ' introduced, ' + r.closed + ' closed, ' + L.fmtRM(r.sales)) + '">' +
+        avatar(who || { full_name: r.name }).replace(/tone-\w+/, 'rf-face') + '<span class="rf-main"><b>' + esc(r.name) + '</b><span class="rf-dots">' +
+        r.people.slice(0, DOTS).map(function (p) { return '<i' + (p.closed ? ' class="f"' : '') + '></i>'; }).join('') + (r.people.length > DOTS ? '<small>+' + (r.people.length - DOTS) + '</small>' : '') + '</span></span>' +
+        '<b class="rf-sum">' + (r.sales ? esc(L.fmtShort(r.sales)) : '–') + '</b></button>' +
+        (on ? '<div class="rf-more">' + r.people.map(function (p) {
+          var c = byId(p.id);
+          return '<a href="#"' + act('open', p.id) + '><i' + (p.closed ? ' class="f"' : '') + '></i><span>' + esc(displayName(c)) + '</span><span>' + (!p.closed ? esc(c.stage) : p.sales ? esc(L.fmtShort(p.sales)) + (p.unfilled ? ' +?' : '') : 'No amount yet') + '</span></a>';
+        }).join('') + (gap ? '<div class="muted small">Some deals have no sales amount, so the total is too low.</div>' : '') +
+          (who ? '<div class="small">' + custLink(who, 'Open ' + displayName(who)) + '</div>' : '') + '</div>' : '') + '</div>';
+    }
+
     function deal(d, small) {
       var c = byId(d.customer_id), who = c ? dealParty(d, c) : null, none = L.salesAmount(d.sales_amount) === null;
       var name = c ? displayName(who) : 'Deleted customer', bg = colorOf[by === 'source' ? L.sourceKey(c, S.settings) : d.product || 'Unknown'] || RING_REST;
@@ -1451,18 +1471,23 @@
           return '<button class="st-lead' + (r.leads < 10 ? ' few' : '') + '" data-lead="' + esc(r.key) + '" aria-expanded="' + on + '"><span>' + esc(r.key) + '</span><b>' + esc(L.fmtShort(Math.round(r.perLead))) + '</b>' +
             '<i class="meter"><i style="width:' + (r.perLead > 0 ? Math.max(2, Math.round(r.perLead / worth[0].perLead * 100)) : 0) + '%"></i></i>' +
             (on ? '<span class="muted small">' + plural(r.leads, 'lead') + ', ' + r.closed + ' closed, ' + esc(L.fmtRM(r.commission)) + '</span>' : '') + '</button>';
-        }).join('') + '</div>' : '') + '</div>';
+        }).join('') + '</div>' : '') +
+
+      (refs.length ? '<div class="section-title">Referrers</div><div class="card" id="stRefs">' + (open.refs ? refs : refs.slice(0, MANY)).map(refRow).join('') +
+        (refs.length > MANY ? '<button class="rf-all" data-more="refs" aria-expanded="' + !!open.refs + '">' + (open.refs ? 'Show fewer' : 'Show all ' + refs.length) + '</button>' : '') + '</div>' +
+        '<div class="rf-key" aria-hidden="true"><i class="f"></i>closed<i></i>not closed</div>' : '') + '</div>';
 
     ringMove(was, ring);
     document.getElementById('stats').onclick = function (e) {
       var add = e.target.closest('[data-addsale]');
       if (add) { openDealSales(dealById(add.getAttribute('data-addsale'))); return; }
-      var KEYS = ['data-pt', 'data-step', 'data-month', 'data-by', 'data-pick', 'data-more', 'data-lead'];
+      var KEYS = ['data-pt', 'data-step', 'data-month', 'data-by', 'data-pick', 'data-more', 'data-lead', 'data-ref'];
       var b = e.target.closest('[' + KEYS.join('], [') + ']');
       if (!b) { if (open.pick && e.target.closest('.st-ring')) { open.pick = null; viewStats(); } return; } // the middle: back to the total
       var a = KEYS.filter(function (x) { return b.hasAttribute(x); })[0], v = b.getAttribute(a);
       if (a === 'data-pick') open.pick = open.pick === v ? null : v;
       else if (a === 'data-more') open[v] = !open[v];
+      else if (a === 'data-ref') open.ref = open.ref === v ? null : v;
       else if (a === 'data-lead') open.lead = open.lead === v ? null : v;
       else {
         if (a === 'data-pt' && v === p.type) return;
@@ -1603,7 +1628,7 @@
       item('groups', 'Summary groups', (s.summary_group_sme || s.summary_group_other) ? 'SME: ' + (s.summary_group_sme ? 'set' : 'not set') + ' · Others: ' + (s.summary_group_other ? 'set' : 'not set') : 'Groups that "Copy summary" opens') +
       '<div class="section-title">Data</div>' +
       item('#csv', 'Import Google Contacts (CSV)', 'Add customers from your phone contacts') +
-      item('#backup', 'Backup & restore', 'Download everything as one file, or restore it') +
+      item('#backup', 'Backup & restore', backupLate() ? 'Weekly backup has stopped' : S.backup && S.backup.on ? 'Weekly backup is on' : 'Download everything as one file, or restore it') +
       (window.CRM_DEVICE ? '<div class="section-title">This device</div>' +
         item('!disconnect', 'Disconnect this device', 'Removes the connection and the offline copy from this phone or computer') : '') +
       '</div>';
@@ -1946,12 +1971,30 @@
       }).catch(fail);
     });
   }
+  /** Days since the last weekly backup when one was missed, otherwise 0. */
+  function backupLate() {
+    var b = S.backup, n = b && b.on && b.last ? L.daysBetween(b.last.slice(0, 10), today()) : 0;
+    return n > 8 ? n : 0;
+  }
+  function weeklyCard() {
+    var b = S.backup, late = backupLate();
+    if (!b) return ''; // not known yet
+    function link(url, label, cls) { return url ? '<a class="btn block' + cls + '" style="margin-top:12px" target="_blank" rel="noopener" href="' + esc(url) + '">' + label + '</a>' : ''; }
+    function top(cls, mark, title, sub) { return '<div class="wb"><span class="wb-mark' + cls + '" aria-hidden="true">' + mark + '</span><div><b>' + title + '</b><div class="muted small">' + sub + '</div></div></div>'; }
+    var last = b.last ? 'Last: ' + weekday(b.last.slice(0, 10)) + ' ' + L.fmtDMY(b.last.slice(0, 10)) + ', ' + plural(b.customers, 'customer') : '';
+    var how = '<div class="muted small" style="margin-top:12px">On a computer (phones do not show this menu), open your Google Sheet: <b>Customer CRM → Weekly backup: turn on</b>. Then pull down here to refresh.</div>';
+    if (!b.on) return '<div class="card" id="weekly">' + top('', '–', 'Weekly backup is off', last || 'Turn it on once, in your Google Sheet') + how + link(b.sheet, 'Open my Google Sheet', ' primary') + '</div>';
+    var bars = '';
+    for (var i = 0; i < 8; i++) bars += '<i' + (i < b.kept ? ' class="f"' : '') + '></i>';
+    return '<div class="card" id="weekly">' + (late ? top(' late', '!', 'Weekly backup has stopped', last) + how + link(b.sheet, 'Open my Google Sheet', ' primary')
+      : top(' ok', '✓', 'Weekly backup is on', last)) +
+      '<div class="wb-bars" aria-hidden="true">' + bars + '</div><div class="muted small">' + b.kept + ' kept, up to 8</div>' + link(b.folder, 'Open in Google Drive', '') + '</div>';
+  }
+
   function viewBackup() {
-    $app.innerHTML = '<div class="card"><b>Download a backup</b><div class="muted small">One file with all customers, follow-ups, deals, templates and settings. ' +
-      'Keep it somewhere safe (Google Drive, email to yourself).</div>' +
-      '<button class="btn primary block" id="bExport" style="margin-top:10px">Download backup</button></div>' +
-      '<div class="card"><b>Restore a backup</b><div class="muted small">Use this to move into a new copy of the template (for example, a newer version). ' +
-      'It replaces everything in this sheet.</div>' +
+    $app.innerHTML = weeklyCard() + '<div class="card"><b>Download a backup</b><div class="muted small">One file with everything. Keep a copy outside this Google account now and then.</div>' +
+      '<button class="btn' + (S.backup && !S.backup.on ? '' : ' primary') + ' block" id="bExport" style="margin-top:10px">Download backup</button></div>' +
+      '<div class="card"><b>Restore a backup</b><div class="muted small">Replaces everything in this Sheet with a backup file (downloaded, or from Google Drive).</div>' +
       '<label class="btn block" style="margin-top:10px">Choose backup file<input type="file" id="bFile" accept=".json,application/json" hidden></label></div>';
     document.getElementById('bExport').onclick = function () {
       busy(true);

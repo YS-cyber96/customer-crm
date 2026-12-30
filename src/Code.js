@@ -1,7 +1,8 @@
 /**
  * @OnlyCurrentDoc
- * The annotation above limits permissions to THIS spreadsheet only
- * (the app cannot see any other file in the user's Google Drive).
+ * The annotation above limits spreadsheet access to THIS spreadsheet only.
+ * The web app (what phones and computers talk to) has no Drive access. Only the optional weekly backup, run from the Sheet itself,
+ * asks for Google Drive (see WeeklyBackup.js).
  *
  * Code.js — web app entry point.
  * Functions ending with "_" are private (not callable from the browser).
@@ -55,6 +56,7 @@ function getBootstrap() {
     customers: readTable_('Customers'),
     templates: readTable_('Templates'),
     followups: readTable_('FollowUps'),
-    deals: readTable_('Deals')
+    deals: readTable_('Deals'),
+    backup: backupStatus_()
   };
 }

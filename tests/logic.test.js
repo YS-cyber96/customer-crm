@@ -412,6 +412,16 @@ test('leadValue: commission per lead of customers added in the period, whenever 
   assert.deepEqual(L.leadValue([], [], s, '2026-01', '2026-12'), []);
 });
 
+test('referrers: people introduced in the period, closed ones and their sales, by customer or by name', () => {
+  const c = (id, created, o) => Object.assign({ id, full_name: 'N' + id, created_at: created + ' 09:00:00' }, o);
+  const r = L.referrers([c('alan', '2024-01-01', { full_name: 'Alan', referrer_id: '' }), c('1', '2026-01-01', { referrer_id: 'alan', referrer_name: 'old name' }), c('2', '2026-12-31', { referrer_id: 'alan' }),
+    c('3', '2025-12-31', { referrer_id: 'alan' }), c('4', '2026-05-01', { referrer_name: 'Ms  Tan' }), c('5', '2026-06-01', { referrer_name: 'ms tan ' }), c('6', '2026-06-01', {}), c('7', '2026-07-01', { referrer_id: 'deleted', referrer_name: 'Lily' })],
+  [{ customer_id: '2', sales_amount: '1000.5' }, { customer_id: '2', sales_amount: 500 }, { customer_id: '3', sales_amount: 9999 }, { customer_id: '5', sales_amount: '' }, { customer_id: '6', sales_amount: 5 }], '2026-01', '2026-12');
+  assert.deepEqual(r.map((x) => [x.name, x.id, x.closed, x.sales, x.people.map((p) => p.id + (p.closed ? '+' : '') + (p.unfilled ? '?' : '')).join()]),
+    [['Alan', 'alan', 1, 1500.5, '2+,1'], ['Ms  Tan', '', 1, 0, '5+?,4'], ['Lily', '', 0, 0, '7']]);
+  assert.deepEqual(L.referrers([], [], '2026-01', '2026-12'), []);
+});
+
 test('monthTotals: last n months, oldest first, over the new year', () => {
   const d = (closed_date, commission_amount) => ({ closed_date, commission_amount });
   assert.deepEqual(L.monthTotals([d('2026-12-31', 100.1), d('2026-12-01', '200.2'), d('2027-01-31', 50), d('2026-10-31', 9)], '2027-01-31', 3),

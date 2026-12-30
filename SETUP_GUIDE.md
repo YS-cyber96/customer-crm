@@ -84,7 +84,9 @@ Without internet the app shows the last copy it loaded, but you can't save until
 
 ## Keep a backup
 
-Once a month: **Settings → Backup & restore → Download backup**. Save the file to Google Drive or email it to yourself.
+Automatic: on a computer, open your Google Sheet and choose **Customer CRM → Weekly backup: turn on**, then allow the Google Drive permission. A backup is saved to the folder "LeadBook backups" in your Drive every Sunday; the last 8 are kept. They hold customer details: do not share that folder.
+
+Now and then also use **Settings → Backup & restore → Download backup** and keep that file outside this Google account.
 To move into a new copy of the template, tap **Restore from backup file** on its first screen.
 
 ## Optional: morning email

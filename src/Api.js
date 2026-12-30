@@ -70,6 +70,9 @@ function onOpen() {
     .addItem('Daily email: send me one now', 'sendDailyEmailNow')
     .addItem('Daily email: turn off', 'turnOffDailyEmail')
     .addSeparator()
+    .addItem('Weekly backup: turn on', 'turnOnWeeklyBackup')
+    .addItem('Weekly backup: turn off', 'turnOffWeeklyBackup')
+    .addSeparator()
     .addItem('Reset connection key (disconnect all devices)', 'resetConnectKey')
     .addToUi();
 }

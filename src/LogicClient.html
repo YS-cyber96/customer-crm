@@ -758,6 +758,33 @@ var Logic = (function () {
     }).sort(function (a, b) { return b.perLead - a.perLead || b.leads - a.leads; });
   }
 
+  /**
+   * Who sends you customers. Same people as leadValue: customers added from month fromYm to toYm, and every deal they closed since.
+   * A referrer is a customer (referrer_id) or just a name. Customers without a referrer are left out.
+   * Returns [{ key, id, name, closed, sales, people: [{ id, closed, sales, unfilled }] }], most sales first; people: closed first.
+   * unfilled = a closed deal without a sales amount, so the total is too low.
+   */
+  function referrers(customers, deals, fromYm, toYm) {
+    var map = {}, byId = {}, won = {};
+    (customers || []).forEach(function (c) { byId[c.id] = c; });
+    (deals || []).forEach(function (d) {
+      var w = won[d.customer_id] || (won[d.customer_id] = { sales: 0, unfilled: false }), n = salesAmount(d.sales_amount);
+      if (n === null) w.unfilled = true; else w.sales += n;
+    });
+    (customers || []).forEach(function (c) {
+      var ym = String(c.created_at || '').slice(0, 7), ref = byId[c.referrer_id], name = ref ? trim(ref.full_name) || trim(ref.nickname) : trim(c.referrer_name);
+      if (!name || ym.length !== 7 || ym < fromYm || ym > toYm) return;
+      var k = ref ? 'id:' + ref.id : 'name:' + name.toLowerCase().replace(/\s+/g, ' '), w = won[c.id];
+      var r = map[k] || (map[k] = { key: k, id: ref ? ref.id : '', name: name, closed: 0, sales: 0, people: [] });
+      r.people.push({ id: c.id, closed: !!w, sales: w ? money(w.sales) : 0, unfilled: !!w && w.unfilled });
+      if (w) { r.closed++; r.sales = money(r.sales + w.sales); }
+    });
+    return Object.keys(map).map(function (k) {
+      map[k].people.sort(function (a, b) { return b.closed - a.closed || b.sales - a.sales; });
+      return map[k];
+    }).sort(function (a, b) { return b.sales - a.sales || b.closed - a.closed || b.people.length - a.people.length || (a.name < b.name ? -1 : 1); });
+  }
+
   /** The last n months, oldest first: [{ month: 'YYYY-MM', sales, commission }] */
   function monthTotals(deals, todayIso, n) {
     var out = [], first = todayIso.slice(0, 8) + '01';
@@ -1101,6 +1128,7 @@ var Logic = (function () {
     nextPlanned: nextPlanned,
     monthTotals: monthTotals,
     leadValue: leadValue,
+    referrers: referrers,
     fillTemplate: fillTemplate,
     waLink: waLink,
     fmtRM: fmtRM,
