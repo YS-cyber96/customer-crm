@@ -448,3 +448,8 @@ test('worthACall: close first, then stuck, then no date; leaves out recent, plan
   assert.equal(L.nextPlanned([], s, t), null);
   assert.equal(L.isClose('Second', { stages: ['First', 'Second', 'Closed'], final_stages: ['Closed'] }), true);
 });
+
+test('short amounts for charts', () => {
+  assert.deepEqual([0, 950, 999.6, 1000, 6000, 12500.5, 27500, 999949, 999950, 1234567, -2500].map(L.fmtShort),
+    ['RM0', 'RM950', 'RM1k', 'RM1k', 'RM6k', 'RM12.5k', 'RM27.5k', 'RM999.9k', 'RM1M', 'RM1.23M', '-RM2.5k']);
+});

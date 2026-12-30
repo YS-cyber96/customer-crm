@@ -72,7 +72,7 @@ Without internet the app shows the last copy it loaded, but you can't save until
   what is still missing (with a **Request Documents** button), deals and follow-up history.
 - **Closing a deal:** change the stage to **Closed**. A form opens: product, loan amount and rates. It shows your
   fee and commission before you save.
-- **Stats:** sales amount, commission, loan amount and fees by month or year, by product and by lead source.
+- **Stats:** a ring shows where the sales amount came from (tap a colour for its figures), bars show the months. Tap the wallet line for loan and fees. A dashed circle is a deal without a sales amount: tap it to add one.
 - **Settings:** your name, products, lead sources, stages, document checklists, follow-up days, commission rules,
   WhatsApp templates, Google Contacts import and backup.
 

@@ -608,6 +608,15 @@ var Logic = (function () {
     return (neg ? '-' : '') + 'RM' + s + (cents ? '.' + (cents < 10 ? '0' : '') + cents : '');
   }
 
+  /** Short amount for charts: RM950, RM27.5k, RM1.2M. */
+  function fmtShort(n) {
+    var v = Number(n) || 0, a = Math.abs(v), s;
+    if (a < 999.5) s = String(Math.round(a));
+    else if (a < 999950) s = String(Math.round(a / 100) / 10) + 'k';
+    else s = String(Math.round(a / 10000) / 100) + 'M';
+    return (v < 0 && s !== '0' ? '-' : '') + 'RM' + s;
+  }
+
   // ---------------------------------------------------------------- commission
   function money(n) { return Math.round((Number(n) || 0) * 100) / 100; }
   function rate(n) { return Math.round((Number(n) || 0) * 1e10) / 1e10; } // kills float noise like 0.07000000000000002
@@ -1095,6 +1104,7 @@ var Logic = (function () {
     fillTemplate: fillTemplate,
     waLink: waLink,
     fmtRM: fmtRM,
+    fmtShort: fmtShort,
     cleanPlatform: cleanPlatform,
     parseJSON: parseJSON,
     isISODate: isISODate,
