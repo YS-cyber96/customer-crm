@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612300342">
-  <link rel="icon" href="icon-192.png?v=202612300342">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612300342">
+  <link rel="manifest" href="manifest.webmanifest?v=202612300410">
+  <link rel="icon" href="icon-192.png?v=202612300410">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612300410">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -2711,8 +2711,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   });
 
   // The mark behind the current tab moves like a drop of water, in two steps that keep time with the page:
-  //  1. pillReach: on the tap it stretches towards the new tab, while the old page leaves;
-  //  2. pillSettle: its tail flows after it, started together with the new page (however long that took to draw).
+  //  1. on the tap it sets off and starts to stretch, while the old page leaves;
+  //  2. pillSettle: it slides the rest of the way, started together with the new page (however long that took to draw).
   // It fades out on pages that are not a tab. Only transforms move, so drawing a page does not make it stutter.
   var $pill = document.getElementById('pill'), pillTo = null, pillRun = null, pillHeld = false;
   function pillStop() { if (pillRun) pillRun.cancel(); pillRun = null; pillHeld = false; }
@@ -2740,21 +2740,31 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     $pill.style.transform = 'translateX(' + x + 'px)';
     $pill.style.opacity = 1;
     if (hidden || same || still() || Math.abs(now.x - x) < 2) return;
-    var far = Math.abs(x - now.x), tail = Math.max(far * .3, far - w * 1.2), right = x > now.x; // never longer than about two tabs
-    var from = pillShape(now.x, now.w, now.tall), long = pillShape(right ? now.x + tail : x, far - tail + w, .84);
-    if (stretch) pillMove([{ transform: from, easing: 'cubic-bezier(.3,0,.5,1)' }, { transform: long }], OUT, true);
-    else pillMove([{ transform: from, easing: 'ease-in-out' }, { transform: long, offset: .35, easing: 'cubic-bezier(.2,.8,.3,1)' }, { transform: pillShape(x, w, 1) }], IN);
+    if (stretch) { // the front sets off first, the back follows
+      var gap = x - now.x, front = gap * .2, rear = gap * .07, left = now.x + (gap > 0 ? rear : front), right = now.x + now.w + (gap > 0 ? front : rear);
+      pillMove([{ transform: pillShape(now.x, now.w, now.tall), easing: 'ease-in' }, { transform: pillShape(left, right - left, .95) }], OUT, true);
+    } else pillFlow(now, x, w);
+  }
+  /** Slides from where it is to its place, seen all the way: the front edge leads, the back edge trails, and it swells a little on landing. */
+  function pillFlow(now, x, w) {
+    var frames = [], right = x > now.x, n = 20;
+    for (var i = 0; i <= n; i++) {
+      var p = i / n, lead = 1 - Math.pow(1 - p, 2.2), trail = p * p * (3 - 2 * p);
+      var a = now.x + (x - now.x) * (right ? trail : lead), b = now.x + now.w + (x + w - now.x - now.w) * (right ? lead : trail);
+      frames.push({ transform: pillShape(a, b - a, i === n ? 1 : now.tall + (1 - now.tall) * p - .1 * Math.sin(Math.PI * Math.min(1, p * 1.5)) + (p > .667 ? .07 * Math.sin(Math.PI * (p - .667) * 3) : 0)) });
+    }
+    pillMove(frames, IN);
   }
   function pillSettle() {
     if (!pillHeld) return;
     var now = pillNow(), b = $tabbar.querySelector('[data-view="' + pillTo + '"]'), x = b.offsetLeft, w = b.offsetWidth;
-    pillMove([{ transform: pillShape(now.x, now.w, now.tall), easing: FLOW }, { transform: pillShape(x + w * .02, w * .96, 1.05), offset: .7, easing: 'ease-in-out' }, { transform: pillShape(x, w, 1) }], IN);
+    pillFlow(now, x, w);
   }
   window.addEventListener('resize', function () { placePill(S.view); });
 
   // Changing tab: the old page fades out a little to the side, the new one glides in from the side you are going to.
   // The black header does not blink: it slides to the height the new page needs.
-  var OUT = 100, IN = 380, FLOW = 'cubic-bezier(.22,.8,.26,1)', glideTo = null, glideEnd = null;
+  var OUT = 100, IN = 420, FLOW = 'cubic-bezier(.22,.8,.26,1)', glideTo = null, glideEnd = null;
   var firstRows = Infinity, addRest = null; // a long customer list: 30 now, the rest once the page has stopped moving
   function pageParts() {
     var head = $app.querySelector('.dark-head'), list = head ? [].concat([].slice.call(head.children), [].slice.call(head.parentNode.children)) : [].slice.call($app.children);
@@ -2801,7 +2811,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     glideTo = view; glideAct = act; glideIsBack = !!back;
     markChrome(view);
     var before = headHeight(), out = pageParts().map(function (x) {
-      return x.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: slide(wayTo(from, view, back), -14) }], { duration: OUT, easing: 'ease-in', fill: 'forwards' });
+      return x.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: slide(wayTo(from, view, back), -24) }], { duration: OUT, easing: 'ease-in', fill: 'forwards' });
     });
     setTimeout(function () {
       var to = glideTo, how = glideAct, isBack = glideIsBack;
@@ -2823,7 +2833,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     curtain.style.top = document.getElementById('topbar').offsetHeight - 1 + 'px';
     curtain.style.height = tall + 1 + 'px';
     document.body.appendChild(curtain);
-    var px = way[1] > 0 ? 44 : TOP_LEVEL.indexOf(from) === -1 || TOP_LEVEL.indexOf(to) === -1 ? 38 : 26;
+    var px = way[1] > 0 ? 44 : TOP_LEVEL.indexOf(from) === -1 || TOP_LEVEL.indexOf(to) === -1 ? 44 : 56;
     pillSettle();
     var runs = [curtain.animate([{ transform: 'translateY(' + (before - tall) + 'px)' }, { transform: 'translateY(' + (after - tall) + 'px)' }], { duration: IN, easing: FLOW, fill: 'both' })];
     flowParts().forEach(function (x, i) { // like a wave: each part starts a little later and comes from a little further
@@ -2957,15 +2967,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     });
     S.settings = y.fresh.settings;
   }
-  /** Redraws with the fresh data, but never while something is being typed, chosen or swiped. */
+  /** Redraws with the fresh data, but never while something is being typed, chosen or swiped, or a page is still moving. */
   function applyWhenIdle(y) {
     if (y.applied || y.writers) return;
     var a = document.activeElement;
     var idle = ['home', 'list', 'detail', 'stats', 'tools', 'settings', 'templates'].indexOf(S.view) !== -1 &&
       !document.querySelector('.modal') && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) &&
       !Array.prototype.some.call($app.querySelectorAll('textarea'), function (t) { return t.value; }) &&
-      !sw && !swBusy && !Object.keys(DOCSAVE).length && document.getElementById('busy').hidden;
-    if (!idle) { setTimeout(function () { applyWhenIdle(y); }, 1000); return; }
+      !sw && !swBusy && !glideTo && !glideEnd && !Object.keys(DOCSAVE).length && document.getElementById('busy').hidden;
+    if (!idle) { setTimeout(function () { applyWhenIdle(y); }, glideTo || glideEnd ? 200 : 1000); return; }
     var top = window.scrollY;
     finishSync(y);
     render();
