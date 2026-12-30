@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612300557">
-  <link rel="icon" href="icon-192.png?v=202612300557">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612300557">
+  <link rel="manifest" href="manifest.webmanifest?v=202612300628">
+  <link rel="icon" href="icon-192.png?v=202612300628">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612300628">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -443,8 +443,8 @@
   .st-deal > b { flex: none; font-variant-numeric: tabular-nums; }
   #stBy button { border: 0; background: none; font: inherit; cursor: pointer; }
   .st-ring { position: relative; width: 208px; height: 208px; margin: 4px auto 6px; }
-  .st-ring > svg { display: block; width: 100%; height: 100%; fill: none; stroke-width: 20; transform: rotate(-90deg); }
-  .st-ring > svg [data-pick] { cursor: pointer; pointer-events: stroke; transition: opacity .2s; }
+  .st-ring > svg { display: block; overflow: visible; width: 100%; height: 100%; fill: none; stroke-width: 20; transform: rotate(-90deg); }
+  .st-ring > svg [data-pick] { cursor: pointer; pointer-events: stroke; }
   #stSum { position: absolute; inset: 34px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-align: center; pointer-events: none; }
   #stSum b { font-family: var(--font-display); font-size: 29px; line-height: 1.2; color: var(--gold); font-variant-numeric: lining-nums; }
   .st-key { max-width: 100%; font-size: 13px; line-height: 1.25; color: #f6f1e7; overflow-wrap: anywhere; }
@@ -2974,7 +2974,35 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     S.templates = data.templates || [];
     S.followups = data.followups || [];
     S.deals = data.deals || [];
-    go('home', {}, true);
+    if (!stayHere()) go('home', {}, true);
+  }
+
+  // Pulling down to refresh (or updating the app) reloads everything: come back to the same page, at the same place.
+  // Opening the app afresh still starts at Home. The browser keeps the page in its history entry; the rest is kept here.
+  var KEEP = 'lb_page', reloaded = false;
+  try { reloaded = performance.getEntriesByType('navigation')[0].type === 'reload'; } catch (e) {}
+  window.addEventListener('pagehide', function () {
+    if (!S.settings) return;
+    try { sessionStorage.setItem(KEEP, JSON.stringify({ view: S.view, y: window.scrollY, period: S.statsPeriod, by: S.statsBy, filters: S.filters })); } catch (e) {}
+  });
+  function stayHere() {
+    if (!reloaded) return false;
+    reloaded = false; // only once
+    var at = null, kept = {};
+    try { at = history.state; kept = JSON.parse(sessionStorage.getItem(KEEP)) || {}; } catch (e) {}
+    if (!at || !at.view || ['home', 'wizard', 'queue'].indexOf(at.view) !== -1) return false; // a message queue is not kept: Home
+    if (at.params && at.params.id && (at.view === 'detail' || at.view === 'edit') && !byId(at.params.id)) return false; // deleted meanwhile
+    if (kept.period) S.statsPeriod = kept.period;
+    if (kept.by) S.statsBy = kept.by;
+    if (kept.filters) Object.assign(S.filters, kept.filters);
+    var y = kept.view === at.view ? kept.y || 0 : 0;
+    try {
+      S.view = at.view; S.params = at.params || {};
+      NAV = (at.up || []).concat([{ view: S.view, params: S.params, y: y }]);
+      render();
+      scrollToY(y);
+      return true;
+    } catch (e) { NAV = []; return false; }
   }
 
   // ---- open at once from this device's copy, then check the Sheet in the background
@@ -3392,15 +3420,49 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     var keys = known.concat((by === 'product' ? all.byProduct : all.bySource).filter(function (r) { return r.deals; }).map(function (r) { return r.key; }).sort().filter(function (k) { return known.indexOf(k) === -1; }));
     return function (key) { var n = keys.indexOf(key); return n < 0 ? RING_REST : RING[n] || RING_REST; };
   }
-  function ringSvg(rows, total, color, pick) {
-    var R = 80, C = 2 * Math.PI * R, gap = rows.length > 1 ? 4 : 0, at = 0, room = C - gap * rows.length;
+  var RING_C = 2 * Math.PI * 80;
+  /** Where each piece of the ring starts and how long it is. */
+  function ringArcs(rows, total) {
+    var gap = rows.length > 1 ? 4 : 0, at = 0, room = RING_C - gap * rows.length;
     var len = rows.map(function (r) { return Math.max(5, r.sales / total * room); }); // a tiny share still shows
     var sum = len.reduce(function (a, b) { return a + b; }, 0);
-    return '<svg viewBox="0 0 190 190" aria-hidden="true"><circle cx="95" cy="95" r="80" stroke="#2b2823"/>' + rows.map(function (r, i) {
-      var l = len[i] * room / sum, s = '<circle cx="95" cy="95" r="80" data-pick="' + esc(r.key) + '" stroke="' + color(r.key) + '" stroke-dasharray="' + l.toFixed(2) + ' ' + (C - l).toFixed(2) + '" stroke-dashoffset="' + (-at).toFixed(2) + '"' + (pick && pick !== r.key ? ' opacity=".28"' : '') + '/>';
-      at += l + gap;
-      return s;
-    }).join('') + '</svg>';
+    return rows.map(function (r, i) { var a = { key: r.key, at: at, len: len[i] * room / sum }; at += a.len + gap; return a; });
+  }
+  function dash(len) { return len.toFixed(2) + ' ' + (RING_C - len).toFixed(2); }
+  function ringSvg(arcs, color, pick) {
+    return '<svg viewBox="0 0 190 190" aria-hidden="true"><circle cx="95" cy="95" r="80" stroke="#2b2823"/><g>' + arcs.map(function (a) {
+      return '<circle cx="95" cy="95" r="80" data-pick="' + esc(a.key) + '" stroke="' + color(a.key) + '" stroke-dasharray="' + dash(a.len) + '" stroke-dashoffset="' + (-a.at).toFixed(2) + '"' +
+        (pick ? pick === a.key ? ' stroke-width="27"' : ' opacity=".28"' : '') + '/>';
+    }).join('') + '</g></svg>';
+  }
+  /** The ring draws itself when the page opens; another month flows into the new shape; a tapped piece swells. The amount counts along. */
+  function ringMove(was, now) {
+    if (still()) return;
+    var svg = $app.querySelector('.st-ring svg'), num = $app.querySelector('#stSum b'), ms = 420, from = was ? was.shown : 0, to = now.shown;
+    if (!was || was.by !== now.by) {
+      ms = 900; if (!was || was.total === now.total) from = was ? to : 0;
+      var NS = 'http://www.w3.org/2000/svg', mask = document.createElementNS(NS, 'mask'), pen = document.createElementNS(NS, 'circle'), g = svg.querySelector('g');
+      mask.id = 'ringMask';
+      [['maskUnits', 'userSpaceOnUse'], ['x', 0], ['y', 0], ['width', 190], ['height', 190]].forEach(function (x) { mask.setAttribute(x[0], x[1]); });
+      [['cx', 95], ['cy', 95], ['r', 80], ['stroke', '#fff'], ['stroke-width', 30], ['stroke-dasharray', RING_C + ' ' + RING_C]].forEach(function (x) { pen.setAttribute(x[0], x[1]); });
+      mask.appendChild(pen); svg.appendChild(mask); g.setAttribute('mask', 'url(#ringMask)');
+      pen.animate([{ strokeDashoffset: RING_C + 'px' }, { strokeDashoffset: '0px' }], { duration: ms, easing: 'cubic-bezier(.45,.05,.2,1)', fill: 'both' }).onfinish = function () { g.removeAttribute('mask'); mask.remove(); };
+    } else {
+      Array.prototype.forEach.call(svg.querySelectorAll('[data-pick]'), function (el, i) {
+        var a = now.arcs[i], b = was.arcs.filter(function (x) { return x.key === a.key; })[0] || { at: a.at, len: 0 };
+        var mark = function (s) { return s.pick ? s.pick === a.key ? [27, 1] : [20, .28] : [20, 1]; }, m0 = mark(was), m1 = mark(now);
+        el.animate([{ strokeDasharray: dash(b.len), strokeDashoffset: -b.at + 'px', strokeWidth: m0[0] + 'px', opacity: m0[1] },
+          { strokeDasharray: dash(a.len), strokeDashoffset: -a.at + 'px', strokeWidth: m1[0] + 'px', opacity: m1[1] }], { duration: ms, easing: FLOW });
+      });
+    }
+    if (from === to) return;
+    var t0 = performance.now();
+    (function tick(t) {
+      if (!num.isConnected) return;
+      var p = Math.min(1, Math.max(0, (t - t0) / ms));
+      num.textContent = L.fmtShort(p === 1 ? to : from + (to - from) * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(tick);
+    })(t0);
   }
 
   function viewStats() {
@@ -3434,13 +3496,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
         face + '<span class="st-name">' + esc(name) + '</span>' + (none ? (small ? '' : '<b class="st-plus" aria-hidden="true">+</b>') : '<b>' + esc(L.fmtShort(d.sales_amount).slice(2)) + '</b>') + '</button>';
     }
     var circles = !isYear && st.list.length <= 8;
+    var was = document.getElementById('stats') ? S.statsRing : null; // the ring on screen now, to move on from
+    var ring = S.statsRing = { by: by, pick: hit && hit.sales ? hit.key : null, total: sum.sales, shown: hit ? hit.sales : sum.sales, arcs: ringArcs(sum.sales ? rows.filter(function (r) { return r.sales; }) : [], sum.sales) };
 
     $app.innerHTML = '<div id="stats"><div class="dark-head">' +
       '<div class="st-top"><div class="st-type">' + [['month', 'Month'], ['year', 'Year']].map(function (x) {
         return '<button data-pt="' + x[0] + '" aria-pressed="' + (p.type === x[0]) + '">' + x[1] + '</button>';
       }).join('') + '</div><div class="st-step"><button data-step="-1" aria-label="Earlier">‹</button><span>' + (isYear ? p.value : monthName(p.value, true) + ' ' + p.value.slice(0, 4)) + '</span>' +
       '<button data-step="1" aria-label="Later"' + (p.value >= now ? ' disabled' : '') + '>›</button></div></div>' +
-      '<div class="st-ring">' + ringSvg(sum.sales ? rows.filter(function (r) { return r.sales; }) : [], sum.sales, color, hit && hit.key) +
+      '<div class="st-ring">' + ringSvg(ring.arcs, color, ring.pick) +
       '<div id="stSum">' + (hit ? '<span class="st-key">' + esc(hit.key) + '</span><b>' + esc(L.fmtShort(hit.sales)) + '</b><span class="st-mini">' + ICO_DONE + hit.deals + ' ' + ICO_WALLET + esc(L.fmtShort(hit.commission).slice(2)) + '</span>'
         : '<b role="img" aria-label="Sales amount ' + esc(L.fmtRM(sum.sales)) + '">' + esc(L.fmtShort(sum.sales)) + '</b>' + chip) + '</div></div>' +
       (rows.length ? '<div id="stBy">' + rows.map(function (r) {
@@ -3470,6 +3534,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
             (on ? '<span class="muted small">' + plural(r.leads, 'lead') + ', ' + r.closed + ' closed, ' + esc(L.fmtRM(r.commission)) + '</span>' : '') + '</button>';
         }).join('') + '</div>' : '') + '</div>';
 
+    ringMove(was, ring);
     document.getElementById('stats').onclick = function (e) {
       var add = e.target.closest('[data-addsale]');
       if (add) { openDealSales(dealById(add.getAttribute('data-addsale'))); return; }
