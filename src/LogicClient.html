@@ -614,6 +614,14 @@ var Logic = (function () {
   function pct(r) { return (Math.round(r * 10000) / 100) + '%'; }
   function num(v) { return v === '' || v == null || isNaN(Number(v)) ? null : Number(v); }
 
+  /** Only Personal Loan and SME deals (and any product paid in tiers) need the loan amount. */
+  function needsLoan(product, settings) {
+    var cfg = ((settings && settings.commission) || {})[product] || {};
+    return cfg.mode === 'tiered' || product === 'PL' || product === 'SME';
+  }
+  /** The sales amount typed in for a deal: a number above 0, or null. */
+  function salesAmount(v) { var n = num(v); return n > 0 ? money(n) : null; }
+
   /**
    * Commission for one closed deal.
    * input: { loan_amount, total_rate, base_rate, costing_rate, fee_amount, commission_amount } (rates as decimals, 0.08 = 8%)
@@ -621,7 +629,7 @@ var Logic = (function () {
    *   tiered — commission = L x base x base_payout + sum over tiers of L x tier x payout.
    *            Markup above base fills tiers in order (width null = no limit).
    *            Costing is taken from the tiers in costing_order (highest_tier_first | lowest_tier_first).
-   *   fixed  — commission = amount; fee = L x total_rate.
+   *   fixed  — commission = amount; fee typed in (or L x total_rate).
    *   manual — fee and commission typed in.
    * Returns { ok, error?, warnings, mode, fee, commission, total_rate, base_rate, costing_rate, breakdown: { lines } }.
    */
@@ -633,7 +641,7 @@ var Logic = (function () {
     if (!product) return bad('Please choose a product.');
     if (!cfg) return bad('No commission rule for product "' + product + '". Add one in Settings.');
     var Lamt = num(input.loan_amount);
-    if (!(Lamt > 0)) return bad('Please enter the loan amount.');
+    if (needsLoan(product, settings) && !(Lamt > 0)) return bad('Please enter the loan amount.');
     var total = num(input.total_rate);
 
     if (cfg.mode === 'manual') {
@@ -649,9 +657,10 @@ var Logic = (function () {
 
     if (cfg.mode === 'fixed') {
       if (total !== null && total < 0) return bad('Total rate cannot be negative.');
-      var amt = money(cfg.amount);
+      var amt = money(cfg.amount), feeIn = num(input.fee_amount);
+      if (feeIn !== null && feeIn < 0) return bad('Fee cannot be negative.');
       return {
-        ok: true, mode: 'fixed', warnings: warnings, fee: total === null ? 0 : money(Lamt * total), commission: amt,
+        ok: true, mode: 'fixed', warnings: warnings, fee: feeIn || (total === null ? 0 : money(Lamt * total)), commission: amt,
         total_rate: total, base_rate: null, costing_rate: null,
         breakdown: { mode: 'fixed', lines: [{ label: 'Fixed commission for ' + product, commission: amt }] }
       };
@@ -740,19 +749,24 @@ var Logic = (function () {
     }).sort(function (a, b) { return b.perLead - a.perLead || b.leads - a.leads; });
   }
 
-  /** Commission of the last n months, oldest first: [{ month: 'YYYY-MM', commission }] */
+  /** The last n months, oldest first: [{ month: 'YYYY-MM', sales, commission }] */
   function monthTotals(deals, todayIso, n) {
     var out = [], first = todayIso.slice(0, 8) + '01';
-    for (var i = n - 1; i >= 0; i--) out.push({ month: addMonths(first, -i).slice(0, 7), commission: 0 });
+    for (var i = n - 1; i >= 0; i--) out.push({ month: addMonths(first, -i).slice(0, 7), sales: 0, commission: 0 });
     (deals || []).forEach(function (d) {
-      out.forEach(function (m) { if (String(d.closed_date || '').slice(0, 7) === m.month) m.commission += Number(d.commission_amount) || 0; });
+      out.forEach(function (m) {
+        if (String(d.closed_date || '').slice(0, 7) !== m.month) return;
+        m.sales += Number(d.sales_amount) || 0;
+        m.commission += Number(d.commission_amount) || 0;
+      });
     });
-    out.forEach(function (m) { m.commission = Math.round(m.commission * 100) / 100; });
+    out.forEach(function (m) { m.sales = money(m.sales); m.commission = money(m.commission); });
     return out;
   }
   /**
    * period: { type: 'month', value: 'YYYY-MM' } | { type: 'year', value: 'YYYY' }
-   * Returns totals, byProduct, bySource (deals + new leads per source), list (newest first).
+   * Returns totals, byProduct, bySource (deals + new leads per source; most sales first), list (newest first).
+   * noSales = deals without a sales amount (closed before it was asked for).
    */
   function stats(deals, customers, settings, period) {
     var prefix = String(period && period.value || '');
@@ -762,12 +776,13 @@ var Logic = (function () {
     var list = (deals || []).filter(function (d) { return inPeriod(d.closed_date); })
       .sort(function (a, b) { return a.closed_date < b.closed_date ? 1 : a.closed_date > b.closed_date ? -1 : 0; });
 
-    var totals = { deals: 0, loan: 0, fee: 0, commission: 0 }, prod = {}, src = {};
-    function bucket(map, key) { return map[key] || (map[key] = { key: key, deals: 0, loan: 0, fee: 0, commission: 0, leads: 0 }); }
+    var totals = { deals: 0, noSales: 0, sales: 0, loan: 0, fee: 0, commission: 0 }, prod = {}, src = {};
+    function bucket(map, key) { return map[key] || (map[key] = { key: key, deals: 0, sales: 0, loan: 0, fee: 0, commission: 0, leads: 0 }); }
     list.forEach(function (d) {
-      var amt = { loan: Number(d.loan_amount) || 0, fee: Number(d.fee_amount) || 0, commission: Number(d.commission_amount) || 0 };
+      if (salesAmount(d.sales_amount) === null) totals.noSales++;
+      var amt = { sales: Number(d.sales_amount) || 0, loan: Number(d.loan_amount) || 0, fee: Number(d.fee_amount) || 0, commission: Number(d.commission_amount) || 0 };
       [totals, bucket(prod, d.product || 'Unknown'), bucket(src, sourceKey(byCust[d.customer_id], settings))].forEach(function (b) {
-        b.deals++; b.loan += amt.loan; b.fee += amt.fee; b.commission += amt.commission;
+        b.deals++; b.sales += amt.sales; b.loan += amt.loan; b.fee += amt.fee; b.commission += amt.commission;
       });
     });
     (customers || []).forEach(function (c) { if (inPeriod(c.created_at)) bucket(src, sourceKey(c, settings)).leads++; });
@@ -775,11 +790,11 @@ var Logic = (function () {
     function finish(map) {
       return Object.keys(map).map(function (k) {
         var b = map[k];
-        b.loan = money(b.loan); b.fee = money(b.fee); b.commission = money(b.commission);
+        b.sales = money(b.sales); b.loan = money(b.loan); b.fee = money(b.fee); b.commission = money(b.commission);
         return b;
-      }).sort(function (a, b) { return b.commission - a.commission || b.deals - a.deals || b.leads - a.leads; });
+      }).sort(function (a, b) { return b.sales - a.sales || b.commission - a.commission || b.deals - a.deals || b.leads - a.leads; });
     }
-    totals.loan = money(totals.loan); totals.fee = money(totals.fee); totals.commission = money(totals.commission);
+    totals.sales = money(totals.sales); totals.loan = money(totals.loan); totals.fee = money(totals.fee); totals.commission = money(totals.commission);
     return { totals: totals, byProduct: finish(prod), bySource: finish(src), list: list };
   }
 
@@ -1063,7 +1078,7 @@ var Logic = (function () {
     parseCSV: parseCSV,
     contactsFromCSV: contactsFromCSV,
     normalizeSettings: normalizeSettings,
-    calcCommission: calcCommission,
+    needsLoan: needsLoan, salesAmount: salesAmount, calcCommission: calcCommission,
     sourceKey: sourceKey,
     stats: stats,
     money: money,

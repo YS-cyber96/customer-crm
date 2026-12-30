@@ -14,7 +14,7 @@
 (function () {
   var LS_CONN = 'crm_conn', LS_CACHE = 'crm_cache', LS_DRAFTS = 'crm_drafts';
   var FNS = ['ping', 'getBootstrap', 'runSetup', 'saveCustomer', 'saveDocs', 'addNote', 'editNote', 'deleteNote', 'deleteCustomer', 'logFollowUp', 'saveTemplate', 'deleteTemplate',
-    'saveDeal', 'deleteDeal', 'saveSettings', 'importContacts', 'exportData', 'importData'];
+    'saveDeal', 'setDealSales', 'deleteDeal', 'saveSettings', 'importContacts', 'exportData', 'importData'];
 
   function readConn() {
     try { var c = JSON.parse(localStorage.getItem(LS_CONN) || 'null'); return c && c.u && c.k ? c : null; } catch (e) { return null; }

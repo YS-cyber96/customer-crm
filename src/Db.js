@@ -17,7 +17,8 @@ var SCHEMA_ = {
   ],
   Deals: [
     'id', 'customer_id', 'closed_date', 'product', 'loan_amount', 'total_rate', 'base_rate',
-    'costing_rate', 'fee_amount', 'commission_amount', 'breakdown'
+    'costing_rate', 'fee_amount', 'commission_amount', 'breakdown',
+    'sales_amount' // v2.9: typed in for every deal; empty on deals closed before that
   ],
   Templates: ['id', 'name', 'body'],
   Settings: ['key', 'value']

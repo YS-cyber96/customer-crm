@@ -3,7 +3,7 @@
  */
 
 /**
- * input: { customer_id, product, closed_date, loan_amount, total_rate, base_rate, costing_rate, fee_amount, commission_amount }
+ * input: { customer_id, product, closed_date, sales_amount, loan_amount (PL and SME only), total_rate, base_rate, costing_rate, fee_amount, commission_amount }
  * Rates are decimals (0.08 = 8%). The commission is recalculated here, never trusted from the browser
  * (except manual-mode products, where it is typed in).
  * Returns { ok, deal, customer, followup, result } or { ok: false, error }.
@@ -22,6 +22,7 @@ function saveDeal(input) {
     if (!Logic.isISODate(closed)) return { ok: false, error: 'Closed date is invalid.' };
     if (closed > todayIso_()) return { ok: false, error: 'Closed date cannot be in the future.' };
 
+    var sales = Logic.salesAmount(input.sales_amount); // stays empty when an app that is not updated yet does not send it
     var r = Logic.calcCommission(product, input, settings);
     if (!r.ok) return { ok: false, error: r.error };
 
@@ -30,19 +31,20 @@ function saveDeal(input) {
       customer_id: c.id,
       closed_date: closed,
       product: product,
-      loan_amount: String(Logic.money(input.loan_amount)),
+      loan_amount: Logic.needsLoan(product, settings) ? String(Logic.money(input.loan_amount)) : '',
       total_rate: r.total_rate == null ? '' : String(r.total_rate),
       base_rate: r.base_rate == null ? '' : String(r.base_rate),
       costing_rate: r.costing_rate == null ? '' : String(r.costing_rate),
       fee_amount: String(r.fee),
       commission_amount: String(r.commission),
-      breakdown: JSON.stringify({ mode: r.mode, lines: r.breakdown.lines, warnings: r.warnings })
+      breakdown: JSON.stringify({ mode: r.mode, lines: r.breakdown.lines, warnings: r.warnings }),
+      sales_amount: sales === null ? '' : String(sales)
     };
     appendRecord_('Deals', deal);
 
     var fu = {
       id: newId_(), customer_id: c.id, date: nowStamp_(),
-      note: 'Deal closed: ' + product + ', loan ' + Logic.fmtRM(deal.loan_amount) + ', commission ' + Logic.fmtRM(deal.commission_amount),
+      note: 'Deal closed: ' + product + (deal.sales_amount ? ', sales ' + Logic.fmtRM(deal.sales_amount) : '') + (deal.loan_amount ? ', loan ' + Logic.fmtRM(deal.loan_amount) : '') + ', commission ' + Logic.fmtRM(deal.commission_amount),
       stage_before: c.stage, stage_after: settings.closed_stage, next_followup_date: ''
     };
     appendRecord_('FollowUps', fu);
@@ -54,6 +56,19 @@ function saveDeal(input) {
     c.updated_at = nowStamp_();
     writeRow_('Customers', row, c);
     return { ok: true, deal: deal, customer: c, followup: fu, result: r };
+  });
+}
+
+/** Adds or corrects the sales amount of a saved deal. input: { id, sales_amount } */
+function setDealSales(input) {
+  input = input || {};
+  return withLock_(function () {
+    var sales = Logic.salesAmount(input.sales_amount);
+    if (sales === null) return { ok: false, error: 'Please enter the sales amount.' };
+    var row = findRow_('Deals', input.id);
+    if (row === -1) return { ok: false, error: 'Deal not found. Reload the app.' };
+    getSheet_('Deals').getRange(row, SCHEMA_.Deals.indexOf('sales_amount') + 1).setNumberFormat('@').setValue(String(sales));
+    return { ok: true, id: String(input.id), sales_amount: String(sales) };
   });
 }
 

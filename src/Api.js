@@ -27,6 +27,7 @@ function apiFunctions_() {
     saveTemplate: saveTemplate,
     deleteTemplate: deleteTemplate,
     saveDeal: saveDeal,
+    setDealSales: setDealSales,
     deleteDeal: deleteDeal,
     saveSettings: saveSettings,
     importContacts: importContacts,

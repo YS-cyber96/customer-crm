@@ -83,17 +83,23 @@
       if (closed > today()) return { ok: false, error: 'Closed date cannot be in the future.' };
       var r = Logic.calcCommission(input.product, input, s);
       if (!r.ok) return { ok: false, error: r.error };
-      var deal = { id: id(), customer_id: c.id, closed_date: closed, product: input.product, loan_amount: String(Logic.money(input.loan_amount)),
+      var deal = { id: id(), customer_id: c.id, closed_date: closed, product: input.product, loan_amount: Logic.needsLoan(input.product, s) ? String(Logic.money(input.loan_amount)) : '', sales_amount: String(Logic.salesAmount(input.sales_amount) || ''),
         total_rate: r.total_rate == null ? '' : String(r.total_rate), base_rate: r.base_rate == null ? '' : String(r.base_rate),
         costing_rate: r.costing_rate == null ? '' : String(r.costing_rate), fee_amount: String(r.fee), commission_amount: String(r.commission),
         breakdown: JSON.stringify({ mode: r.mode, lines: r.breakdown.lines, warnings: r.warnings }) };
       db.deals.push(deal);
-      var fu = { id: id(), customer_id: c.id, date: stamp(), note: 'Deal closed: ' + input.product + ', loan ' + Logic.fmtRM(deal.loan_amount) + ', commission ' + Logic.fmtRM(deal.commission_amount),
+      var fu = { id: id(), customer_id: c.id, date: stamp(), note: 'Deal closed: ' + input.product + (deal.sales_amount ? ', sales ' + Logic.fmtRM(deal.sales_amount) : '') + (deal.loan_amount ? ', loan ' + Logic.fmtRM(deal.loan_amount) : '') + ', commission ' + Logic.fmtRM(deal.commission_amount),
         stage_before: c.stage, stage_after: s.closed_stage, next_followup_date: '' };
       db.followups.push(fu);
       c.stage = s.closed_stage; c.next_followup_date = ''; c.contact_again_date = ''; if (!c.product) c.product = input.product;
       save();
       return { ok: true, deal: deal, customer: c, followup: fu, result: r };
+    },
+    setDealSales: function (input) {
+      var d = db.deals.filter(function (x) { return x.id === input.id; })[0], n = Logic.salesAmount(input.sales_amount);
+      if (!d || n === null) return { ok: false, error: 'Please enter the sales amount.' };
+      d.sales_amount = String(n); save();
+      return { ok: true, id: d.id, sales_amount: d.sales_amount };
     },
     deleteDeal: function (did) { db.deals = db.deals.filter(function (x) { return x.id !== did; }); save(); return { ok: true, id: did }; },
     saveSettings: function (partial) {

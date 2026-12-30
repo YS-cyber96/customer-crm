@@ -415,7 +415,7 @@ test('leadValue: commission per lead of customers added in the period, whenever 
 test('monthTotals: last n months, oldest first, over the new year', () => {
   const d = (closed_date, commission_amount) => ({ closed_date, commission_amount });
   assert.deepEqual(L.monthTotals([d('2026-12-31', 100.1), d('2026-12-01', '200.2'), d('2027-01-31', 50), d('2026-10-31', 9)], '2027-01-31', 3),
-    [{ month: '2026-11', commission: 0 }, { month: '2026-12', commission: 300.3 }, { month: '2027-01', commission: 50 }]);
+    [{ month: '2026-11', sales: 0, commission: 0 }, { month: '2026-12', sales: 0, commission: 300.3 }, { month: '2027-01', sales: 0, commission: 50 }]);
 });
 
 test('followedUp: customers per day; notes and bare stage changes do not count', () => {

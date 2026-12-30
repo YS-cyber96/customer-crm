@@ -84,8 +84,10 @@ function migrate_() {
   migrateReferralSource_(sh);
   migrateUnsuccessful_();
   addMissingColumns_(sh, 'Customers');
-  var fsh = SpreadsheetApp.getActive().getSheetByName('FollowUps');
-  if (fsh && fsh.getLastColumn() >= 1) addMissingColumns_(fsh, 'FollowUps');
+  ['FollowUps', 'Deals'].forEach(function (name) {
+    var tab = SpreadsheetApp.getActive().getSheetByName(name);
+    if (tab && tab.getLastColumn() >= 1) addMissingColumns_(tab, name);
+  });
 }
 
 /** v2.1+: new columns are added at the end of a tab; write any missing header. */

@@ -417,7 +417,10 @@
   .st-bars button[aria-pressed="true"] { color: #f6f1e7; font-weight: 700; }
   .st-bars button[aria-pressed="true"] i, .st-bars.year button:not(:disabled) i { background: var(--gold); }
   .st-bars button:disabled { opacity: .45; }
-  .st-facts { display: grid; grid-template-columns: auto auto auto; justify-content: space-between; gap: 12px; margin: 0 4px 14px; }
+  .st-facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 14px; margin: 0 4px 14px; }
+  .st-gap { margin: 0 4px 14px; padding: 10px 12px; border-radius: 12px; background: #f6e7c6; color: #5c3f07; font-size: 13.5px; }
+  .st-deal > b.st-add { color: #7a5410; font-size: 14px; }
+  .sd-sales { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .st-facts dt { font-size: 12.5px; color: var(--muted); }
   .st-facts dd { margin: 0; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .st-by { display: flex; gap: 20px; margin: -8px 0 8px; }
