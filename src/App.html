@@ -670,27 +670,61 @@
     if (b) glide(b.getAttribute('data-view'));
   });
 
-  // The mark behind the current tab. It slides to the next one, or fades out on pages that are not a tab.
-  var $pill = document.getElementById('pill');
-  function placePill(view) {
+  // The mark behind the current tab moves like a drop of water, in two steps that keep time with the page:
+  //  1. pillReach: on the tap it stretches towards the new tab, while the old page leaves;
+  //  2. pillSettle: its tail flows after it, started together with the new page (however long that took to draw).
+  // It fades out on pages that are not a tab. Only transforms move, so drawing a page does not make it stutter.
+  var $pill = document.getElementById('pill'), pillTo = null, pillRun = null, pillHeld = false;
+  function pillStop() { if (pillRun) pillRun.cancel(); pillRun = null; pillHeld = false; }
+  function pillMove(frames, ms, hold) {
+    pillStop();
+    var run = pillRun = $pill.animate(frames, { duration: ms, fill: hold ? 'forwards' : 'none' });
+    pillHeld = !!hold;
+    if (!hold) run.onfinish = function () { if (pillRun === run) pillRun = null; };
+  }
+  /** Where the mark is on screen right now, stretched or not. */
+  function pillNow() {
+    var a = $pill.getBoundingClientRect(), bar = $tabbar.getBoundingClientRect();
+    return { x: a.left - bar.left - $tabbar.clientLeft, w: a.width, tall: a.height / $pill.offsetHeight };
+  }
+  function pillShape(x, w, tall) { return 'translateX(' + x + 'px) scale(' + w / $pill.offsetWidth + ',' + tall + ')'; }
+  /** Puts the mark on a tab: stretch = only step 1, the page change does step 2. */
+  function placePill(view, stretch) {
+    if (pillRun && view === pillTo) return; // on its way there, or stretched and waiting for the page
     var b = $tabbar.querySelector('[data-view="' + view + '"]');
-    if (!b || !b.offsetWidth) { $pill.style.opacity = 0; return; }
-    var show = $pill.style.opacity !== '1';
-    if (show) $pill.style.transition = 'opacity .2s'; // appears in place, does not fly in
-    $pill.style.width = b.offsetWidth + 'px';
-    $pill.style.transform = 'translateX(' + b.offsetLeft + 'px)';
+    if (!b || !b.offsetWidth) { pillTo = null; pillHeld = false; $pill.style.opacity = 0; return; }
+    var hidden = $pill.style.opacity !== '1', same = view === pillTo, now = pillNow(), x = b.offsetLeft, w = b.offsetWidth;
+    pillStop();
+    pillTo = view;
+    $pill.style.width = w + 'px';
+    $pill.style.transform = 'translateX(' + x + 'px)';
     $pill.style.opacity = 1;
-    if (show) { void $pill.offsetWidth; $pill.style.transition = ''; }
+    if (hidden || same || still() || Math.abs(now.x - x) < 2) return;
+    var far = Math.abs(x - now.x), tail = Math.max(far * .3, far - w * 1.2), right = x > now.x; // never longer than about two tabs
+    var from = pillShape(now.x, now.w, now.tall), long = pillShape(right ? now.x + tail : x, far - tail + w, .84);
+    if (stretch) pillMove([{ transform: from, easing: 'cubic-bezier(.3,0,.5,1)' }, { transform: long }], OUT, true);
+    else pillMove([{ transform: from, easing: 'ease-in-out' }, { transform: long, offset: .35, easing: 'cubic-bezier(.2,.8,.3,1)' }, { transform: pillShape(x, w, 1) }], IN);
+  }
+  function pillSettle() {
+    if (!pillHeld) return;
+    var now = pillNow(), b = $tabbar.querySelector('[data-view="' + pillTo + '"]'), x = b.offsetLeft, w = b.offsetWidth;
+    pillMove([{ transform: pillShape(now.x, now.w, now.tall), easing: FLOW }, { transform: pillShape(x + w * .02, w * .96, 1.05), offset: .7, easing: 'ease-in-out' }, { transform: pillShape(x, w, 1) }], IN);
   }
   window.addEventListener('resize', function () { placePill(S.view); });
 
   // Changing tab: the old page fades out a little to the side, the new one glides in from the side you are going to.
   // The black header does not blink: it slides to the height the new page needs.
-  var OUT = 90, IN = 300, glideTo = null, glideEnd = null;
+  var OUT = 100, IN = 380, FLOW = 'cubic-bezier(.22,.8,.26,1)', glideTo = null, glideEnd = null;
   var firstRows = Infinity, addRest = null; // a long customer list: 30 now, the rest once the page has stopped moving
   function pageParts() {
     var head = $app.querySelector('.dark-head'), list = head ? [].concat([].slice.call(head.children), [].slice.call(head.parentNode.children)) : [].slice.call($app.children);
     return ($pageHead.hidden ? [] : [$pageHead]).concat(list.filter(function (x) { return x !== head; }));
+  }
+  /** What flows in one after another: the parts of the page that are on screen, a customer list card by card. */
+  function flowParts() {
+    var out = [];
+    pageParts().forEach(function (x) { if (x.id === 'results' && x.children.length > 1) out.push.apply(out, [].slice.call(x.children, 0, 12)); else out.push(x); });
+    return out.filter(function (x) { var r = x.getBoundingClientRect(); return r.height && r.bottom > 0 && r.top < window.innerHeight; });
   }
   function headHeight() {
     var head = $app.querySelector('.dark-head'), top = document.getElementById('topbar').offsetHeight; // its place when shown: it may be tucked away right now
@@ -708,7 +742,7 @@
   function slide(way, px) { return 'translate3d(' + way[0] * px + 'px,' + way[1] * px + 'px,0)'; }
   // The bar and the gear answer the tap at once, before the page has changed.
   function markChrome(view) {
-    placePill(view);
+    placePill(view, true);
     Array.prototype.forEach.call($tabbar.querySelectorAll('[data-view]'), function (x) { x.classList.toggle('active', x.getAttribute('data-view') === view); });
     $setBtn.classList.toggle('active', SETTINGS_VIEWS.indexOf(view) !== -1);
     $fab.classList.toggle('open', view === 'add');
@@ -733,11 +767,12 @@
       var to = glideTo, how = glideAct, isBack = glideIsBack;
       glideTo = glideAct = null;
       out.forEach(function (x) { x.cancel(); });
-      if (S.view !== from || S.params !== was) return; // something else changed the page meanwhile (the phone's back button)
-      if (to === from && !how) { render(); return; }
+      if (S.view !== from || S.params !== was) { pillSettle(); placePill(S.view); return; } // something else changed the page meanwhile (the phone's back button)
+      if (to === from && !how) { render(); pillSettle(); return; }
       firstRows = isBack && NAV.length > 1 ? Math.max(30, Math.ceil(((NAV[NAV.length - 2].y || 0) + window.innerHeight) / 90)) : 30; // going back: enough rows to stand where you were
       try { if (how) how(); else go(to); } finally { firstRows = Infinity; }
       if (S.view === to && !inFocus()) glideIn(from, to, before, isBack);
+      pillSettle(); // when the page did not glide
     }, OUT);
   }
   function glideIn(from, to, before, back) {
@@ -748,14 +783,16 @@
     curtain.style.top = document.getElementById('topbar').offsetHeight - 1 + 'px';
     curtain.style.height = tall + 1 + 'px';
     document.body.appendChild(curtain);
-    var ease = 'cubic-bezier(.2,.8,.2,1)';
-    var runs = [curtain.animate([{ transform: 'translateY(' + (before - tall) + 'px)' }, { transform: 'translateY(' + (after - tall) + 'px)' }], { duration: IN, easing: ease, fill: 'both' })];
-    pageParts().forEach(function (x, i) {
-      runs.push(x.animate([{ opacity: 0, transform: slide(way, way[1] > 0 ? 44 : TOP_LEVEL.indexOf(from) === -1 || TOP_LEVEL.indexOf(to) === -1 ? 38 : 26) }, { opacity: 1, transform: 'none' }], { duration: IN, delay: Math.min(i, 6) * 16, easing: ease, fill: 'backwards' }));
+    var px = way[1] > 0 ? 44 : TOP_LEVEL.indexOf(from) === -1 || TOP_LEVEL.indexOf(to) === -1 ? 38 : 26;
+    pillSettle();
+    var runs = [curtain.animate([{ transform: 'translateY(' + (before - tall) + 'px)' }, { transform: 'translateY(' + (after - tall) + 'px)' }], { duration: IN, easing: FLOW, fill: 'both' })];
+    flowParts().forEach(function (x, i) { // like a wave: each part starts a little later and comes from a little further
+      i = Math.min(i, 8);
+      runs.push(x.animate([{ opacity: 0, transform: slide(way, px + i * 4) }, { opacity: 1, transform: 'none' }], { duration: IN, delay: i * 22, easing: FLOW, fill: 'backwards' }));
     });
     var ico = $tabbar.querySelector('[data-view="' + to + '"] .ico');
-    if (ico) ico.animate([{ transform: 'scale(.82)' }, { transform: 'scale(1.1)', offset: .55 }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
-    var timer = setTimeout(function () { glideEnd(); }, IN + 110);
+    if (ico) ico.animate([{ transform: 'scale(.82)' }, { transform: 'scale(1.1)', offset: .55 }, { transform: 'none' }], { duration: IN, easing: 'ease-out' });
+    var timer = setTimeout(function () { glideEnd(); }, IN + 200);
     glideEnd = function () {
       clearTimeout(timer);
       glideEnd = null;
@@ -1180,7 +1217,7 @@
     if (d.total_rate !== '') rates.push('Total ' + pctOut(d.total_rate) + '%');
     if (d.base_rate !== '') rates.push('Base ' + pctOut(d.base_rate) + '%');
     if (d.costing_rate !== '' && Number(d.costing_rate)) rates.push('Costing ' + pctOut(d.costing_rate) + '%');
-    var m = sheet('<div class="sheet-title">' + esc(d.product) + ' deal — ' + esc(c ? displayName(c) : '(deleted customer)') + '</div>' +
+    var m = sheet('<div class="sheet-title">' + esc(d.product) + ' deal — ' + esc(c ? displayName(dealParty(d, c)) : '(deleted customer)') + '</div>' +
       '<dl class="kv"><dt>Closed</dt><dd>' + esc(L.fmtDMY(d.closed_date)) + '</dd>' +
       '<dt>Sales</dt><dd class="sd-sales"><b>' + salesText(d) + '</b><button class="btn small-btn" id="sdSales">' + (L.salesAmount(d.sales_amount) === null ? 'Add' : 'Change') + '</button></dd>' +
       (Number(d.loan_amount) ? '<dt>Loan</dt><dd>' + esc(L.fmtRM(d.loan_amount)) + '</dd>' : '') +
@@ -1198,6 +1235,8 @@
     };
   }
 
+  /** Who a deal is shown under: an SME deal goes by the company name (when there is one). */
+  function dealParty(d, c) { return d.product === 'SME' && c.company_name ? { full_name: c.company_name, nickname: '', stage: c.stage } : c; }
   function salesText(d) { return L.salesAmount(d.sales_amount) === null ? 'Not filled in' : esc(L.fmtRM(d.sales_amount)); }
   /** Adds or corrects the sales amount of a saved deal, then shows the deal again. */
   function openDealSales(d, o) {
@@ -1277,7 +1316,7 @@
         }).join('') + '</div></div>' +
         '<div class="section-title">Deals (' + st.list.length + ')</div><div id="stList">' + st.list.map(function (d) {
           var c = byId(d.customer_id);
-          return '<button class="st-deal" data-deal="' + esc(d.id) + '">' + (c ? avatar(c) : '<span class="avatar tone-final" aria-hidden="true">?</span>') + '<span><b>' + esc(c ? displayName(c) : 'Deleted customer') + '</b>' +
+          return '<button class="st-deal" data-deal="' + esc(d.id) + '">' + (c ? avatar(dealParty(d, c)) : '<span class="avatar tone-final" aria-hidden="true">?</span>') + '<span><b>' + esc(c ? displayName(dealParty(d, c)) : 'Deleted customer') + '</b>' +
             '<span class="due-sub">' + [d.product, L.fmtDMY(d.closed_date), L.fmtRM(d.commission_amount) + ' commission'].filter(Boolean).map(esc).join(' · ') + '</span></span><b' + (L.salesAmount(d.sales_amount) === null ? ' class="st-add">Add amount' : '>' + salesText(d)) + '</b></button>';
         }).join('') + '</div>'
         : '<div class="due-none">No deals ' + (p.value === now ? 'yet ' : '') + 'in ' + (isYear ? p.value : monthName(p.value)) + '.</div>') +
