@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612310609">
-  <link rel="icon" href="icon-192.png?v=202612310609">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612310609">
+  <link rel="manifest" href="manifest.webmanifest?v=202612310719">
+  <link rel="icon" href="icon-192.png?v=202612310719">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612310719">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -1053,6 +1053,8 @@ var Logic = (function () {
       // WhatsApp group invite links that "Copy summary" opens (whoever has the link can join: never put one in the code)
       summary_group_sme: '',
       summary_group_other: '',
+      // Telegram bot that sends the leads: "https://t.me/SomeBot?start=r_{code}" or "https://t.me/SomeBot"
+      lead_bot: '',
       csv_prefix: '', // each consultant sets their own in Settings
       // Used from Phase 4. Rates are decimals (0.04 = 4%).
       commission: {
@@ -1290,6 +1292,25 @@ var Logic = (function () {
     if (n) return '#L-' + n[1];
     return m ? '#' + m[1].toUpperCase() : s;
   }
+  /**
+   * The Telegram bot, from what people have at hand: @SomeBot, t.me/SomeBot, web.telegram.org/k/#@SomeBot, or the link of one lead
+   * (t.me/SomeBot?start=r_L-12, then every code opens its own lead). '' when blank, null when it is something else.
+   */
+  function botLink(v) {
+    v = trim(v);
+    if (!v) return '';
+    var m = v.match(/^(?:@|(?:https?:\/\/)?(?:t\.me|telegram\.me)\/|(?:https?:\/\/)?web\.telegram\.org\/[a-z]*\/?#@)?([a-z]\w{4,31})\/?(?:\?(\S*))?$/i);
+    if (!m) return null;
+    var st = (m[2] || '').match(/(?:^|&)start=([\w-]*?)(?:[a-z]{1,6}-?\d+|\{code\})(?:&|$)/i);
+    return 'https://t.me/' + m[1] + (st ? '?start=' + st[1] + '{code}' : '');
+  }
+  /** Address that opens the Telegram app at the bot (at this lead when the bot's lead links are known), or ''. */
+  function botUrl(code, settings) {
+    var link = botLink(settings.lead_bot), c = normalizeLeadCode(code).replace(/^#/, '');
+    if (!link) return '';
+    var p = link.replace('https://t.me/', '').split('?start=');
+    return 'tg://resolve?domain=' + p[0] + (p[1] && /^[A-Z]+-?\d+$/.test(c) ? '&start=' + p[1].replace('{code}', c) : '');
+  }
   /** The lead source for ads ("Marketing Lead"), or '' if there is none in the list. */
   function marketingSource(settings) {
     var all = settings.lead_sources || [], kw = settings.lead_source_keywords || {};
@@ -1305,7 +1326,7 @@ var Logic = (function () {
     var plain = String(text || '')
       .replace(/\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1') // copied links: [text](address) -> text
       .replace(/[\u200b-\u200f\u2060\ufeff]/g, '').replace(/\*\*|__|`/g, '');
-    var got = {}, phones = 0;
+    var got = {}, phones = 0, bot = (String(text || '').match(/https?:\/\/t\.me\/\w+\?start=[\w-]+/i) || [''])[0];
     plain.split(/\r?\n/).forEach(function (row) {
       var m = row.match(/^[^a-z]*(name|phone|phone number|whatsapp|whatsapp id|whatsapp username|username|post)\s*[:：]\s*(.*)$/i);
       if (!m) return;
@@ -1326,7 +1347,7 @@ var Logic = (function () {
     return {
       phone: phone, phone_raw: got.phone || '', phone_invalid: !!got.phone && !phone, full_name: '', nickname: got.name || '',
       lead_source: marketingSource(settings), platform: '', referrer_name: '', product: '', inquiry: got.post || '',
-      lead_code: codes[0] || '', more: codes.length > 1 || phones > 1
+      lead_code: codes[0] || '', bot: codes.length && /\{code\}$/.test(botLink(bot) || '') ? botLink(bot) : '', more: codes.length > 1 || phones > 1
     };
   }
 
@@ -2151,6 +2172,9 @@ var Logic = (function () {
       if (link == null) errors.push(x[1] + ': paste a WhatsApp group invite link (https://chat.whatsapp.com/...).');
       else s[x[0]] = link;
     });
+    var bot = botLink(s.lead_bot);
+    if (bot == null) errors.push('Telegram bot: use its name (@SomeBot) or a link to it.');
+    else s.lead_bot = bot;
     s.csv_prefix = trim(s.csv_prefix);
 
     var com = {};
@@ -2244,6 +2268,8 @@ var Logic = (function () {
     missingInfo: missingInfo,
     normalizeLeadCode: normalizeLeadCode,
     marketingSource: marketingSource,
+    botLink: botLink,
+    botUrl: botUrl,
     parseLeadMessage: parseLeadMessage,
     docsApply: docsApply,
     SG_KEY: SG_KEY,
@@ -3563,6 +3589,35 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   function dealParty(d, c) { return d.product === 'SME' && c.company_name ? { full_name: c.company_name, nickname: '', stage: c.stage } : c; }
   function salesText(d) { return L.salesAmount(d.sales_amount) === null ? 'Not filled in' : esc(L.fmtRM(d.sales_amount)); }
   /** Adds or corrects the sales amount of a saved deal, then shows the deal again. */
+  /** Opens the Telegram app at the bot. The code is copied too, to search for it there. */
+  function openLeadChat(c) {
+    var a = document.createElement('a');
+    copyText(c.lead_code).then(function () { toast('Copied ' + c.lead_code); }, function () {});
+    a.href = L.botUrl(c.lead_code, S.settings);
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  /** Asked once, the first time a code is tapped and the bot is not known yet. */
+  function askLeadBot(c) {
+    var m = sheet('<div class="sheet-title">Which Telegram bot?</div><label class="f"><span>Bot name or link</span><input type="text" id="lbName" autocapitalize="off" autocomplete="off" placeholder="@SomeBot"><div class="hint">Asked once. Best: the link of one lead, then each code opens its own lead.</div></label>' + cancelRow('lbSave', 'Save'));
+    var box = m.el.querySelector('#lbName');
+    box.focus();
+    m.el.querySelector('#lbSave').onclick = function () {
+      if (!L.botLink(box.value)) { toast('Use its name (@SomeBot) or a link to it.', true); return; }
+      busy(true);
+      call('saveSettings', { lead_bot: L.botLink(box.value) }).then(function (res) {
+        busy(false);
+        if (!res.ok) { toast(res.error, true); return; }
+        S.settings = res.settings;
+        m.close(); openLeadChat(c);
+      }).catch(fail);
+    };
+  }
+  /** A pasted lead carries the bot's address: remember it, so nobody has to type it. A bot chosen before is not replaced. */
+  function learnLeadBot(link) {
+    var have = L.botLink(S.settings.lead_bot);
+    if (!link || (have && link.indexOf(have + '?') !== 0)) return;
+    call('saveSettings', { lead_bot: link }).then(function (res) { if (res.ok) S.settings = res.settings; }, function () {});
+  }
   /** Fill in a Telegram code later: the number is enough. */
   function openLeadCode(c) {
     var m = sheet('<div class="sheet-title">Telegram code</div><label class="f"><span>Number only</span><input type="text" id="lcNum" inputmode="numeric" autocomplete="off" placeholder="1234"><div class="hint ok" id="lcHint">&nbsp;</div></label>' + cancelRow('lcSave', 'Save'));
@@ -3906,6 +3961,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       '<div class="section-title">WhatsApp</div>' +
       item('#templates', 'Message templates', S.templates.length + ' templates') +
       item('groups', 'Summary groups', (s.summary_group_sme || s.summary_group_other) ? 'SME: ' + (s.summary_group_sme ? 'set' : 'not set') + ' · Others: ' + (s.summary_group_other ? 'set' : 'not set') : 'Groups that "Copy summary" opens') +
+      '<div class="section-title">Telegram</div>' +
+      item('bot', 'Lead bot', L.botLink(s.lead_bot) ? '@' + L.botLink(s.lead_bot).replace(/^.*t\.me\//, '').split('?')[0] : 'Opens when you tap a Telegram code') +
       '<div class="section-title">Data</div>' +
       item('#csv', 'Import Google Contacts (CSV)', 'Add customers from your phone contacts') +
       item('#backup', 'Backup & restore', backupLate() ? 'Weekly backup has stopped' : S.backup && S.backup.on ? 'Weekly backup is on' : 'Download everything as one file, or restore it') +
@@ -3960,7 +4017,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
 
   function viewSetPage() {
     var s = S.settings, page = S.params.page;
-    var pages = { profile: setProfile, lists: setLists, stages: setStages, docs: setDocs, followup: setFollowup, commission: setCommission, groups: setGroups };
+    var pages = { profile: setProfile, lists: setLists, stages: setStages, docs: setDocs, followup: setFollowup, commission: setCommission, groups: setGroups, bot: setBot };
     if (!pages[page]) { go('settings', {}, true); return; }
     pages[page](s);
   }
@@ -4058,6 +4115,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       box('gSme', 'SME customers', s.summary_group_sme) + box('gOther', 'All other customers', s.summary_group_other) +
       '<div class="hint">Empty = only copy. The links are kept in your own Google Sheet.</div></div>' + saveBar();
     document.getElementById('setSave').onclick = function () { saveSettingsPart({ summary_group_sme: val('gSme'), summary_group_other: val('gOther') }); };
+  }
+  function setBot(s) {
+    $title.textContent = 'Lead bot';
+    $app.innerHTML = '<div class="card"><label class="f"><span>Telegram bot name or link</span><input type="text" id="lbLink" autocapitalize="off" spellcheck="false" value="' + esc(s.lead_bot) + '" placeholder="@SomeBot"></label>' +
+      '<div class="hint">Tap a Telegram code on a customer to open this bot. Best: the link of one lead, then each code opens its own lead. Kept in your own Google Sheet.</div></div>' + saveBar();
+    document.getElementById('setSave').onclick = function () { saveSettingsPart({ lead_bot: val('lbLink') }); };
   }
   function setFollowup(s) {
     $title.textContent = 'Follow-up & CSV';
@@ -5115,6 +5178,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
         d.parsed = c; d.typed = null;
         saveDrafts();
         showForm();
+        learnLeadBot(p.bot);
         if (p.phone_invalid) toast('Phone number looks invalid. Please check it.', true);
         else if (p.more) toast('More than one lead in there. Only the first is filled in.', true);
         formBox.scrollIntoView({ behavior: 'smooth' });
@@ -5348,7 +5412,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       fact('cake', 'Birthday', L.fmtDMY(c.birthday)) +
       fact('work', 'Income type', c.income_type) +
       fact('from', 'Lead source', [c.lead_source, c.lead_source === s.platform_for ? c.platform : ''].filter(Boolean).join(' · ')) +
-      (c.lead_code ? fact('chat', 'Telegram code', '<button class="copy-code" id="dCode" aria-label="Copy ' + esc(c.lead_code) + '">' + esc(c.lead_code) + '</button>', true)
+      (c.lead_code ? fact('chat', 'Telegram code', '<button class="copy-code" id="dCode" aria-label="Open ' + esc(c.lead_code) + ' in Telegram">' + esc(c.lead_code) + ' ↗</button>', true)
         : c.lead_source && c.lead_source === L.marketingSource(s) ? fact('chat', 'Telegram code', '<button class="copy-code" id="dCodeAdd">+ Add</button>', true) : '') +
       fact('clock', 'Last contact', L.fmtDMY(c.last_contact_date)) +
       fact('day', 'Created', L.fmtDMY((c.created_at || '').slice(0, 10))) +
@@ -5376,7 +5440,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     var codeAdd = document.getElementById('dCodeAdd');
     if (codeAdd) codeAdd.onclick = function () { openLeadCode(c); };
     if (code) code.onclick = function () {
-      copyText(c.lead_code).then(function () { toast('Copied ' + c.lead_code); }, function () { toast('Could not copy. Please type it: ' + c.lead_code, true); });
+      if (L.botUrl(c.lead_code, S.settings)) openLeadChat(c); else askLeadBot(c);
     };
     document.getElementById('dSum').onclick = function () {
       var text = L.summaryText(c, s), noCo = L.hasCompany(c, s) && !c.company_name, group = L.summaryGroup(c, s);

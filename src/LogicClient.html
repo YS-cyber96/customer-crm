@@ -50,6 +50,8 @@ var Logic = (function () {
       // WhatsApp group invite links that "Copy summary" opens (whoever has the link can join: never put one in the code)
       summary_group_sme: '',
       summary_group_other: '',
+      // Telegram bot that sends the leads: "https://t.me/SomeBot?start=r_{code}" or "https://t.me/SomeBot"
+      lead_bot: '',
       csv_prefix: '', // each consultant sets their own in Settings
       // Used from Phase 4. Rates are decimals (0.04 = 4%).
       commission: {
@@ -287,6 +289,25 @@ var Logic = (function () {
     if (n) return '#L-' + n[1];
     return m ? '#' + m[1].toUpperCase() : s;
   }
+  /**
+   * The Telegram bot, from what people have at hand: @SomeBot, t.me/SomeBot, web.telegram.org/k/#@SomeBot, or the link of one lead
+   * (t.me/SomeBot?start=r_L-12, then every code opens its own lead). '' when blank, null when it is something else.
+   */
+  function botLink(v) {
+    v = trim(v);
+    if (!v) return '';
+    var m = v.match(/^(?:@|(?:https?:\/\/)?(?:t\.me|telegram\.me)\/|(?:https?:\/\/)?web\.telegram\.org\/[a-z]*\/?#@)?([a-z]\w{4,31})\/?(?:\?(\S*))?$/i);
+    if (!m) return null;
+    var st = (m[2] || '').match(/(?:^|&)start=([\w-]*?)(?:[a-z]{1,6}-?\d+|\{code\})(?:&|$)/i);
+    return 'https://t.me/' + m[1] + (st ? '?start=' + st[1] + '{code}' : '');
+  }
+  /** Address that opens the Telegram app at the bot (at this lead when the bot's lead links are known), or ''. */
+  function botUrl(code, settings) {
+    var link = botLink(settings.lead_bot), c = normalizeLeadCode(code).replace(/^#/, '');
+    if (!link) return '';
+    var p = link.replace('https://t.me/', '').split('?start=');
+    return 'tg://resolve?domain=' + p[0] + (p[1] && /^[A-Z]+-?\d+$/.test(c) ? '&start=' + p[1].replace('{code}', c) : '');
+  }
   /** The lead source for ads ("Marketing Lead"), or '' if there is none in the list. */
   function marketingSource(settings) {
     var all = settings.lead_sources || [], kw = settings.lead_source_keywords || {};
@@ -302,7 +323,7 @@ var Logic = (function () {
     var plain = String(text || '')
       .replace(/\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1') // copied links: [text](address) -> text
       .replace(/[\u200b-\u200f\u2060\ufeff]/g, '').replace(/\*\*|__|`/g, '');
-    var got = {}, phones = 0;
+    var got = {}, phones = 0, bot = (String(text || '').match(/https?:\/\/t\.me\/\w+\?start=[\w-]+/i) || [''])[0];
     plain.split(/\r?\n/).forEach(function (row) {
       var m = row.match(/^[^a-z]*(name|phone|phone number|whatsapp|whatsapp id|whatsapp username|username|post)\s*[:：]\s*(.*)$/i);
       if (!m) return;
@@ -323,7 +344,7 @@ var Logic = (function () {
     return {
       phone: phone, phone_raw: got.phone || '', phone_invalid: !!got.phone && !phone, full_name: '', nickname: got.name || '',
       lead_source: marketingSource(settings), platform: '', referrer_name: '', product: '', inquiry: got.post || '',
-      lead_code: codes[0] || '', more: codes.length > 1 || phones > 1
+      lead_code: codes[0] || '', bot: codes.length && /\{code\}$/.test(botLink(bot) || '') ? botLink(bot) : '', more: codes.length > 1 || phones > 1
     };
   }
 
@@ -1148,6 +1169,9 @@ var Logic = (function () {
       if (link == null) errors.push(x[1] + ': paste a WhatsApp group invite link (https://chat.whatsapp.com/...).');
       else s[x[0]] = link;
     });
+    var bot = botLink(s.lead_bot);
+    if (bot == null) errors.push('Telegram bot: use its name (@SomeBot) or a link to it.');
+    else s.lead_bot = bot;
     s.csv_prefix = trim(s.csv_prefix);
 
     var com = {};
@@ -1241,6 +1265,8 @@ var Logic = (function () {
     missingInfo: missingInfo,
     normalizeLeadCode: normalizeLeadCode,
     marketingSource: marketingSource,
+    botLink: botLink,
+    botUrl: botUrl,
     parseLeadMessage: parseLeadMessage,
     docsApply: docsApply,
     SG_KEY: SG_KEY,

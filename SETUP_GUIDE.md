@@ -68,6 +68,7 @@ Without internet the app shows the last copy it loaded, but you can't save until
 - **+ Add → paste a Telegram lead:** paste the whole message of a lead bot (lines like `Name:`, `Phone:`, `Post:` and a code like `#L-12`).
   The form fills in by itself as a Marketing Lead: name → nickname, phone or WhatsApp ID → phone, post → inquiry, code → Telegram code. Check it and save.
   Older marketing leads: open the customer, tap **+ Add** under Telegram code and type only the number (`1234` becomes `#L-1234`).
+  Tap a Telegram code to open that lead in the Telegram app. The bot is remembered from the first lead you paste, or set it in Settings → Lead bot.
 - **Customers:** search by name, nickname, phone or Telegram code. Filter by stage, product, income type, lead source, platform, or "Has missing info".
 - **Home:** who to follow up today (overdue in red), birthdays today and tomorrow, and this month's numbers.
   Tap **▶ Start Today's Follow-ups** to go through them one by one: message → WhatsApp → "Sent?" → next date → next customer.

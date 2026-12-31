@@ -491,10 +491,11 @@ test('short amounts for charts', () => {
 test('A lead message copied from a Telegram bot', () => {
   const md = '🆕 New lead — [#L-12](https://t.me/some_bot?start=r_L-12)\nAgent: ME · Consultant: -\n\n🏢 Branch lead · Town\nName: tester\nPhone: +60120000001 · [open](https://wa.me/60120000001)\nChannel: WhatsApp\nPost: Loan2 — Loan\n\n✅ [#L-12](https://t.me/some_bot?start=r_L-12) — accepted.';
   const want = { phone: '60120000001', phone_raw: '+60120000001', phone_invalid: false, full_name: '', nickname: 'tester', lead_source: 'Marketing Lead',
-    platform: '', referrer_name: '', product: '', inquiry: 'Loan2 — Loan', lead_code: '#L-12', more: false };
+    platform: '', referrer_name: '', product: '', inquiry: 'Loan2 — Loan', lead_code: '#L-12', bot: 'https://t.me/some_bot?start=r_{code}', more: false };
   assert.deepEqual(L.parseLeadMessage(md, S), want);
   // the same message copied without the link addresses, and with Windows line ends
   const plain = md.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
+  want.bot = ''; // no link in it
   assert.deepEqual(L.parseLeadMessage(plain, S), want);
   assert.deepEqual(L.parseLeadMessage(plain.replace(/\n/g, '\r\n'), S), want);
   // usernames, blanks, bad numbers
@@ -515,4 +516,20 @@ test('A lead message copied from a Telegram bot', () => {
 
 test('Telegram code is tidied up', () => {
   assert.deepEqual(['12', '#12', 'l-12', '#l-12', ' L12 ', 'L 12', 'ab-7', 'abc x', '', null].map(L.normalizeLeadCode), ['#L-12', '#L-12', '#L-12', '#L-12', '#L-12', '#L-12', '#AB-7', 'abc x', '', '']);
+});
+
+test('Telegram bot: name or link, and the address that opens the app', () => {
+  ['@SomeBot', 'SomeBot', 't.me/SomeBot', 'https://t.me/SomeBot/', 'https://web.telegram.org/k/#@SomeBot', 'https://web.telegram.org/a/#@SomeBot'].forEach(x => assert.equal(L.botLink(x), 'https://t.me/SomeBot', x));
+  const lead = 'https://t.me/SomeBot?start=r_{code}';
+  assert.equal(L.botLink('https://t.me/SomeBot?start=r_L-12'), lead);
+  assert.equal(L.botLink(lead), lead);
+  assert.equal(L.botLink(' '), '');
+  ['https://example.com/SomeBot', 'some bot', '@ab', 'javascript:alert(1)', 'https://t.me/+AbCdEf123'].forEach(x => assert.equal(L.botLink(x), null, x));
+  assert.equal(L.botUrl('#L-12', { lead_bot: lead }), 'tg://resolve?domain=SomeBot&start=r_L-12');
+  assert.equal(L.botUrl('odd code', { lead_bot: lead }), 'tg://resolve?domain=SomeBot');
+  assert.equal(L.botUrl('#L-12', { lead_bot: '@SomeBot' }), 'tg://resolve?domain=SomeBot');
+  assert.equal(L.botUrl('#L-12', {}), '');
+  const s = Object.assign(L.defaultSettings(), { profile_name: 'Me', lead_bot: '@SomeBot' });
+  assert.equal(L.normalizeSettings(s).settings.lead_bot, 'https://t.me/SomeBot');
+  assert.ok(!L.normalizeSettings(Object.assign(s, { lead_bot: 'x y' })).ok);
 });
