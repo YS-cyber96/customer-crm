@@ -362,6 +362,19 @@ var Logic = (function () {
   function docChecklist(c, settings) {
     return worksInSg(c, settings) ? sgChecklist(settings) : (settings.doc_checklists || {})[c.income_type] || [];
   }
+  /**
+   * Short names for the small round icons: "Bank Statement 6 months" -> "Bank stmt".
+   * Two documents that would look the same keep their full names. Messages always use the full name.
+   */
+  function docLabels(list) {
+    var short = list.map(function (d) {
+      var x = trim(d.replace(/\(?\b\d+\s*-?\s*(months?|mths?|mth|years?|yrs?|yr)\b\)?/ig, ' ').replace(/^latest\s+/i, '').replace(/\s+/g, ' '));
+      x = x.replace(/\bbank statements?\b/i, 'Bank stmt').replace(/\bcompany\b/i, 'Co.').replace(/\b(ctos|audit) report\b/i, '$1')
+        .replace(/\bssm full set\b/i, 'SSM').replace(/\bwork(ing)? permit\b/i, 'Permit').replace(/\bincome tax\b/i, 'Tax');
+      return trim(x) || d;
+    });
+    return short.map(function (x, i) { return short.filter(function (y) { return y.toLowerCase() === x.toLowerCase(); }).length > 1 ? list[i] : x; });
+  }
   function missingDocs(c, settings) {
     var done = parseJSON(c.docs_status, {});
     return docChecklist(c, settings).filter(function (d) { return !done[d]; });
@@ -1186,6 +1199,7 @@ var Logic = (function () {
     canWorkInSg: canWorkInSg,
     worksInSg: worksInSg,
     docChecklist: docChecklist,
+    docLabels: docLabels,
     hasCompany: hasCompany
   };
 })();

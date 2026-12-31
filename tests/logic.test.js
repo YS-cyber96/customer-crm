@@ -145,6 +145,14 @@ test('Singapore switch: another checklist for Salary, ticks stay', () => {
   assert.deepEqual(L.docChecklist(sg, off), S.doc_checklists.Salary);
 });
 
+test('short document names for the round icons', () => {
+  const all = Object.values(S.doc_checklists).map(x => L.docLabels(x));
+  assert.deepEqual(all[0], ['Payslip', 'Bank stmt', 'EPF', 'CTOS']);
+  assert.deepEqual(all[2], ['SSM', 'Co. Bank stmt', 'Tax', 'CTOS']);
+  assert.deepEqual(L.docLabels(S.sg_checklist), ['Payslip', 'Bank stmt', 'CTOS', 'NOA', 'Permit']);
+  assert.deepEqual(L.docLabels(['Payslip 3 months', 'Payslip 6 months', '6 months', 'Offer letter']), ['Payslip 3 months', 'Payslip 6 months', '6 months', 'Offer letter']);
+});
+
 test('dates', () => {
   assert.equal(L.addDays('2026-12-30', 3), '2027-01-02');
   assert.equal(L.daysBetween('2026-12-10', TODAY), 5);

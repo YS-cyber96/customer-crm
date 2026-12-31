@@ -2910,12 +2910,42 @@
     });
   }
 
-  /** How far along: one bar per working stage. */
-  function stepsHtml(c) {
-    var list = S.settings.stages.filter(function (x) { return !isFinal(x); }), at = list.indexOf(c.stage);
-    if (at === -1) return '';
-    return '<div class="steps ' + toneOf(c.stage) + '" role="img" aria-label="Step ' + (at + 1) + ' of ' + list.length + '">' +
-      list.map(function (x, i) { return '<i' + (i <= at ? ' class="on"' : '') + '></i>'; }).join('') + '</div>';
+  /** How far along: a ring around the initials, one piece per working stage. Closed = full; other final stages = empty. */
+  function stageRing(c) {
+    var list = S.settings.stages.filter(function (x) { return !isFinal(x); }), at = list.indexOf(c.stage), n = list.length;
+    var done = c.stage === S.settings.closed_stage ? n : at + 1, len = 2 * Math.PI * 47, gap = n > 1 ? 9 : 0, piece = len / n - gap;
+    return '<svg class="s-ring" viewBox="0 0 100 100" role="img" aria-label="' + (at === -1 ? esc(c.stage) : 'Step ' + done + ' of ' + n) + '">' +
+      list.map(function (x, i) {
+        return '<circle cx="50" cy="50" r="47"' + (i < done ? ' class="on"' : '') + ' stroke-dasharray="' + piece.toFixed(2) + ' ' + (len - piece).toFixed(2) +
+          '" stroke-dashoffset="' + (-(i * len / n + gap / 2)).toFixed(2) + '"/>';
+      }).join('') + '</svg>';
+  }
+
+  /** Line icons for documents and details. A document the app does not know gets a plain sheet. */
+  var LINE = {
+    file: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
+    pay: 'M6 3h8l4 4v14H6zM14 3v4h4M14 11.5c-.5-.8-3.700-1-3.700.6 0 1.700 3.700.900 3.700 2.700 0 1.600-3.300 1.500-3.900.500M12 10v1M12 16.500v1',
+    bank: 'M3 9.500 12 4l9 5.500zM5.500 10v7M10 10v7M14 10v7M18.500 10v7M3 20h18',
+    save: 'M12 8c3.900 0 7-1.100 7-2.500S15.900 3 12 3 5 4.100 5 5.500 8.100 8 12 8zM5 5.500v6.500c0 1.400 3.100 2.500 7 2.500s7-1.100 7-2.500V5.500M5 12v6.500C5 19.900 8.100 21 12 21s7-1.100 7-2.500V12',
+    score: 'M4 17a8 8 0 1 1 16 0M12 17l4-5M4 20h16',
+    tax: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9.500 14l5-5M9.500 9.200v.1M14.500 13.700v.1',
+    id: 'M3 5h18v14H3zM8.500 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5.500 16c.5-1.500 1.600-2 3-2s2.500.5 3 2M14.500 9.500H18M14.500 13.500H18',
+    firm: 'M4 21V5l9-2v18M13 9h7v12M3 21h18M7.500 8.500h2M7.500 12.500h2M7.500 16.500h2M16 13h1M16 17h1',
+    audit: 'M6 3h8l4 4v4M14 3v4h4M6 3v18h5M16 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18.200 18.200 21 21',
+    day: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+    cake: 'M4 20h16M5 20v-7h14v7M5 16.500c1.200 0 1.200-1 2.300-1s1.200 1 2.400 1 1.200-1 2.300-1 1.200 1 2.300 1 1.200-1 2.400-1 1.100 1 2.300 1M12 13V9M12 6v.1',
+    work: 'M3 8h18v11H3zM9 8V5h6v3M3 13h18',
+    from: 'M4 10v4h3l8 4V6l-8 4zM18.500 9.500a4 4 0 0 1 0 5M8 14v5h2.500v-3.800',
+    chat: 'M4 5h16v11h-8l-4 4v-4H4z',
+    who: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM3 20c0-3.500 2.500-5.500 6-5.500s6 2 6 5.500M17 8v6M14 11h6',
+    clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2'
+  };
+  function line(name) { return '<svg class="ln" viewBox="0 0 24 24" aria-hidden="true"><path d="' + LINE[name] + '"/></svg>'; }
+  function docIcon(name) {
+    var by = [[/pay ?slip|salary|commission/i, 'pay'], [/bank/i, 'bank'], [/epf|kwsp|cpf/i, 'save'], [/ctos|ccris|credit/i, 'score'], [/audit|account/i, 'audit'],
+      [/\bnoa\b|tax|\bea\b|\bbe\b/i, 'tax'], [/permit|\bic\b|nric|passport|licen[cs]e/i, 'id'], [/ssm|company|business/i, 'firm']];
+    for (var i = 0; i < by.length; i++) if (by[i][0].test(name)) return line(by[i][1]);
+    return line('file');
   }
 
   /** Round flag for the document checklist. Drawn here: Windows has no flag emoji. */
@@ -2954,35 +2984,34 @@
     var referred = S.customers.filter(function (x) { return x.referrer_id === c.id; });
     var referrer = c.referrer_id ? byId(c.referrer_id) : null;
 
-    var fuText = 'Not set', fuLabel = 'Next follow-up', fuDate = c.next_followup_date, fuTone = '';
+    var fuText = 'No follow-up date', fuLabel = 'Next follow-up', fuDate = c.next_followup_date, fuTone = '';
     if (L.canContactAgain(c.stage, s) && c.contact_again_date) { fuLabel = 'Contact again'; fuDate = c.contact_again_date; }
-    else if (isFinal(c.stage)) { fuText = 'None (final stage)'; fuDate = ''; }
+    else if (isFinal(c.stage)) { fuText = 'No more follow-ups'; fuDate = ''; }
     if (fuDate) {
       var od = L.daysBetween(fuDate, t);
       fuTone = od > 0 ? ' late' : od === 0 ? ' now' : '';
-      fuText = L.fmtDMY(fuDate) + ' · ' + (od > 0 ? overdueText(od) : od === 0 ? 'today' : od === -1 ? 'tomorrow' : 'in ' + -od + ' days');
+      fuText = (fuLabel === 'Contact again' ? 'Contact again ' : '') + L.fmtDMY(fuDate) + ' · ' + (od > 0 ? overdueText(od) : od === 0 ? 'today' : od === -1 ? 'tomorrow' : 'in ' + -od + ' days');
     }
 
     var lastFu = S.followups.filter(function (x) { return x.customer_id === c.id && x.note; })
       .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })[0];
 
     var age = L.ageText(c.ic_number, t);
-    function kv(label, value, raw) {
-      return '<dt>' + label + '</dt><dd>' + (raw ? value : esc(value || '—')) + '</dd>';
+    function fact(ico, label, value, raw, wide) {
+      return value ? '<div' + (wide ? ' class="wide"' : '') + '>' + line(ico) + '<dt>' + label + '</dt><dd>' + (raw ? value : esc(value)) + '</dd></div>' : '';
     }
 
-    var docsDone = checklist.length - miss.docs.length, docPct = checklist.length ? Math.round(docsDone / checklist.length * 100) : 0;
-    var docFrom = S.docPct && S.docPct.id === c.id ? S.docPct.pct : docPct; // the bar grows from where it was
-    S.docPct = { id: c.id, pct: docPct };
+    var docsDone = checklist.length - miss.docs.length, docNames = L.docLabels(checklist);
+    var perRow = checklist.length <= 5 ? checklist.length : checklist.length === 6 ? 3 : 4;
 
     $app.innerHTML =
-      '<div class="dark-head hero"><div class="hero-top">' + avatar(c) + '<div class="hero-id">' +
+      '<div class="dark-head hero"><button class="act edit" id="dEdit"' + act('edit', c.id) + ' aria-label="Edit"><i>' + icon('edit') + '</i></button>' +
+      '<div class="ring-box">' + stageRing(c) + avatar(c) + '</div><div class="hero-id">' +
       (c.company_name ? '<div class="co">' + esc(c.company_name) + '</div>' : '') +
       '<div class="name">' + esc(c.full_name || c.nickname) + '</div>' +
-      (c.full_name && c.nickname ? '<div class="hero-sub">"' + esc(c.nickname) + '"</div>' : '') +
-      '<div class="hero-sub">' + [c.product, c.income_type, inSg ? 'Singapore' : '', age].filter(Boolean).map(esc).join(' · ') + '</div>' +
+      '<div class="hero-sub">' + [c.full_name && c.nickname && c.nickname !== c.full_name ? '"' + c.nickname + '"' : '', c.product, c.income_type, inSg ? 'Singapore' : '', age].filter(Boolean).map(esc).join(' · ') + '</div>' +
       (c.phone && !L.canCall(c.phone) ? '<div class="phone">' + esc(L.formatPhone(c.phone)) + '</div>' : c.phone ? callLink(c, 'phone', esc(L.formatPhone(c.phone))) : '<div class="phone">No phone</div>') +
-      '</div><button class="act edit" id="dEdit"' + act('edit', c.id) + ' aria-label="Edit"><i>' + icon('edit') + '</i></button></div>' +
+      '</div><div class="stage-line"><select id="dStage" aria-label="Change stage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select>' + moveBtn(c) + '</div>' +
       '<div class="acts">' +
       (L.canCall(c.phone) ? callLink(c, 'act call', '<i>' + icon('call') + '</i><span>Call</span>')
         : '<button class="act call" disabled><i>' + icon('call') + '</i><span>Call</span></button>') +
@@ -2990,50 +3019,42 @@
       '<button class="act" id="dLog"' + act('log', c.id) + '><i>' + icon('log') + '</i><span>Log</span></button>' +
       '<button class="act" id="dSum" aria-label="' + (L.summaryGroup(c, s) ? 'Copy summary and open group' : 'Copy summary') + '"><i>' + icon('copy') + '</i><span>Summary</span></button>' +
       '</div></div>' +
-      '<div class="next' + fuTone + '" id="dNext"><span>' + fuLabel + '</span><b>' + fuText + '</b></div>' +
       (S.edits[c.id] ? '<div class="unsaved"><span>You have an edit that is not saved yet.</span><button class="btn small-btn" id="dDraft"' + act('edit', c.id) + '>Continue</button></div>' : '') +
-      '<div class="card now-card"><div class="stage-line"><span class="pill ' + toneOf(c.stage) + '">Stage</span><select id="dStage" aria-label="Change stage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select>' + moveBtn(c) + '</div>' + stepsHtml(c) +
-      (c.inquiry || lastFu ? '<div class="glance">' +
-        (c.inquiry ? '<div><span>Inquiry</span><b class="clamp">' + esc(c.inquiry) + '</b></div>' : '') +
-        (lastFu ? '<div><span>Last note · ' + esc(L.fmtDMY(lastFu.date.slice(0, 10))) + '</span><b class="clamp">' + esc(lastFu.note || '—') + '</b></div>' : '') + '</div>' : '') +
+      '<div class="card glance"><div class="g-top"><div class="next' + fuTone + '" id="dNext">' + line('day') + '<span>' + fuLabel + '</span><b>' + fuText + '</b></div>' +
+      (miss.fields.length ? '<button class="miss-info" id="dMiss"' + act('edit', c.id) + ' aria-label="Missing: ' + esc(miss.fields.join(', ')) + '. Fill in">+ ' + esc(miss.fields.join(', ')) + '</button>' : '') + '</div>' +
+      (c.inquiry ? '<div class="g-row" title="Inquiry">' + line('chat') + '<span class="one">' + esc(c.inquiry) + '</span></div>' : '') +
+      (lastFu ? '<div class="g-row" title="Last note">' + line('clock') + '<span class="clamp"><em>' + esc(L.fmtDMY(lastFu.date.slice(0, 10)).slice(0, 5)) + '</em> ' + esc(lastFu.note) + '</span></div>' : '') +
       '</div>' +
 
       '<div class="dtabs" id="dTabs"><button data-pane="0">Details</button>' +
       '<button data-pane="1">Timeline' + (nTl ? ' <span class="cnt">' + nTl + '</span>' : '') + '</button></div>' +
       '<div class="panes" id="dPanes"><section class="pane">' +
 
-      (miss.fields.length ? '<div class="miss-info" id="dMiss"><span>Missing: <b>' + esc(miss.fields.join(', ')) + '</b></span><button class="btn small-btn"' + act('edit', c.id) + '>Fill in</button></div>' : '') +
-
       // Documents: progress, ticks, request. Not in the first stages.
-      (!L.docsApply(c) ? '' : '<div class="section-title docs-title"><span>Documents' + (c.income_type ? ' — ' + esc(c.income_type) : '') + '</span>' +
+      (!L.docsApply(c) ? '' : '<div class="card" id="docs"><div class="docs-title"><b>Documents</b>' +
       '<span id="docSave" class="doc-save">' + (DOCSAVE[c.id] ? 'Saving…' : '') + '</span>' +
+      (checklist.length ? '<span class="doc-count" aria-label="' + docsDone + ' of ' + checklist.length + ' received">' + docsDone + ' / ' + checklist.length + '</span>' : '') +
       (L.canWorkInSg(c, s) ? '<button id="dFlag" class="flag-btn' + (S.flagTurn === c.id ? ' turn' : '') + '" aria-label="Works in ' + (inSg ? 'Singapore. Tap for Malaysia' : 'Malaysia. Tap for Singapore') + '"><i>' + flagSvg(inSg) + '</i></button>' : '') + '</div>' +
-      '<div class="card" id="docs">' +
       (checklist.length
-        ? '<div class="doc-count"><b>' + (docPct === 100 ? 'All received' : docsDone + ' of ' + checklist.length + ' received') + '</b></div>' +
-          '<div class="doc-bar"><i id="docBar" style="width:' + docFrom + '%"></i></div>' +
-          checklist.map(function (doc) {
-            return '<label class="check"><input type="checkbox" data-doc="' + esc(doc) + '"' + (docs[doc] ? ' checked' : '') + '>' + esc(doc) + '</label>';
-          }).join('') +
-          (miss.docs.length && c.phone ? '<button class="btn wa block" id="dReqDocs"' + act('docs', c.id) + ' style="margin-top:12px">Request ' + miss.docs.length + ' missing</button>' : '')
+        ? '<div class="doc-row" style="--n:' + perRow + '">' + checklist.map(function (doc, i) {
+            return '<label class="doc' + (S.docPop === doc ? ' pop' : '') + '" title="' + esc(doc) + '"><input type="checkbox" data-doc="' + esc(doc) + '" aria-label="' + esc(doc) + '"' + (docs[doc] ? ' checked' : '') + '>' +
+              '<i>' + docIcon(doc) + '</i><span>' + esc(docNames[i]) + '</span></label>';
+          }).join('') + '</div>' +
+          (miss.docs.length && c.phone ? '<button class="btn wa block" id="dReqDocs"' + act('docs', c.id) + '>Request ' + miss.docs.length + '</button>' : '')
         : '<div class="muted small">Set the income type to see the document checklist.</div>') +
       '</div>') +
 
       // Details
-      '<div class="section-title">Details</div>' +
-      '<div class="card"><dl class="kv">' +
-      kv('Last contact', L.fmtDMY(c.last_contact_date)) +
-      kv('IC', c.ic_number ? c.ic_number + (age ? ' (' + age + ')' : '') : '') +
-      kv('Birthday', L.fmtDMY(c.birthday)) +
-      kv('Income type', c.income_type) +
-      kv('Lead source', c.lead_source) +
-      (c.lead_source === s.platform_for ? kv('Platform', c.platform) : '') +
-      (c.referrer_id || c.referrer_name
-        ? kv('Referred by', referrer ? custLink(referrer) : esc(c.referrer_name || '—'), true)
-        : '') +
-      kv('Inquiry', c.inquiry) +
-      kv('Created', L.fmtDMY((c.created_at || '').slice(0, 10))) +
-      '</dl></div>' +
+      '<dl class="card facts">' +
+      fact('id', 'IC', c.ic_number) +
+      fact('cake', 'Birthday', L.fmtDMY(c.birthday)) +
+      fact('work', 'Income type', c.income_type) +
+      fact('from', 'Lead source', [c.lead_source, c.lead_source === s.platform_for ? c.platform : ''].filter(Boolean).join(' · ')) +
+      fact('clock', 'Last contact', L.fmtDMY(c.last_contact_date)) +
+      fact('day', 'Created', L.fmtDMY((c.created_at || '').slice(0, 10))) +
+      (c.referrer_id || c.referrer_name ? fact('who', 'Referred by', referrer ? custLink(referrer) : esc(c.referrer_name || '—'), true) : '') +
+      (String(c.inquiry || '').length > 36 ? fact('chat', 'Inquiry', c.inquiry, false, true) : '') +
+      '</dl>' +
 
       dealsHtml(c) +
 
@@ -3045,14 +3066,11 @@
           }).join('') + '</div>'
         : '') +
 
-      '<div class="card danger-zone"><div class="hint" style="margin:0 0 10px">Customer not going anywhere? Change the stage to ' +
-      esc(s.final_stages.filter(function (x) { return x !== s.closed_stage; }).slice(0, 2).join(' or ') || 'a final stage') +
-      ' instead. That keeps the history and the lead source numbers. Delete is for typos, duplicates and test data.</div>' +
-      '<button class="btn danger block" id="dDelete">Delete customer</button></div>' +
+      '<div class="danger-zone"><button id="dDelete">Delete customer</button><div class="hint">Not going anywhere? Change the stage to ' +
+      esc(s.final_stages.filter(function (x) { return x !== s.closed_stage; }).slice(0, 2).join(' or ') || 'a final stage') + ' instead: that keeps the history.</div></div>' +
       '</section><section class="pane">' + historyHtml(c) + '</section></div>';
     setupPanes();
-    var bar = document.getElementById('docBar');
-    if (bar && docFrom !== docPct) { void bar.offsetWidth; bar.style.width = docPct + '%'; }
+    S.docPop = '';
 
     document.getElementById('dSum').onclick = function () {
       var text = L.summaryText(c, s), noCo = L.hasCompany(c, s) && !c.company_name, group = L.summaryGroup(c, s);
@@ -3155,7 +3173,8 @@
       else delete next[box.getAttribute('data-doc')];
       c.docs_status = JSON.stringify(next);
       queueDocs(c, prev);
-      redrawDetail(); // refresh the count and the bar
+      S.docPop = box.getAttribute('data-doc'); // this circle gives a small bounce
+      redrawDetail();
     });
   }
 

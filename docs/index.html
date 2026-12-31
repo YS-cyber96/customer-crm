@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612310336">
-  <link rel="icon" href="icon-192.png?v=202612310336">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612310336">
+  <link rel="manifest" href="manifest.webmanifest?v=202612310353">
+  <link rel="icon" href="icon-192.png?v=202612310353">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612310353">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -130,11 +130,9 @@
   .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
 
   /* Detail */
-  .hero-top { display: flex; gap: 12px; align-items: flex-start; }
   .hero-id { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .acts { flex: none; display: flex; gap: 10px; }
   .act.edit i { border-color: transparent; background: none; }
-  .hero-top .act { margin: -6px -8px 0 0; }
   .act { display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; padding: 0;
     color: var(--ink); text-decoration: none; cursor: pointer; font: inherit; }
   .act i { display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 50%;
@@ -146,9 +144,6 @@
   .act[disabled] { opacity: .35; cursor: default; }
   .hero .name { font-size: 22px; font-weight: 700; }
   .hero .phone { font-size: 17px; margin-top: 2px; }
-  .kv { display: grid; grid-template-columns: 130px 1fr; gap: 8px 10px; font-size: 15px; }
-  .kv dt { color: var(--muted); }
-  .kv dd { margin: 0; word-break: break-word; white-space: pre-wrap; }
   .check { display: flex; align-items: center; gap: 12px; min-height: var(--tap); border-bottom: 1px solid var(--line); cursor: pointer; }
   .check:last-child { border-bottom: 0; }
   .check input { width: 24px; height: 24px; accent-color: var(--green); flex: none; }
@@ -178,7 +173,6 @@
 
   @media (min-width: 760px) {
     main { padding: 20px; }
-    .kv { grid-template-columns: 170px 1fr; }
   }
   /* Phase 2: dashboard, sheets, timeline */
   .modal-box.sheet { max-height: 88vh; overflow-y: auto; }
@@ -267,15 +261,11 @@
   code { background: #f1ece2; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
   label.btn { cursor: pointer; }
   .btn.danger { background: #fff; border-color: var(--red); color: var(--red); }
-  .danger-zone { margin-top: 24px; }
   /* UI polish */
   .filters { scrollbar-width: none; }
   .filters::-webkit-scrollbar { display: none; }
   a.phone { display: inline-block; color: var(--green); font-weight: 600; text-decoration: none; padding: 2px 0; }
   a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; color: inherit; }
-  .glance { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 8px; }
-  .glance > div > span { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-  .glance b { font-weight: 600; font-size: 15px; }
   .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .card.cust .inq { color: var(--muted); font-size: 14px; margin: 2px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
   .co { font-size: 13px; font-weight: 700; color: var(--orange); text-transform: uppercase; letter-spacing: .03em; text-align: left; }
@@ -323,15 +313,11 @@
   /* customer page */
   .hero .name { font-family: var(--font-display); font-size: 24px; line-height: 1.2; }
   .hero .phone, a.phone { color: var(--ink); font-size: 16px; font-weight: 600; letter-spacing: .01em; }
-  .glance > div > span { font-size: 11px; letter-spacing: .1em; color: var(--gold-2); font-weight: 700; }
-  .glance b { font-size: 15.5px; }
   .act i { color: var(--ink); background: #fffdf8; border-color: var(--line); }
   .act span { font-size: 11px; }
   .dtabs button { background: #ece4d2; }
   .dtabs button.on { background: var(--black); color: var(--gold); }
   .dtabs button.on .cnt { background: rgba(214,176,106,.22); }
-  .kv { font-size: 15px; }
-  .kv dt { font-size: 13.5px; }
 
   /* timeline */
   .timeline li::before { background: var(--black); }
@@ -553,7 +539,6 @@
   .due-none { text-align: center; color: var(--muted); padding: 26px 10px; }
 
   .hero.dark-head { padding-top: 12px; }
-  .hero-top .avatar { width: 58px; height: 58px; font-size: 20px; }
   .hero-sub { font-size: 13.5px; color: #b3aa99; }
   .hero .co { color: var(--gold); }
   .hero .phone { display: inline-block; color: #f6f1e7; padding: 4px 0; margin: 0; }
@@ -562,22 +547,11 @@
   .hero .act.wa i { background: #25d366; border-color: #25d366; color: #fff; }
   .hero .act.edit i { background: none; border-color: transparent; }
   .hero .act span { font-size: 12px; color: #d8cfbd; }
-  .next { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; padding: 12px 14px; margin-bottom: 12px; border-radius: 14px; background: #ece4d2; }
-  .next span { font-size: 13.5px; }
-  .next.now { background: var(--gold); color: #2a1f08; }
-  .next.late { background: #fbe1de; color: #8c2318; }
-  .stage-line { display: flex; align-items: center; gap: 10px; }
-  .stage-line select { flex: 1; min-width: 0; font-weight: 600; }
-  .stage-line .pill { flex: none; }
-  .miss-info { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 14px; background: #fdebd9; color: #7d3d0a; font-size: 14px; }
-  .doc-count { font-size: 15px; }
-  .doc-bar { height: 8px; margin: 8px 0 6px; border-radius: 4px; background: #e7dec9; overflow: hidden; }
-  .doc-bar i { display: block; height: 100%; border-radius: 4px; background: var(--ok); transition: width .3s ease; }
   @media (min-width: 760px) {
     .dark-head { margin: -20px 0 16px; padding-left: 0; padding-right: 0; border-radius: 0; box-shadow: 0 0 0 100vmax var(--black); clip-path: inset(0 -100vmax); }
     .page-head[hidden] + main { padding-top: 20px; }
   }
-  @media (prefers-reduced-motion: reduce) { .due-more, .due-row::after, .doc-bar i, .week button { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .due-more, .due-row::after, .week button { transition: none; } }
   .f-head > span { font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: .01em; }
   .f-head { margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .kb-toggle { background: none; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; padding: 3px 10px; cursor: pointer; }
@@ -611,10 +585,6 @@
   .move { flex: none; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 0 13px; border: 0; border-radius: 12px;
     font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
   .has-move .move { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); }
-  .steps { display: flex; gap: 4px; margin-top: 10px; }
-  .steps[class] { background: none; }
-  .steps i { flex: 1; height: 5px; border-radius: 3px; background: #e7dec9; }
-  .steps i.on { background: currentColor; opacity: .75; }
 
   /* ================= Focus mode: one customer at a time ================= */
   .start { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 66px; margin-bottom: 12px; padding: 10px 16px; border: 0; border-radius: 16px;
@@ -701,7 +671,6 @@
   @media (prefers-reduced-motion: reduce) { #pill, #tabbar #fab, #fab svg, #setBtn, #setBtn svg { transition: none; } }
 
   /* Documents title: small round flag (Malaysia / Singapore). 28px to look at, 44px to tap. */
-  .docs-title { display: flex; align-items: center; min-height: 28px; }
   .docs-title .doc-save { float: none; margin-left: auto; }
   .flag-btn { width: 44px; height: 44px; margin: -8px -8px -8px 2px; padding: 8px; border: 0; background: none; flex: none; cursor: pointer; }
   .flag-btn i { display: block; width: 28px; height: 28px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
@@ -711,6 +680,68 @@
   .flag-btn.turn i { animation: flagTurn .32s cubic-bezier(.2,.8,.3,1); }
   @keyframes flagTurn { from { transform: rotateY(90deg); } to { transform: none; } }
   @media (prefers-reduced-motion: reduce) { .flag-btn.turn i { animation: none; } }
+
+  /* ================= customer page: stage ring, round documents, icons ================= */
+  .hero.dark-head { position: relative; text-align: center; }
+  .hero .act.edit { position: absolute; right: 8px; top: 6px; }
+  .ring-box { position: relative; width: 84px; height: 84px; margin: -4px auto 6px; }
+  .ring-box .avatar { position: absolute; inset: 11px; width: 62px; height: 62px; font-size: 21px; background: #f3e7cc; color: #7a5716; }
+  .s-ring { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .s-ring circle { fill: none; stroke: #3a362f; stroke-width: 4.5; stroke-linecap: round; }
+  .s-ring .on { stroke: var(--gold); }
+  .hero .co { text-align: center; }
+  .hero .acts { margin-top: 12px; }
+  .hero.dark-head { padding-bottom: 14px; }
+  .stage-line { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+  .stage-line select { width: auto; max-width: calc(100% - 52px); min-height: 40px; height: 40px; padding: 0 30px 0 16px; border: 1px solid #4a4336; border-radius: 20px; background-color: #221f1a; color: var(--gold); font-size: 15px; font-weight: 600; }
+  .stage-line select option, .stage-line select optgroup { background: #fffdf8; color: var(--ink); }
+  .stage-line .move { width: 40px; min-height: 40px; padding: 0; border-radius: 50%; background: var(--gold); color: #2a1f08; font-size: 0; }
+  .stage-line .move span { font-size: 18px; }
+
+  .ln { flex: none; width: 20px; height: 20px; }
+  .ln path { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .glance { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 11px 14px; margin-bottom: 12px; }
+  .g-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .next { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+  .next span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .next .ln, .g-row .ln { color: var(--gold-2); }
+  .next.now b { color: #8a5f12; }
+  .next.late, .next.late .ln { color: var(--red); }
+  .miss-info { position: relative; border: 0; border-radius: 16px; padding: 6px 12px; min-height: 32px; background: #fdebd9; color: #8a430b; font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; }
+  .miss-info::after { content: ''; position: absolute; inset: -6px 0; }
+  .g-row { display: flex; gap: 8px; font-size: 14.5px; line-height: 1.4; overflow-wrap: anywhere; }
+  .g-row .one { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .g-row em { font-style: normal; color: var(--muted); font-size: 13px; }
+
+  .docs-title { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 16px; }
+  .docs-title .doc-save { font-size: 12.5px; }
+  .doc-count { color: var(--muted); font-size: 14px; font-weight: 600; }
+  .doc-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 0; margin: 14px -6px 2px; }
+  .doc { position: relative; width: calc(100% / var(--n)); max-width: 92px; padding: 0 2px; text-align: center; font-size: 12px; line-height: 1.25; color: var(--muted); cursor: pointer; overflow-wrap: anywhere; -webkit-tap-highlight-color: transparent; }
+  .doc input { position: absolute; opacity: 0; width: 100%; height: 100%; left: 0; top: 0; margin: 0; cursor: pointer; }
+  .doc i { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; margin: 0 auto 6px; border: 1.5px dashed #c9ba97; border-radius: 50%; color: #8f8266; }
+  .doc .ln { width: 23px; height: 23px; }
+  .doc input:checked ~ i { background: var(--black); border: 1.5px solid var(--black); color: var(--gold); }
+  .doc input:checked ~ span { color: var(--ink); font-weight: 600; }
+  .doc input:focus-visible ~ i { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--orange); }
+  .doc.pop i { animation: docPop .3s cubic-bezier(.3,1.5,.5,1); }
+  @keyframes docPop { from { transform: scale(.8); } to { transform: none; } }
+  #docs .btn.wa { margin-top: 14px; }
+
+  .kv { display: grid; grid-template-columns: 130px 1fr; gap: 8px 10px; font-size: 15px; }
+  .kv dt { color: var(--muted); font-size: 13.5px; }
+  .kv dd { margin: 0; word-break: break-word; white-space: pre-wrap; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin-top: 12px; margin-bottom: 0; }
+  .facts > div { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 9px; align-content: start; }
+  .facts .ln { grid-row: span 2; margin-top: 7px; color: var(--gold-2); }
+  .facts dt { font-size: 12px; color: var(--muted); line-height: 1.3; }
+  .facts dd { margin: 0; font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .facts .wide { grid-column: 1 / -1; }
+  .facts .wide dd { font-weight: 400; }
+  .danger-zone { margin: 22px 0 6px; text-align: center; }
+  .danger-zone button { min-height: 44px; padding: 0 18px; border: 0; background: none; color: var(--red); font-size: 14.5px; font-weight: 600; cursor: pointer; }
+  @media (min-width: 760px) { .facts { grid-template-columns: repeat(3, 1fr); } }
+  @media (prefers-reduced-motion: reduce) { .doc.pop i { animation: none; } }
   /* standalone app only */
   #offlineBar { background: #fff3cd; color: #6b4e00; font-size: 13px; padding: 8px 14px; text-align: center; }
   #connectScreen { position: fixed; inset: 0; z-index: 60; background: var(--beige); overflow-y: auto; }
@@ -1332,6 +1363,19 @@ var Logic = (function () {
   function worksInSg(c, settings) { return canWorkInSg(c, settings) && parseJSON(c.docs_status, {})[SG_KEY] === true; }
   function docChecklist(c, settings) {
     return worksInSg(c, settings) ? sgChecklist(settings) : (settings.doc_checklists || {})[c.income_type] || [];
+  }
+  /**
+   * Short names for the small round icons: "Bank Statement 6 months" -> "Bank stmt".
+   * Two documents that would look the same keep their full names. Messages always use the full name.
+   */
+  function docLabels(list) {
+    var short = list.map(function (d) {
+      var x = trim(d.replace(/\(?\b\d+\s*-?\s*(months?|mths?|mth|years?|yrs?|yr)\b\)?/ig, ' ').replace(/^latest\s+/i, '').replace(/\s+/g, ' '));
+      x = x.replace(/\bbank statements?\b/i, 'Bank stmt').replace(/\bcompany\b/i, 'Co.').replace(/\b(ctos|audit) report\b/i, '$1')
+        .replace(/\bssm full set\b/i, 'SSM').replace(/\bwork(ing)? permit\b/i, 'Permit').replace(/\bincome tax\b/i, 'Tax');
+      return trim(x) || d;
+    });
+    return short.map(function (x, i) { return short.filter(function (y) { return y.toLowerCase() === x.toLowerCase(); }).length > 1 ? list[i] : x; });
   }
   function missingDocs(c, settings) {
     var done = parseJSON(c.docs_status, {});
@@ -2157,6 +2201,7 @@ var Logic = (function () {
     canWorkInSg: canWorkInSg,
     worksInSg: worksInSg,
     docChecklist: docChecklist,
+    docLabels: docLabels,
     hasCompany: hasCompany
   };
 })();
@@ -5077,12 +5122,42 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     });
   }
 
-  /** How far along: one bar per working stage. */
-  function stepsHtml(c) {
-    var list = S.settings.stages.filter(function (x) { return !isFinal(x); }), at = list.indexOf(c.stage);
-    if (at === -1) return '';
-    return '<div class="steps ' + toneOf(c.stage) + '" role="img" aria-label="Step ' + (at + 1) + ' of ' + list.length + '">' +
-      list.map(function (x, i) { return '<i' + (i <= at ? ' class="on"' : '') + '></i>'; }).join('') + '</div>';
+  /** How far along: a ring around the initials, one piece per working stage. Closed = full; other final stages = empty. */
+  function stageRing(c) {
+    var list = S.settings.stages.filter(function (x) { return !isFinal(x); }), at = list.indexOf(c.stage), n = list.length;
+    var done = c.stage === S.settings.closed_stage ? n : at + 1, len = 2 * Math.PI * 47, gap = n > 1 ? 9 : 0, piece = len / n - gap;
+    return '<svg class="s-ring" viewBox="0 0 100 100" role="img" aria-label="' + (at === -1 ? esc(c.stage) : 'Step ' + done + ' of ' + n) + '">' +
+      list.map(function (x, i) {
+        return '<circle cx="50" cy="50" r="47"' + (i < done ? ' class="on"' : '') + ' stroke-dasharray="' + piece.toFixed(2) + ' ' + (len - piece).toFixed(2) +
+          '" stroke-dashoffset="' + (-(i * len / n + gap / 2)).toFixed(2) + '"/>';
+      }).join('') + '</svg>';
+  }
+
+  /** Line icons for documents and details. A document the app does not know gets a plain sheet. */
+  var LINE = {
+    file: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
+    pay: 'M6 3h8l4 4v14H6zM14 3v4h4M14 11.5c-.5-.8-3.700-1-3.700.6 0 1.700 3.700.900 3.700 2.700 0 1.600-3.300 1.500-3.900.500M12 10v1M12 16.500v1',
+    bank: 'M3 9.500 12 4l9 5.500zM5.500 10v7M10 10v7M14 10v7M18.500 10v7M3 20h18',
+    save: 'M12 8c3.900 0 7-1.100 7-2.500S15.900 3 12 3 5 4.100 5 5.500 8.100 8 12 8zM5 5.500v6.500c0 1.400 3.100 2.500 7 2.500s7-1.100 7-2.500V5.500M5 12v6.500C5 19.900 8.100 21 12 21s7-1.100 7-2.500V12',
+    score: 'M4 17a8 8 0 1 1 16 0M12 17l4-5M4 20h16',
+    tax: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9.500 14l5-5M9.500 9.200v.1M14.500 13.700v.1',
+    id: 'M3 5h18v14H3zM8.500 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5.500 16c.5-1.500 1.600-2 3-2s2.500.5 3 2M14.500 9.500H18M14.500 13.500H18',
+    firm: 'M4 21V5l9-2v18M13 9h7v12M3 21h18M7.500 8.500h2M7.500 12.500h2M7.500 16.500h2M16 13h1M16 17h1',
+    audit: 'M6 3h8l4 4v4M14 3v4h4M6 3v18h5M16 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18.200 18.200 21 21',
+    day: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+    cake: 'M4 20h16M5 20v-7h14v7M5 16.500c1.200 0 1.200-1 2.300-1s1.200 1 2.400 1 1.200-1 2.300-1 1.200 1 2.300 1 1.200-1 2.400-1 1.100 1 2.300 1M12 13V9M12 6v.1',
+    work: 'M3 8h18v11H3zM9 8V5h6v3M3 13h18',
+    from: 'M4 10v4h3l8 4V6l-8 4zM18.500 9.500a4 4 0 0 1 0 5M8 14v5h2.500v-3.800',
+    chat: 'M4 5h16v11h-8l-4 4v-4H4z',
+    who: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM3 20c0-3.500 2.500-5.500 6-5.500s6 2 6 5.500M17 8v6M14 11h6',
+    clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2'
+  };
+  function line(name) { return '<svg class="ln" viewBox="0 0 24 24" aria-hidden="true"><path d="' + LINE[name] + '"/></svg>'; }
+  function docIcon(name) {
+    var by = [[/pay ?slip|salary|commission/i, 'pay'], [/bank/i, 'bank'], [/epf|kwsp|cpf/i, 'save'], [/ctos|ccris|credit/i, 'score'], [/audit|account/i, 'audit'],
+      [/\bnoa\b|tax|\bea\b|\bbe\b/i, 'tax'], [/permit|\bic\b|nric|passport|licen[cs]e/i, 'id'], [/ssm|company|business/i, 'firm']];
+    for (var i = 0; i < by.length; i++) if (by[i][0].test(name)) return line(by[i][1]);
+    return line('file');
   }
 
   /** Round flag for the document checklist. Drawn here: Windows has no flag emoji. */
@@ -5121,35 +5196,34 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     var referred = S.customers.filter(function (x) { return x.referrer_id === c.id; });
     var referrer = c.referrer_id ? byId(c.referrer_id) : null;
 
-    var fuText = 'Not set', fuLabel = 'Next follow-up', fuDate = c.next_followup_date, fuTone = '';
+    var fuText = 'No follow-up date', fuLabel = 'Next follow-up', fuDate = c.next_followup_date, fuTone = '';
     if (L.canContactAgain(c.stage, s) && c.contact_again_date) { fuLabel = 'Contact again'; fuDate = c.contact_again_date; }
-    else if (isFinal(c.stage)) { fuText = 'None (final stage)'; fuDate = ''; }
+    else if (isFinal(c.stage)) { fuText = 'No more follow-ups'; fuDate = ''; }
     if (fuDate) {
       var od = L.daysBetween(fuDate, t);
       fuTone = od > 0 ? ' late' : od === 0 ? ' now' : '';
-      fuText = L.fmtDMY(fuDate) + ' · ' + (od > 0 ? overdueText(od) : od === 0 ? 'today' : od === -1 ? 'tomorrow' : 'in ' + -od + ' days');
+      fuText = (fuLabel === 'Contact again' ? 'Contact again ' : '') + L.fmtDMY(fuDate) + ' · ' + (od > 0 ? overdueText(od) : od === 0 ? 'today' : od === -1 ? 'tomorrow' : 'in ' + -od + ' days');
     }
 
     var lastFu = S.followups.filter(function (x) { return x.customer_id === c.id && x.note; })
       .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })[0];
 
     var age = L.ageText(c.ic_number, t);
-    function kv(label, value, raw) {
-      return '<dt>' + label + '</dt><dd>' + (raw ? value : esc(value || '—')) + '</dd>';
+    function fact(ico, label, value, raw, wide) {
+      return value ? '<div' + (wide ? ' class="wide"' : '') + '>' + line(ico) + '<dt>' + label + '</dt><dd>' + (raw ? value : esc(value)) + '</dd></div>' : '';
     }
 
-    var docsDone = checklist.length - miss.docs.length, docPct = checklist.length ? Math.round(docsDone / checklist.length * 100) : 0;
-    var docFrom = S.docPct && S.docPct.id === c.id ? S.docPct.pct : docPct; // the bar grows from where it was
-    S.docPct = { id: c.id, pct: docPct };
+    var docsDone = checklist.length - miss.docs.length, docNames = L.docLabels(checklist);
+    var perRow = checklist.length <= 5 ? checklist.length : checklist.length === 6 ? 3 : 4;
 
     $app.innerHTML =
-      '<div class="dark-head hero"><div class="hero-top">' + avatar(c) + '<div class="hero-id">' +
+      '<div class="dark-head hero"><button class="act edit" id="dEdit"' + act('edit', c.id) + ' aria-label="Edit"><i>' + icon('edit') + '</i></button>' +
+      '<div class="ring-box">' + stageRing(c) + avatar(c) + '</div><div class="hero-id">' +
       (c.company_name ? '<div class="co">' + esc(c.company_name) + '</div>' : '') +
       '<div class="name">' + esc(c.full_name || c.nickname) + '</div>' +
-      (c.full_name && c.nickname ? '<div class="hero-sub">"' + esc(c.nickname) + '"</div>' : '') +
-      '<div class="hero-sub">' + [c.product, c.income_type, inSg ? 'Singapore' : '', age].filter(Boolean).map(esc).join(' · ') + '</div>' +
+      '<div class="hero-sub">' + [c.full_name && c.nickname && c.nickname !== c.full_name ? '"' + c.nickname + '"' : '', c.product, c.income_type, inSg ? 'Singapore' : '', age].filter(Boolean).map(esc).join(' · ') + '</div>' +
       (c.phone && !L.canCall(c.phone) ? '<div class="phone">' + esc(L.formatPhone(c.phone)) + '</div>' : c.phone ? callLink(c, 'phone', esc(L.formatPhone(c.phone))) : '<div class="phone">No phone</div>') +
-      '</div><button class="act edit" id="dEdit"' + act('edit', c.id) + ' aria-label="Edit"><i>' + icon('edit') + '</i></button></div>' +
+      '</div><div class="stage-line"><select id="dStage" aria-label="Change stage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select>' + moveBtn(c) + '</div>' +
       '<div class="acts">' +
       (L.canCall(c.phone) ? callLink(c, 'act call', '<i>' + icon('call') + '</i><span>Call</span>')
         : '<button class="act call" disabled><i>' + icon('call') + '</i><span>Call</span></button>') +
@@ -5157,50 +5231,42 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       '<button class="act" id="dLog"' + act('log', c.id) + '><i>' + icon('log') + '</i><span>Log</span></button>' +
       '<button class="act" id="dSum" aria-label="' + (L.summaryGroup(c, s) ? 'Copy summary and open group' : 'Copy summary') + '"><i>' + icon('copy') + '</i><span>Summary</span></button>' +
       '</div></div>' +
-      '<div class="next' + fuTone + '" id="dNext"><span>' + fuLabel + '</span><b>' + fuText + '</b></div>' +
       (S.edits[c.id] ? '<div class="unsaved"><span>You have an edit that is not saved yet.</span><button class="btn small-btn" id="dDraft"' + act('edit', c.id) + '>Continue</button></div>' : '') +
-      '<div class="card now-card"><div class="stage-line"><span class="pill ' + toneOf(c.stage) + '">Stage</span><select id="dStage" aria-label="Change stage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select>' + moveBtn(c) + '</div>' + stepsHtml(c) +
-      (c.inquiry || lastFu ? '<div class="glance">' +
-        (c.inquiry ? '<div><span>Inquiry</span><b class="clamp">' + esc(c.inquiry) + '</b></div>' : '') +
-        (lastFu ? '<div><span>Last note · ' + esc(L.fmtDMY(lastFu.date.slice(0, 10))) + '</span><b class="clamp">' + esc(lastFu.note || '—') + '</b></div>' : '') + '</div>' : '') +
+      '<div class="card glance"><div class="g-top"><div class="next' + fuTone + '" id="dNext">' + line('day') + '<span>' + fuLabel + '</span><b>' + fuText + '</b></div>' +
+      (miss.fields.length ? '<button class="miss-info" id="dMiss"' + act('edit', c.id) + ' aria-label="Missing: ' + esc(miss.fields.join(', ')) + '. Fill in">+ ' + esc(miss.fields.join(', ')) + '</button>' : '') + '</div>' +
+      (c.inquiry ? '<div class="g-row" title="Inquiry">' + line('chat') + '<span class="one">' + esc(c.inquiry) + '</span></div>' : '') +
+      (lastFu ? '<div class="g-row" title="Last note">' + line('clock') + '<span class="clamp"><em>' + esc(L.fmtDMY(lastFu.date.slice(0, 10)).slice(0, 5)) + '</em> ' + esc(lastFu.note) + '</span></div>' : '') +
       '</div>' +
 
       '<div class="dtabs" id="dTabs"><button data-pane="0">Details</button>' +
       '<button data-pane="1">Timeline' + (nTl ? ' <span class="cnt">' + nTl + '</span>' : '') + '</button></div>' +
       '<div class="panes" id="dPanes"><section class="pane">' +
 
-      (miss.fields.length ? '<div class="miss-info" id="dMiss"><span>Missing: <b>' + esc(miss.fields.join(', ')) + '</b></span><button class="btn small-btn"' + act('edit', c.id) + '>Fill in</button></div>' : '') +
-
       // Documents: progress, ticks, request. Not in the first stages.
-      (!L.docsApply(c) ? '' : '<div class="section-title docs-title"><span>Documents' + (c.income_type ? ' — ' + esc(c.income_type) : '') + '</span>' +
+      (!L.docsApply(c) ? '' : '<div class="card" id="docs"><div class="docs-title"><b>Documents</b>' +
       '<span id="docSave" class="doc-save">' + (DOCSAVE[c.id] ? 'Saving…' : '') + '</span>' +
+      (checklist.length ? '<span class="doc-count" aria-label="' + docsDone + ' of ' + checklist.length + ' received">' + docsDone + ' / ' + checklist.length + '</span>' : '') +
       (L.canWorkInSg(c, s) ? '<button id="dFlag" class="flag-btn' + (S.flagTurn === c.id ? ' turn' : '') + '" aria-label="Works in ' + (inSg ? 'Singapore. Tap for Malaysia' : 'Malaysia. Tap for Singapore') + '"><i>' + flagSvg(inSg) + '</i></button>' : '') + '</div>' +
-      '<div class="card" id="docs">' +
       (checklist.length
-        ? '<div class="doc-count"><b>' + (docPct === 100 ? 'All received' : docsDone + ' of ' + checklist.length + ' received') + '</b></div>' +
-          '<div class="doc-bar"><i id="docBar" style="width:' + docFrom + '%"></i></div>' +
-          checklist.map(function (doc) {
-            return '<label class="check"><input type="checkbox" data-doc="' + esc(doc) + '"' + (docs[doc] ? ' checked' : '') + '>' + esc(doc) + '</label>';
-          }).join('') +
-          (miss.docs.length && c.phone ? '<button class="btn wa block" id="dReqDocs"' + act('docs', c.id) + ' style="margin-top:12px">Request ' + miss.docs.length + ' missing</button>' : '')
+        ? '<div class="doc-row" style="--n:' + perRow + '">' + checklist.map(function (doc, i) {
+            return '<label class="doc' + (S.docPop === doc ? ' pop' : '') + '" title="' + esc(doc) + '"><input type="checkbox" data-doc="' + esc(doc) + '" aria-label="' + esc(doc) + '"' + (docs[doc] ? ' checked' : '') + '>' +
+              '<i>' + docIcon(doc) + '</i><span>' + esc(docNames[i]) + '</span></label>';
+          }).join('') + '</div>' +
+          (miss.docs.length && c.phone ? '<button class="btn wa block" id="dReqDocs"' + act('docs', c.id) + '>Request ' + miss.docs.length + '</button>' : '')
         : '<div class="muted small">Set the income type to see the document checklist.</div>') +
       '</div>') +
 
       // Details
-      '<div class="section-title">Details</div>' +
-      '<div class="card"><dl class="kv">' +
-      kv('Last contact', L.fmtDMY(c.last_contact_date)) +
-      kv('IC', c.ic_number ? c.ic_number + (age ? ' (' + age + ')' : '') : '') +
-      kv('Birthday', L.fmtDMY(c.birthday)) +
-      kv('Income type', c.income_type) +
-      kv('Lead source', c.lead_source) +
-      (c.lead_source === s.platform_for ? kv('Platform', c.platform) : '') +
-      (c.referrer_id || c.referrer_name
-        ? kv('Referred by', referrer ? custLink(referrer) : esc(c.referrer_name || '—'), true)
-        : '') +
-      kv('Inquiry', c.inquiry) +
-      kv('Created', L.fmtDMY((c.created_at || '').slice(0, 10))) +
-      '</dl></div>' +
+      '<dl class="card facts">' +
+      fact('id', 'IC', c.ic_number) +
+      fact('cake', 'Birthday', L.fmtDMY(c.birthday)) +
+      fact('work', 'Income type', c.income_type) +
+      fact('from', 'Lead source', [c.lead_source, c.lead_source === s.platform_for ? c.platform : ''].filter(Boolean).join(' · ')) +
+      fact('clock', 'Last contact', L.fmtDMY(c.last_contact_date)) +
+      fact('day', 'Created', L.fmtDMY((c.created_at || '').slice(0, 10))) +
+      (c.referrer_id || c.referrer_name ? fact('who', 'Referred by', referrer ? custLink(referrer) : esc(c.referrer_name || '—'), true) : '') +
+      (String(c.inquiry || '').length > 36 ? fact('chat', 'Inquiry', c.inquiry, false, true) : '') +
+      '</dl>' +
 
       dealsHtml(c) +
 
@@ -5212,14 +5278,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
           }).join('') + '</div>'
         : '') +
 
-      '<div class="card danger-zone"><div class="hint" style="margin:0 0 10px">Customer not going anywhere? Change the stage to ' +
-      esc(s.final_stages.filter(function (x) { return x !== s.closed_stage; }).slice(0, 2).join(' or ') || 'a final stage') +
-      ' instead. That keeps the history and the lead source numbers. Delete is for typos, duplicates and test data.</div>' +
-      '<button class="btn danger block" id="dDelete">Delete customer</button></div>' +
+      '<div class="danger-zone"><button id="dDelete">Delete customer</button><div class="hint">Not going anywhere? Change the stage to ' +
+      esc(s.final_stages.filter(function (x) { return x !== s.closed_stage; }).slice(0, 2).join(' or ') || 'a final stage') + ' instead: that keeps the history.</div></div>' +
       '</section><section class="pane">' + historyHtml(c) + '</section></div>';
     setupPanes();
-    var bar = document.getElementById('docBar');
-    if (bar && docFrom !== docPct) { void bar.offsetWidth; bar.style.width = docPct + '%'; }
+    S.docPop = '';
 
     document.getElementById('dSum').onclick = function () {
       var text = L.summaryText(c, s), noCo = L.hasCompany(c, s) && !c.company_name, group = L.summaryGroup(c, s);
@@ -5322,7 +5385,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       else delete next[box.getAttribute('data-doc')];
       c.docs_status = JSON.stringify(next);
       queueDocs(c, prev);
-      redrawDetail(); // refresh the count and the bar
+      S.docPop = box.getAttribute('data-doc'); // this circle gives a small bounce
+      redrawDetail();
     });
   }
 
