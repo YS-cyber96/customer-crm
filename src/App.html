@@ -369,7 +369,8 @@
 
   // ------------------------------------------------------------ wheel (choices in a form)
   // A see-through bubble that grows out of the box itself: same place, same width, the chosen line exactly over the box.
-  // Scroll and tap a line to choose it; tap anywhere else to leave it as it was. The <select> stays the real field:
+  // The line in the middle when the finger lets go is what you get, at once, and the bubble goes back into the box.
+  // A mouse wheel has no letting go: there it is half a second after the last turn. A tap on a line chooses that line. The <select> stays the real field:
   // it gets the value and the usual events, so nothing else needs to know about the wheel. Filters keep the phone's own menu.
   var wheelNow = null;
   function openWheel(sel, byKey) {
@@ -384,7 +385,12 @@
     lay.className = 'wheel-lay' + (sel.closest('.dark-head') ? ' stage-wheel' : '');
     lay.innerHTML = '<div class="wheel" style="--row:' + row + 'px"><i></i><div class="wheel-list" role="listbox" tabindex="0" aria-label="' + esc(name) + '">' +
       list.map(function (o, i) { return '<div role="option" data-i="' + i + '"><span>' + esc(o.textContent) + '</span></div>'; }).join('') + '</div></div>';
-    var box = lay.firstChild, roll = box.lastChild, lines = roll.children, dragY = null, dragFrom = 0, dragged_ = false;
+    var box = lay.firstChild, roll = box.lastChild, lines = roll.children, dragY = null, dragFrom = 0, dragged_ = false, finger = false, byHand = false, rolled = false, timer = 0;
+    /** For a mouse wheel (or a touch the phone broke off): choose when it has stood still for half a second. */
+    function settle() {
+      clearTimeout(timer);
+      if (rolled && !finger && dragY === null) timer = setTimeout(function () { if (wheelNow === close) pick(at()); }, 500);
+    }
     function at() { return Math.max(0, Math.min(list.length - 1, Math.round(roll.scrollTop / row))); }
     function paint() {
       for (var i = 0; i < lines.length; i++) {
@@ -405,6 +411,7 @@
     function close(now) {
       if (wheelNow !== close) return;
       wheelNow = null;
+      clearTimeout(timer);
       window.removeEventListener('resize', follow); window.removeEventListener('scroll', onScroll, true); window.removeEventListener('popstate', gone);
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', drop);
       if (now === true || still() || !sel.isConnected) { lay.remove(); return; }
@@ -415,7 +422,9 @@
     }
     function gone() { close(true); }
     function pick(i) {
+      if (wheelNow !== close) return;
       var v = list[i].value, changed = sel.selectedOptions[0] !== list[i];
+      roll.style.overflow = 'hidden'; roll.scrollTop = i * row; paint(); // no rolling on while it closes
       close();
       if (!changed || !sel.isConnected) return;
       sel.value = v;
@@ -425,10 +434,15 @@
     lay.addEventListener('click', function (e) {
       if (dragged_) { dragged_ = false; return; }
       var line_ = e.target.closest('[data-i]');
-      if (line_) pick(+line_.getAttribute('data-i')); else close();
+      if (line_) pick(+line_.getAttribute('data-i')); else if (rolled) pick(at()); else close();
     });
     ['touchstart', 'touchmove', 'touchend'].forEach(function (ev) { lay.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); }); // not a page swipe
-    roll.addEventListener('scroll', paint);
+    lay.addEventListener('touchstart', function () { finger = true; clearTimeout(timer); }, { passive: true });
+    lay.addEventListener('touchmove', function () { byHand = true; }, { passive: true });
+    lay.addEventListener('touchend', function (e) { finger = e.touches.length > 0; if (rolled && !finger) pick(at()); }, { passive: true });
+    lay.addEventListener('touchcancel', function () { finger = false; settle(); }, { passive: true });
+    roll.addEventListener('wheel', function () { byHand = true; }, { passive: true });
+    roll.addEventListener('scroll', function () { paint(); if (byHand) { rolled = true; settle(); } });
     roll.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(at()); }
       else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); close(); }
@@ -437,11 +451,11 @@
     // on a computer the wheel can be dragged with the mouse
     function move(e) {
       if (dragY === null) return;
-      if (Math.abs(e.clientY - dragY) > 4) dragged_ = true;
+      if (Math.abs(e.clientY - dragY) > 4) dragged_ = byHand = true;
       roll.scrollTop = dragFrom + dragY - e.clientY;
     }
-    function drop() { if (dragY === null) return; dragY = null; var i = at(); roll.style.scrollSnapType = ''; roll.scrollTop = i * row; }
-    roll.addEventListener('pointerdown', function (e) { dragged_ = false; if (e.pointerType === 'mouse') { dragY = e.clientY; dragFrom = roll.scrollTop; roll.style.scrollSnapType = 'none'; } });
+    function drop() { if (dragY === null) return; dragY = null; var i = at(); roll.style.scrollSnapType = ''; roll.scrollTop = i * row; if (dragged_ && rolled) pick(i); }
+    roll.addEventListener('pointerdown', function (e) { dragged_ = false; clearTimeout(timer); if (e.pointerType === 'mouse') { dragY = e.clientY; dragFrom = roll.scrollTop; roll.style.scrollSnapType = 'none'; } });
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', drop);
     window.addEventListener('resize', follow); window.addEventListener('scroll', onScroll, true); window.addEventListener('popstate', gone);
     wheelNow = close;
