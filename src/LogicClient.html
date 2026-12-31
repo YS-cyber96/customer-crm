@@ -8,6 +8,8 @@
  */
 var Logic = (function () {
   'use strict';
+  var SG_KEY = 'Works in Singapore';
+  var SG_CHECKLIST = ['Payslip 6 months', 'Bank Statement 6 months', 'Latest CTOS Report', 'NOA 2 years', 'Working Permit'];
 
   // ---------------------------------------------------------------- defaults
   function defaultSettings() {
@@ -41,6 +43,7 @@ var Logic = (function () {
         'SME Enterprise': ['SSM Full Set', 'Company Bank Statement 6 months', 'Income Tax 2 years', 'Latest CTOS Report'],
         'SME Sdn Bhd': ['SSM Full Set', 'Bank Statement 6 months', 'Audit Report 2 years', 'Director CTOS Report']
       },
+      sg_checklist: SG_CHECKLIST.slice(), // Salary customers who work in Singapore; empty = no flag on the customer page
       first_followup_days: 3,
       default_next_days: 7,
       stage_next_days: {}, // stage -> days, 0 = use default_next_days. Stages not listed: see stageDays()
@@ -350,9 +353,18 @@ var Logic = (function () {
 
   /** Documents are not collected yet in the first two stages, so their checklist stays hidden there. */
   function docsApply(c) { return !/^(new lead|follow[ -]?up)$/i.test(trim(c.stage)); }
+  /** The Singapore list. Settings saved before this existed do not have it yet: use the standard one. */
+  function sgChecklist(settings) { return Array.isArray(settings.sg_checklist) ? settings.sg_checklist : SG_CHECKLIST; }
+  /** Only Salary customers can be switched to Singapore. */
+  function canWorkInSg(c, settings) { return /^salary$/i.test(trim(c.income_type)) && sgChecklist(settings).length > 0; }
+  /** Kept together with the document ticks, so it saves the same way and needs no column of its own. */
+  function worksInSg(c, settings) { return canWorkInSg(c, settings) && parseJSON(c.docs_status, {})[SG_KEY] === true; }
+  function docChecklist(c, settings) {
+    return worksInSg(c, settings) ? sgChecklist(settings) : (settings.doc_checklists || {})[c.income_type] || [];
+  }
   function missingDocs(c, settings) {
     var done = parseJSON(c.docs_status, {});
-    return ((settings.doc_checklists || {})[c.income_type] || []).filter(function (d) { return !done[d]; });
+    return docChecklist(c, settings).filter(function (d) { return !done[d]; });
   }
 
   function missingInfo(c, settings) {
@@ -1060,6 +1072,7 @@ var Logic = (function () {
       docs[it] = (Array.isArray(l) ? l : []).map(trim).filter(Boolean);
     });
     s.doc_checklists = docs;
+    s.sg_checklist = sgChecklist(s).map(trim).filter(Boolean);
 
     intIn('first_followup_days', 'First follow-up', 0, 365);
     intIn('default_next_days', 'Default next follow-up', 1, 365);
@@ -1168,6 +1181,11 @@ var Logic = (function () {
     addUnsuccessfulGroup: addUnsuccessfulGroup,
     missingInfo: missingInfo,
     docsApply: docsApply,
+    SG_KEY: SG_KEY,
+    sgChecklist: sgChecklist,
+    canWorkInSg: canWorkInSg,
+    worksInSg: worksInSg,
+    docChecklist: docChecklist,
     hasCompany: hasCompany
   };
 })();

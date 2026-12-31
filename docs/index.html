@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612301039">
-  <link rel="icon" href="icon-192.png?v=202612301039">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612301039">
+  <link rel="manifest" href="manifest.webmanifest?v=202612310336">
+  <link rel="icon" href="icon-192.png?v=202612310336">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612310336">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -699,6 +699,18 @@
   html.moving .searchbar { background: transparent; }
   @media (min-width: 760px) { #curtain { border-radius: 0; } }
   @media (prefers-reduced-motion: reduce) { #pill, #tabbar #fab, #fab svg, #setBtn, #setBtn svg { transition: none; } }
+
+  /* Documents title: small round flag (Malaysia / Singapore). 28px to look at, 44px to tap. */
+  .docs-title { display: flex; align-items: center; min-height: 28px; }
+  .docs-title .doc-save { float: none; margin-left: auto; }
+  .flag-btn { width: 44px; height: 44px; margin: -8px -8px -8px 2px; padding: 8px; border: 0; background: none; flex: none; cursor: pointer; }
+  .flag-btn i { display: block; width: 28px; height: 28px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+  .flag-btn:focus, .flag-btn:focus-visible { outline: none; }
+  .flag-btn:focus-visible i { box-shadow: 0 0 0 2px var(--beige), 0 0 0 4px var(--orange); }
+  .flag-btn svg { display: block; width: 100%; height: 100%; }
+  .flag-btn.turn i { animation: flagTurn .32s cubic-bezier(.2,.8,.3,1); }
+  @keyframes flagTurn { from { transform: rotateY(90deg); } to { transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .flag-btn.turn i { animation: none; } }
   /* standalone app only */
   #offlineBar { background: #fff3cd; color: #6b4e00; font-size: 13px; padding: 8px 14px; text-align: center; }
   #connectScreen { position: fixed; inset: 0; z-index: 60; background: var(--beige); overflow-y: auto; }
@@ -967,6 +979,8 @@
  */
 var Logic = (function () {
   'use strict';
+  var SG_KEY = 'Works in Singapore';
+  var SG_CHECKLIST = ['Payslip 6 months', 'Bank Statement 6 months', 'Latest CTOS Report', 'NOA 2 years', 'Working Permit'];
 
   // ---------------------------------------------------------------- defaults
   function defaultSettings() {
@@ -1000,6 +1014,7 @@ var Logic = (function () {
         'SME Enterprise': ['SSM Full Set', 'Company Bank Statement 6 months', 'Income Tax 2 years', 'Latest CTOS Report'],
         'SME Sdn Bhd': ['SSM Full Set', 'Bank Statement 6 months', 'Audit Report 2 years', 'Director CTOS Report']
       },
+      sg_checklist: SG_CHECKLIST.slice(), // Salary customers who work in Singapore; empty = no flag on the customer page
       first_followup_days: 3,
       default_next_days: 7,
       stage_next_days: {}, // stage -> days, 0 = use default_next_days. Stages not listed: see stageDays()
@@ -1309,9 +1324,18 @@ var Logic = (function () {
 
   /** Documents are not collected yet in the first two stages, so their checklist stays hidden there. */
   function docsApply(c) { return !/^(new lead|follow[ -]?up)$/i.test(trim(c.stage)); }
+  /** The Singapore list. Settings saved before this existed do not have it yet: use the standard one. */
+  function sgChecklist(settings) { return Array.isArray(settings.sg_checklist) ? settings.sg_checklist : SG_CHECKLIST; }
+  /** Only Salary customers can be switched to Singapore. */
+  function canWorkInSg(c, settings) { return /^salary$/i.test(trim(c.income_type)) && sgChecklist(settings).length > 0; }
+  /** Kept together with the document ticks, so it saves the same way and needs no column of its own. */
+  function worksInSg(c, settings) { return canWorkInSg(c, settings) && parseJSON(c.docs_status, {})[SG_KEY] === true; }
+  function docChecklist(c, settings) {
+    return worksInSg(c, settings) ? sgChecklist(settings) : (settings.doc_checklists || {})[c.income_type] || [];
+  }
   function missingDocs(c, settings) {
     var done = parseJSON(c.docs_status, {});
-    return ((settings.doc_checklists || {})[c.income_type] || []).filter(function (d) { return !done[d]; });
+    return docChecklist(c, settings).filter(function (d) { return !done[d]; });
   }
 
   function missingInfo(c, settings) {
@@ -2019,6 +2043,7 @@ var Logic = (function () {
       docs[it] = (Array.isArray(l) ? l : []).map(trim).filter(Boolean);
     });
     s.doc_checklists = docs;
+    s.sg_checklist = sgChecklist(s).map(trim).filter(Boolean);
 
     intIn('first_followup_days', 'First follow-up', 0, 365);
     intIn('default_next_days', 'Default next follow-up', 1, 365);
@@ -2127,6 +2152,11 @@ var Logic = (function () {
     addUnsuccessfulGroup: addUnsuccessfulGroup,
     missingInfo: missingInfo,
     docsApply: docsApply,
+    SG_KEY: SG_KEY,
+    sgChecklist: sgChecklist,
+    canWorkInSg: canWorkInSg,
+    worksInSg: worksInSg,
+    docChecklist: docChecklist,
     hasCompany: hasCompany
   };
 })();
@@ -3894,12 +3924,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   function setDocs(s) {
     $title.textContent = 'Document checklists';
     $app.innerHTML = s.income_types.map(function (it, i) {
-      return '<div class="card">' + ta('doc' + i, it, (s.doc_checklists[it] || []).join('\n'), 'One document per line.', 5) + '</div>';
+      return '<div class="card">' + ta('doc' + i, it, (s.doc_checklists[it] || []).join('\n'), 'One document per line.', 5) + '</div>' +
+        (/^salary$/i.test(it) ? '<div class="card">' + ta('docSg', it + ' (works in Singapore)', L.sgChecklist(s).join('\n'), 'Used when you tap the flag on a customer to Singapore. Leave empty to hide the flag.', 5) + '</div>' : '');
     }).join('') + saveBar();
     document.getElementById('setSave').onclick = function () {
       var d = {};
       s.income_types.forEach(function (it, i) { d[it] = linesOf(val('doc' + i)); });
-      saveSettingsPart({ doc_checklists: d });
+      var part = { doc_checklists: d };
+      if (document.getElementById('docSg')) part.sg_checklist = linesOf(val('docSg'));
+      saveSettingsPart(part);
     };
   }
 
@@ -5052,6 +5085,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       list.map(function (x, i) { return '<i' + (i <= at ? ' class="on"' : '') + '></i>'; }).join('') + '</div>';
   }
 
+  /** Round flag for the document checklist. Drawn here: Windows has no flag emoji. */
+  function flagSvg(sg) {
+    function star(x, y, R, r, n, fill) {
+      var p = [];
+      for (var i = 0; i < n * 2; i++) {
+        var q = i % 2 ? r : R, a = Math.PI * i / n - Math.PI / 2;
+        p.push((x + q * Math.cos(a)).toFixed(2) + ',' + (y + q * Math.sin(a)).toFixed(2));
+      }
+      return '<polygon points="' + p.join(' ') + '" fill="' + fill + '"/>';
+    }
+    var b = '', i;
+    if (sg) {
+      b = '<path fill="#fff" d="M0 0h28v28H0z"/><path fill="#ee2536" d="M0 0h28v14H0z"/><circle cx="9.6" cy="8.2" r="4.4" fill="#fff"/><circle cx="11.5" cy="8.2" r="4.2" fill="#ee2536"/>';
+      for (i = 0; i < 5; i++) b += star(15.6 + 2.7 * Math.cos(Math.PI * 2 * i / 5 - Math.PI / 2), 8.4 + 2.7 * Math.sin(Math.PI * 2 * i / 5 - Math.PI / 2), 1.25, .5, 5, '#fff');
+    } else {
+      for (i = 0; i < 14; i++) b += '<path fill="' + (i % 2 ? '#fff' : '#cc0001') + '" d="M0 ' + i * 2 + 'h28v2H0z"/>';
+      b += '<path fill="#010066" d="M0 0h17v16H0z"/><circle cx="8.3" cy="9" r="4.7" fill="#fc0"/><circle cx="10" cy="9" r="4.1" fill="#010066"/>' + star(11.9, 9, 3.4, 1.7, 14, '#fc0');
+    }
+    return '<svg viewBox="0 0 28 28" aria-hidden="true">' + b + '</svg>';
+  }
+
   function viewDetail() {
     var c = byId(S.params.id);
     if (!c) { go('list', {}, true); return; }
@@ -5062,7 +5116,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     var nTl = S.followups.filter(function (x) { return x.customer_id === c.id; }).length + (c.notes ? 1 : 0);
 
     var miss = L.missingInfo(c, s);
-    var checklist = s.doc_checklists[c.income_type] || [];
+    var checklist = L.docChecklist(c, s), inSg = L.worksInSg(c, s);
     var docs = L.parseJSON(c.docs_status, {});
     var referred = S.customers.filter(function (x) { return x.referrer_id === c.id; });
     var referrer = c.referrer_id ? byId(c.referrer_id) : null;
@@ -5093,7 +5147,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       (c.company_name ? '<div class="co">' + esc(c.company_name) + '</div>' : '') +
       '<div class="name">' + esc(c.full_name || c.nickname) + '</div>' +
       (c.full_name && c.nickname ? '<div class="hero-sub">"' + esc(c.nickname) + '"</div>' : '') +
-      '<div class="hero-sub">' + [c.product, c.income_type, age].filter(Boolean).map(esc).join(' · ') + '</div>' +
+      '<div class="hero-sub">' + [c.product, c.income_type, inSg ? 'Singapore' : '', age].filter(Boolean).map(esc).join(' · ') + '</div>' +
       (c.phone && !L.canCall(c.phone) ? '<div class="phone">' + esc(L.formatPhone(c.phone)) + '</div>' : c.phone ? callLink(c, 'phone', esc(L.formatPhone(c.phone))) : '<div class="phone">No phone</div>') +
       '</div><button class="act edit" id="dEdit"' + act('edit', c.id) + ' aria-label="Edit"><i>' + icon('edit') + '</i></button></div>' +
       '<div class="acts">' +
@@ -5118,8 +5172,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       (miss.fields.length ? '<div class="miss-info" id="dMiss"><span>Missing: <b>' + esc(miss.fields.join(', ')) + '</b></span><button class="btn small-btn"' + act('edit', c.id) + '>Fill in</button></div>' : '') +
 
       // Documents: progress, ticks, request. Not in the first stages.
-      (!L.docsApply(c) ? '' : '<div class="section-title">Documents' + (c.income_type ? ' — ' + esc(c.income_type) : '') +
-      ' <span id="docSave" class="doc-save">' + (DOCSAVE[c.id] ? 'Saving…' : '') + '</span></div>' +
+      (!L.docsApply(c) ? '' : '<div class="section-title docs-title"><span>Documents' + (c.income_type ? ' — ' + esc(c.income_type) : '') + '</span>' +
+      '<span id="docSave" class="doc-save">' + (DOCSAVE[c.id] ? 'Saving…' : '') + '</span>' +
+      (L.canWorkInSg(c, s) ? '<button id="dFlag" class="flag-btn' + (S.flagTurn === c.id ? ' turn' : '') + '" aria-label="Works in ' + (inSg ? 'Singapore. Tap for Malaysia' : 'Malaysia. Tap for Singapore') + '"><i>' + flagSvg(inSg) + '</i></button>' : '') + '</div>' +
       '<div class="card" id="docs">' +
       (checklist.length
         ? '<div class="doc-count"><b>' + (docPct === 100 ? 'All received' : docsDone + ' of ' + checklist.length + ' received') + '</b></div>' +
@@ -5243,6 +5298,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     document.getElementById('dStage').onchange = function (e) {
       var next = e.target.value, sel = e.target;
       moveStage(c, next, function () { sel.value = c.stage; });
+    };
+
+    // Malaysia <-> Singapore: another checklist, the ticks stay. Saved like a tick.
+    S.flagTurn = '';
+    var flag = document.getElementById('dFlag');
+    if (flag) flag.onclick = function () {
+      var prev = c.docs_status, next = L.parseJSON(prev, {});
+      if (inSg) delete next[L.SG_KEY]; else next[L.SG_KEY] = true;
+      c.docs_status = JSON.stringify(next);
+      queueDocs(c, prev);
+      S.flagTurn = c.id;
+      redrawDetail();
+      document.getElementById('dFlag').focus({ preventScroll: true });
     };
 
     // Ticks update the screen at once; saving runs in the background (see queueDocs).

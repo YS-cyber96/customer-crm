@@ -129,6 +129,22 @@ test('missingInfo lists fields and unchecked docs', () => {
   assert.equal(m.count, 4); // a missing referrer is fine: it is optional
 });
 
+test('Singapore switch: another checklist for Salary, ticks stay', () => {
+  const sg = { ic_number: '1', income_type: 'Salary', product: 'PL', stage: 'Pending Document',
+    docs_status: JSON.stringify({ 'Payslip 6 months': true, 'EPF 2 years': true, [L.SG_KEY]: true }) };
+  assert.equal(L.worksInSg(sg, S), true);
+  assert.deepEqual(L.missingInfo(sg, S).docs, ['Bank Statement 6 months', 'Latest CTOS Report', 'NOA 2 years', 'Working Permit']);
+  assert.equal(L.fillTemplate('{missing_docs}', sg, S).includes('- NOA 2 years'), true);
+  // settings saved before this existed
+  const old = Object.assign({}, S); delete old.sg_checklist;
+  assert.equal(L.docChecklist(sg, old).length, 5);
+  // other income types and an emptied list ignore the switch
+  assert.deepEqual(L.docChecklist(Object.assign({}, sg, { income_type: 'Comm' }), S), S.doc_checklists.Comm);
+  const off = Object.assign({}, S, { sg_checklist: [] });
+  assert.equal(L.canWorkInSg(sg, off), false);
+  assert.deepEqual(L.docChecklist(sg, off), S.doc_checklists.Salary);
+});
+
 test('dates', () => {
   assert.equal(L.addDays('2026-12-30', 3), '2027-01-02');
   assert.equal(L.daysBetween('2026-12-10', TODAY), 5);

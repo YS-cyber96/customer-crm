@@ -70,6 +70,8 @@ Without internet the app shows the last copy it loaded, but you can't save until
   Tap **▶ Start Today's Follow-ups** to go through them one by one: message → WhatsApp → "Sent?" → next date → next customer.
 - **Customer page:** WhatsApp (pick a template, edit, send), Log Follow-up, Edit, change stage, document checklist,
   what is still missing (with a **Request Documents** button), deals and follow-up history.
+  Salary customers have a small round flag beside **Documents**: tap it to switch between the Malaysia and Singapore document list
+  (edit both in Settings → Document checklists).
 - **Closing a deal:** change the stage to **Closed**. A form opens: product, loan amount and rates. It shows your
   fee and commission before you save.
 - **Stats:** a ring shows where the sales amount came from (tap a colour for its figures), bars show the months. Tap the wallet line for loan and fees. A dashed circle is a deal without a sales amount: tap it to add one.
