@@ -1,6 +1,6 @@
 // Service worker: lets the app open without internet (the screens only).
 // Customer data is never cached here; it goes straight to the Google Sheet.
-var CACHE = 'crm-shell-202612310815';
+var CACHE = 'crm-shell-202612310835';
 var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {

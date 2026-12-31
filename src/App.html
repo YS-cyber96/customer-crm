@@ -367,6 +367,105 @@
     };
   }, true);
 
+  // ------------------------------------------------------------ wheel (choices in a form)
+  // A see-through bubble that grows out of the box itself: same place, same width, the chosen line exactly over the box.
+  // Scroll and tap a line to choose it; tap anywhere else to leave it as it was. The <select> stays the real field:
+  // it gets the value and the usual events, so nothing else needs to know about the wheel. Filters keep the phone's own menu.
+  var wheelNow = null;
+  function openWheel(sel, byKey) {
+    if (wheelNow) wheelNow(true);
+    var list = Array.prototype.filter.call(sel.options, function (o) { return !o.disabled; });
+    if (!list.length) return;
+    if (sel.matches('[data-stages]') && sel.value !== UNSUCC) sel.setAttribute('data-stages', sel.value); // see "stage menu"
+    var act_ = document.activeElement;
+    if (act_ && act_ !== sel && /^(INPUT|TEXTAREA)$/.test(act_.tagName)) act_.blur(); // puts the keyboard away
+    var name = sel.getAttribute('aria-label') || ((sel.parentNode.querySelector('span') || {}).textContent || '');
+    var lay = document.createElement('div'), row = sel.offsetHeight, from = list.indexOf(sel.selectedOptions[0]);
+    lay.className = 'wheel-lay' + (sel.closest('.dark-head') ? ' stage-wheel' : '');
+    lay.innerHTML = '<div class="wheel" style="--row:' + row + 'px"><i></i><div class="wheel-list" role="listbox" tabindex="0" aria-label="' + esc(name) + '">' +
+      list.map(function (o, i) { return '<div role="option" data-i="' + i + '"><span>' + esc(o.textContent) + '</span></div>'; }).join('') + '</div></div>';
+    var box = lay.firstChild, roll = box.lastChild, lines = roll.children, dragY = null, dragFrom = 0, dragged_ = false;
+    function at() { return Math.max(0, Math.min(list.length - 1, Math.round(roll.scrollTop / row))); }
+    function paint() {
+      for (var i = 0; i < lines.length; i++) {
+        var d = Math.abs(i - roll.scrollTop / row);
+        lines[i].firstChild.style.transform = 'scale(' + (1 - Math.min(d, 1.5) * .1) + ')';
+        lines[i].className = d < .5 ? 'on' : '';
+        lines[i].setAttribute('aria-selected', String(d < .5));
+      }
+    }
+    /** open = the full bubble, else exactly the box it grows out of */
+    function place(open) {
+      var r = sel.getBoundingClientRect(), h = row * 3, top = Math.max(8, Math.min(window.innerHeight - h - 8, r.top - row));
+      box.style.left = r.left + 'px'; box.style.width = r.width + 'px';
+      box.style.top = (open ? top : top + row) + 'px'; box.style.height = (open ? h : row) + 'px';
+    }
+    function follow() { if (sel.isConnected) { box.style.transition = 'none'; place(true); } else close(true); }
+    function onScroll(e) { if (e.target !== roll) follow(); }
+    function close(now) {
+      if (wheelNow !== close) return;
+      wheelNow = null;
+      window.removeEventListener('resize', follow); window.removeEventListener('scroll', onScroll, true); window.removeEventListener('popstate', gone);
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', drop);
+      if (now === true || still() || !sel.isConnected) { lay.remove(); return; }
+      box.style.transition = ''; void box.offsetHeight;
+      lay.classList.remove('open'); place(false);
+      setTimeout(function () { lay.remove(); }, 170);
+      if (byKey) sel.focus({ preventScroll: true });
+    }
+    function gone() { close(true); }
+    function pick(i) {
+      var v = list[i].value, changed = sel.selectedOptions[0] !== list[i];
+      close();
+      if (!changed || !sel.isConnected) return;
+      sel.value = v;
+      sel.dispatchEvent(new Event('input', { bubbles: true }));
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    lay.addEventListener('click', function (e) {
+      if (dragged_) { dragged_ = false; return; }
+      var line_ = e.target.closest('[data-i]');
+      if (line_) pick(+line_.getAttribute('data-i')); else close();
+    });
+    ['touchstart', 'touchmove', 'touchend'].forEach(function (ev) { lay.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); }); // not a page swipe
+    roll.addEventListener('scroll', paint);
+    roll.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(at()); }
+      else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); close(); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); roll.scrollTop = (at() + (e.key === 'ArrowDown' ? 1 : -1)) * row; }
+    });
+    // on a computer the wheel can be dragged with the mouse
+    function move(e) {
+      if (dragY === null) return;
+      if (Math.abs(e.clientY - dragY) > 4) dragged_ = true;
+      roll.scrollTop = dragFrom + dragY - e.clientY;
+    }
+    function drop() { if (dragY === null) return; dragY = null; var i = at(); roll.style.scrollSnapType = ''; roll.scrollTop = i * row; }
+    roll.addEventListener('pointerdown', function (e) { dragged_ = false; if (e.pointerType === 'mouse') { dragY = e.clientY; dragFrom = roll.scrollTop; roll.style.scrollSnapType = 'none'; } });
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', drop);
+    window.addEventListener('resize', follow); window.addEventListener('scroll', onScroll, true); window.addEventListener('popstate', gone);
+    wheelNow = close;
+    place(false);
+    document.body.appendChild(lay);
+    roll.scrollTop = Math.max(0, from) * row;
+    paint();
+    void box.offsetHeight;
+    lay.classList.add('open'); place(true);
+    roll.focus({ preventScroll: true });
+  }
+  // The boxes let taps through (Styles: pointer-events), so the phone's own menu never opens; the tap arrives here.
+  document.addEventListener('click', function (e) {
+    var box = e.target.closest && e.target.closest('label.f, .stage-line'), sel = box && box.querySelector(':scope > select');
+    if (!sel || sel === e.target || sel.disabled) return;
+    var r = sel.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+    e.preventDefault();
+    openWheel(sel);
+  });
+  document.addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('label.f > select, .stage-line > select')) { e.preventDefault(); openWheel(e.target, true); }
+  });
+
   // ------------------------------------------------------------ log follow-up (form used in a modal and in Queue mode)
   function logFormHtml(c, note) {
     var s = S.settings;

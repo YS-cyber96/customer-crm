@@ -759,4 +759,25 @@
   label.f-ask > span:first-child { color: #b3aa99; }
   label.f-ask:has(> input:focus) > span:first-child { color: var(--gold); }
   @media (prefers-reduced-motion: reduce) { label.f > span:first-child, .f-head > span { transition: none; } }
+
+  /* Wheel: the see-through bubble for choices, grows out of its box */
+  label.f > select, .stage-line > select { pointer-events: none; }
+  .stage-line { cursor: pointer; }
+  .wheel-lay { position: fixed; inset: 0; z-index: 44; touch-action: none; background: rgba(20,17,12,0); transition: background .18s; }
+  .wheel-lay.open { background: rgba(20,17,12,.1); }
+  .wheel { position: absolute; overflow: hidden; border-radius: 14px; border: 1px solid rgba(255,255,255,.95); background: rgba(255,253,248,.95); color: var(--ink);
+    box-shadow: 0 2px 6px rgba(60,45,15,.08); opacity: .4; transition: top .2s cubic-bezier(.2,.9,.3,1.12), height .2s cubic-bezier(.2,.9,.3,1.12), border-radius .2s, box-shadow .2s, opacity .1s; }
+  .open > .wheel { border-radius: 24px; box-shadow: 0 12px 32px rgba(60,45,15,.24); opacity: 1; }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .wheel { background: rgba(255,253,248,.66); -webkit-backdrop-filter: blur(16px) saturate(1.6); backdrop-filter: blur(16px) saturate(1.6); }
+  }
+  .stage-wheel > .wheel { background: rgba(255,253,248,.84); } /* over the dark header */
+  .wheel > i { position: absolute; left: 5px; right: 5px; top: 50%; height: calc(var(--row) - 8px); margin-top: calc(var(--row) / -2 + 4px); border-radius: 19px; background: rgba(214,174,100,.42); }
+  .wheel-list { position: absolute; left: 0; right: 0; top: 50%; height: calc(var(--row) * 3); margin-top: calc(var(--row) * -1.5); padding: var(--row) 0; overflow-y: auto; outline: none;
+    scroll-snap-type: y mandatory; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+  .wheel-list::-webkit-scrollbar { display: none; }
+  .wheel-list > div { height: var(--row); display: flex; align-items: center; justify-content: center; padding: 0 14px; scroll-snap-align: center; cursor: pointer; color: #6a6153; }
+  .wheel-list > div.on { color: var(--ink); font-weight: 600; }
+  .wheel-list span { font-size: 16px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (prefers-reduced-motion: reduce) { .wheel, .wheel-lay { transition: none; } }
 </style>
