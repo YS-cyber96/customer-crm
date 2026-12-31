@@ -161,10 +161,10 @@
       (msg ? '<div class="cs-err">' + msg + '</div>' : '') +
       '<p><b>Easiest:</b> open your Customer CRM Google Sheet on this device, go to the <b>Connect</b> tab and tap the link.</p>' +
       '<p class="cs-muted">On a phone, use the Google Sheets app. No Connect tab yet? On a computer, open the Sheet → menu <b>Customer CRM → Connect the app</b>.</p>' +
-      '<label>Connect code<textarea id="csCode" rows="3" placeholder="Paste the code (or the whole link) from the Connect tab" autocomplete="off" spellcheck="false"></textarea></label>' +
+      '<label class="f"><span>Connect code</span><textarea id="csCode" rows="3" placeholder="Paste the code (or the whole link) from the Connect tab" autocomplete="off" spellcheck="false"></textarea></label>' +
       '<details' + (preset ? ' open' : '') + '><summary>Or enter URL and key by hand</summary>' +
-      '<label>Web app URL<input id="csUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>' +
-      '<label>Connection key<input id="csKey" autocomplete="off"></label></details>' +
+      '<label class="f"><span>Web app URL</span><input type="text" id="csUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>' +
+      '<label class="f"><span>Connection key</span><input type="text" id="csKey" placeholder=" " autocomplete="off"></label></details>' +
       '<button id="csGo" class="btn primary block">Connect</button>' +
       '<div id="csOut" class="cs-err"></div>' +
       '<p class="cs-muted">Your data stays in your own Google Sheet. This device only keeps a copy to show when offline.</p></div>';

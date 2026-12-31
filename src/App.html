@@ -38,7 +38,7 @@
     });
   }
   function opts(list, selected, blankLabel) {
-    var html = blankLabel != null ? '<option value="">' + esc(blankLabel) + '</option>' : '';
+    var html = blankLabel != null ? '<option value=""' + (blankLabel === '—' ? ' data-none' : '') + '>' + esc(blankLabel) + '</option>' : ''; // data-none: nothing chosen, the label sits in the box
     return html + list.map(function (v) {
       return '<option' + (v === selected ? ' selected' : '') + '>' + esc(v) + '</option>';
     }).join('');
@@ -440,7 +440,7 @@
   /** Template menu + editable message (WhatsApp pop-up and Queue). */
   function msgFields(selId, textId, tplId, text, rows) {
     return '<label class="f"><span>Template</span>' + tplSelect(selId, tplId) + '</label>' +
-      '<label class="f"><span>Message (edit before sending)</span><textarea id="' + textId + '" rows="' + rows + '">' + esc(text) + '</textarea>' +
+      '<label class="f"><span>Message (edit before sending)</span><textarea placeholder=" " id="' + textId + '" rows="' + rows + '">' + esc(text) + '</textarea>' +
       '<div class="hint">Photos or PDFs: attach them inside WhatsApp.</div></label>';
   }
   function tplText(tplId, c) { var x = templateById(tplId); return x ? L.fillTemplate(x.body, c, S.settings) : ''; }
@@ -1200,7 +1200,7 @@
       '<div class="sheet-title">Closed deal — ' + esc(c.nickname || c.full_name) + '</div>' +
       '<div class="two"><label class="f"><span>Product</span><select id="dfProd">' + opts(s.products, c.product, '—') + '</select></label>' +
       '<label class="f"><span>Closed date</span><input type="date" id="dfDate" value="' + today() + '" max="' + today() + '"></label></div>' +
-      '<label class="f"><span>Sales amount (RM)</span><input type="text" id="dfSales" inputmode="decimal"></label>' +
+      '<label class="f"><span>Sales amount (RM)</span><input type="text" placeholder=" " id="dfSales" inputmode="decimal"></label>' +
       '<label class="f" id="dfLoanBox"><span>Loan amount (RM)</span><input type="text" id="dfLoan" inputmode="decimal" placeholder="e.g. 80000"></label>' +
       '<div id="dfFields"></div>' +
       '<div class="card deal-result" id="dfResult"></div>' +
@@ -1215,17 +1215,17 @@
       if (cfg.mode === 'tiered') {
         fields.innerHTML = '<div class="two">' +
           '<label class="f"><span>Total rate %</span><input type="text" id="dfTotal" inputmode="decimal" value="' + esc(keep.total) + '"' +
-          (cfg.max_total_rate != null ? ' placeholder="max ' + pctOut(cfg.max_total_rate) + '"' : '') + '></label>' +
+          (cfg.max_total_rate != null ? ' placeholder="max ' + pctOut(cfg.max_total_rate) + '"' : ' placeholder=" "') + '></label>' +
           (cfg.base_rate_editable
-            ? '<label class="f"><span>Base rate %</span><input type="text" id="dfBase" inputmode="decimal" value="' + esc(keep.base || pctOut(cfg.base_rate)) + '"></label>'
-            : '<label class="f"><span>Base rate %</span><input type="text" value="' + pctOut(cfg.base_rate) + ' (fixed)" disabled></label>') +
-          '</div><label class="f"><span>Costing rate %</span><input type="text" id="dfCost" inputmode="decimal" value="' + esc(keep.cost || '0') + '"></label>';
+            ? '<label class="f"><span>Base rate %</span><input type="text" placeholder=" " id="dfBase" inputmode="decimal" value="' + esc(keep.base || pctOut(cfg.base_rate)) + '"></label>'
+            : '<label class="f"><span>Base rate %</span><input type="text" placeholder=" " value="' + pctOut(cfg.base_rate) + ' (fixed)" disabled></label>') +
+          '</div><label class="f"><span>Costing rate %</span><input type="text" placeholder=" " id="dfCost" inputmode="decimal" value="' + esc(keep.cost || '0') + '"></label>';
       } else if (cfg.mode === 'fixed') {
-        fields.innerHTML = '<label class="f"><span>Fee amount (RM), optional</span><input type="text" id="dfFee" inputmode="decimal">' +
+        fields.innerHTML = '<label class="f"><span>Fee amount (RM), optional</span><input type="text" placeholder=" " id="dfFee" inputmode="decimal">' +
           '<div class="hint">Commission is fixed at ' + esc(L.fmtRM(cfg.amount)) + '.</div></label>';
       } else if (cfg.mode === 'manual') {
-        fields.innerHTML = '<div class="two"><label class="f"><span>Fee amount (RM)</span><input type="text" id="dfFee" inputmode="decimal"></label>' +
-          '<label class="f"><span>Your commission (RM)</span><input type="text" id="dfCom" inputmode="decimal"></label></div>';
+        fields.innerHTML = '<div class="two"><label class="f"><span>Fee amount (RM)</span><input type="text" placeholder=" " id="dfFee" inputmode="decimal"></label>' +
+          '<label class="f"><span>Commission (RM)</span><input type="text" placeholder=" " id="dfCom" inputmode="decimal"></label></div>';
       } else {
         fields.innerHTML = prod.value ? '<div class="hint err">No commission rule for ' + esc(prod.value) + '.</div>' : '';
       }
@@ -1349,7 +1349,7 @@
     };
   }
   function openDealSales(d, o) {
-    var m = sheet('<div class="sheet-title">Sales amount</div><label class="f"><span>Sales amount (RM)</span><input type="text" id="dsAmt" inputmode="decimal" value="' + esc(d.sales_amount || '') + '"></label>' + cancelRow('dsSave', 'Save'));
+    var m = sheet('<div class="sheet-title">Sales amount</div><label class="f"><span>Sales amount (RM)</span><input type="text" placeholder=" " id="dsAmt" inputmode="decimal" value="' + esc(d.sales_amount || '') + '"></label>' + cancelRow('dsSave', 'Save'));
     var box = m.el.querySelector('#dsAmt');
     box.focus();
     m.el.querySelector('#dsSave').onclick = function () {
@@ -1582,7 +1582,7 @@
     function plain(v) { return rm(v).replace('RM', ''); }
     function mon(x) { return MON[x.m] + ' ' + x.y; }
     function fld(k, label, ph) {
-      return '<label class="f"><span>' + label + '</span><input type="text" inputmode="decimal" data-ar="' + k + '" value="' + esc(d[k]) + '" placeholder="' + ph + '"></label>';
+      return '<label class="f' + (ph === 'Auto' ? ' up' : '') + '"><span>' + label + '</span><input type="text" inputmode="decimal" data-ar="' + k + '" value="' + esc(d[k]) + '" placeholder="' + ph + '"></label>';
     }
     function dateFld(k, label) {
       return '<label class="f"><span>' + label + '</span><input type="date" data-ar="' + k + '" value="' + esc(d[k]) + '"><div class="hint" data-day="' + k + '"></div></label>';
@@ -1721,7 +1721,7 @@
     }).catch(fail);
   }
   function ta(id, label, value, hint, rows) {
-    return '<label class="f"><span>' + esc(label) + '</span><textarea id="' + id + '" rows="' + (rows || 5) + '">' + esc(value) + '</textarea>' +
+    return '<label class="f"><span>' + esc(label) + '</span><textarea placeholder=" " id="' + id + '" rows="' + (rows || 5) + '">' + esc(value) + '</textarea>' +
       (hint ? '<div class="hint">' + hint + '</div>' : '') + '</label>';
   }
   function saveBar() { return '<div class="sticky-save"><button class="btn primary block" id="setSave">Save</button></div>'; }
@@ -1737,8 +1737,8 @@
   function setProfile(s) {
     $title.textContent = 'Profile';
     $app.innerHTML = '<div class="card">' +
-      '<label class="f"><span>Your name</span><input type="text" id="pName" value="' + esc(s.profile_name) + '"><div class="hint">Used as {my_name} in templates.</div></label>' +
-      '<label class="f"><span>Company name</span><input type="text" id="pCo" value="' + esc(s.company) + '"><div class="hint">Used as {company}.</div></label></div>' + saveBar();
+      '<label class="f"><span>Your name</span><input type="text" placeholder=" " id="pName" value="' + esc(s.profile_name) + '"><div class="hint">Used as {my_name} in templates.</div></label>' +
+      '<label class="f"><span>Company name</span><input type="text" placeholder=" " id="pCo" value="' + esc(s.company) + '"><div class="hint">Used as {company}.</div></label></div>' + saveBar();
     document.getElementById('setSave').onclick = function () { saveSettingsPart({ profile_name: val('pName'), company: val('pCo') }); };
   }
 
@@ -1838,12 +1838,12 @@
     $title.textContent = 'Follow-up & CSV';
     var active = s.stages.filter(function (x) { return !isFinal(x); });
     $app.innerHTML = '<div class="card">' +
-      '<label class="f"><span>First follow-up after adding a customer (days)</span><input type="number" id="fFirst" min="0" max="365" value="' + esc(s.first_followup_days) + '"></label>' +
-      '<label class="f"><span>Next follow-up when none is chosen (days)</span><input type="number" id="fNext" min="1" max="365" value="' + esc(s.default_next_days) + '"></label>' +
+      '<label class="f"><span>First follow-up after adding (days)</span><input type="number" placeholder=" " id="fFirst" min="0" max="365" value="' + esc(s.first_followup_days) + '"></label>' +
+      '<label class="f"><span>Default next follow-up (days)</span><input type="number" placeholder=" " id="fNext" min="1" max="365" value="' + esc(s.default_next_days) + '"></label>' +
       '<div class="f"><div class="f-head"><span>Days for a stage</span></div>' + active.map(function (x) {
         return '<label class="stage-days"><span>' + esc(x) + '</span><input type="number" data-sd="' + esc(x) + '" min="1" max="365" placeholder="' + esc(s.default_next_days) + '" value="' + (L.stageDays(x, s) || '') + '"></label>';
       }).join('') + '<div class="hint">Empty = the number above. A follow-up that lands on a weekend moves to Monday.</div></div>' +
-      '<label class="f"><span>CSV import name prefix</span><input type="text" id="fPre" value="' + esc(s.csv_prefix) + '">' +
+      '<label class="f"><span>CSV import name prefix</span><input type="text" placeholder=" " id="fPre" value="' + esc(s.csv_prefix) + '">' +
       '<div class="hint">Only contacts whose name starts with this are imported, and the prefix is removed. Leave empty to import everyone.</div></label></div>' + saveBar();
     document.getElementById('setSave').onclick = function () {
       var own = {};
@@ -1864,15 +1864,15 @@
           return '<option value="' + m + '"' + (c.mode === m ? ' selected' : '') + '>' + ({ tiered: 'Tiered %', fixed: 'Fixed amount', manual: 'Manual' })[m] + '</option>';
         }).join('') + '</select></div>';
       if (c.mode === 'fixed') {
-        h += '<label class="f" style="margin-top:10px"><span>Commission (RM)</span><input type="text" inputmode="decimal" data-k="amount" value="' + esc(c.amount == null ? '' : c.amount) + '"></label>';
+        h += '<label class="f" style="margin-top:10px"><span>Commission (RM)</span><input type="text" placeholder=" " inputmode="decimal" data-k="amount" value="' + esc(c.amount == null ? '' : c.amount) + '"></label>';
       } else if (c.mode === 'manual') {
         h += '<div class="hint">You type the fee and commission yourself for each deal.</div>';
       } else {
         h += '<div class="two" style="margin-top:10px">' +
-          '<label class="f"><span>Base rate %</span><input type="text" inputmode="decimal" data-k="base_rate" value="' + P(c.base_rate) + '"></label>' +
-          '<label class="f"><span>Payout on base %</span><input type="text" inputmode="decimal" data-k="base_payout" value="' + P(c.base_payout) + '"></label></div>' +
+          '<label class="f"><span>Base rate %</span><input type="text" placeholder=" " inputmode="decimal" data-k="base_rate" value="' + P(c.base_rate) + '"></label>' +
+          '<label class="f"><span>Payout on base %</span><input type="text" placeholder=" " inputmode="decimal" data-k="base_payout" value="' + P(c.base_payout) + '"></label></div>' +
           '<label class="check"><input type="checkbox" data-k="base_rate_editable"' + (c.base_rate_editable ? ' checked' : '') + '>Base rate can be changed per deal</label>' +
-          '<div class="two"><label class="f"><span>Max total rate %</span><input type="text" inputmode="decimal" data-k="max_total_rate" value="' + P(c.max_total_rate) + '" placeholder="no max"></label>' +
+          '<div class="two"><label class="f up"><span>Max total rate %</span><input type="text" inputmode="decimal" data-k="max_total_rate" value="' + P(c.max_total_rate) + '" placeholder="no max"></label>' +
           '<label class="f"><span>Costing comes off</span><select data-k="costing_order">' +
           '<option value="highest_tier_first"' + (c.costing_order !== 'lowest_tier_first' ? ' selected' : '') + '>Highest tier first</option>' +
           '<option value="lowest_tier_first"' + (c.costing_order === 'lowest_tier_first' ? ' selected' : '') + '>Lowest tier first</option></select></label></div>' +
@@ -1893,9 +1893,9 @@
         '<div id="comCards">' + s.products.map(card).join('') + '</div>' +
         '<div class="section-title">Try it (before saving)</div><div class="card" id="comTry">' +
         '<div class="two"><label class="f"><span>Product</span><select id="tP">' + opts(s.products, s.products.filter(function (p) { return cfg[p].mode === 'tiered'; })[0] || s.products[0]) + '</select></label>' +
-        '<label class="f"><span>Loan RM</span><input type="text" id="tL" inputmode="decimal" value="80000"></label></div>' +
-        '<div class="two"><label class="f"><span>Total %</span><input type="text" id="tT" inputmode="decimal" value="20"></label>' +
-        '<label class="f"><span>Costing %</span><input type="text" id="tC" inputmode="decimal" value="0"></label></div>' +
+        '<label class="f"><span>Loan RM</span><input type="text" placeholder=" " id="tL" inputmode="decimal" value="80000"></label></div>' +
+        '<div class="two"><label class="f"><span>Total %</span><input type="text" placeholder=" " id="tT" inputmode="decimal" value="20"></label>' +
+        '<label class="f"><span>Costing %</span><input type="text" placeholder=" " id="tC" inputmode="decimal" value="0"></label></div>' +
         '<div id="tOut" class="deal-sum"></div></div>' + saveBar();
       bind();
     }
@@ -1959,7 +1959,7 @@
       '<b>How to get the file</b><ol style="margin:6px 0 0;padding-left:20px">' +
       '<li>On a computer, open contacts.google.com</li><li>Select contacts (or none for all), then <b>Export</b></li>' +
       '<li>Choose <b>Google CSV</b>, then Export</li><li>Pick that file below</li></ol></div>' +
-      '<div class="card"><label class="f"><span>Only names starting with</span><input type="text" id="cPre" value="' + esc(s.csv_prefix) + '">' +
+      '<div class="card"><label class="f"><span>Only names starting with</span><input type="text" placeholder=" " id="cPre" value="' + esc(s.csv_prefix) + '">' +
       '<div class="hint">The prefix is removed from the name. Leave empty to import everyone.</div></label>' +
       '<label class="btn accent block">Choose CSV file<input type="file" id="cFile" accept=".csv,text/csv" hidden></label></div>' +
       '<div id="cOut"></div>';
@@ -2104,7 +2104,7 @@
       '<div class="card">' +
       '<label class="f"><span>Name</span><input type="text" id="tName" value="' + esc(x.name) + '" placeholder="e.g. Follow-up (BM)">' +
       (role ? '<div class="hint">' + esc(role) + '. Keep this name, or that button will fall back to another template.</div>' : '') + '</label>' +
-      '<label class="f"><span>Message</span><textarea id="tBody" rows="9">' + esc(x.body) + '</textarea></label>' +
+      '<label class="f"><span>Message</span><textarea placeholder=" " id="tBody" rows="9">' + esc(x.body) + '</textarea></label>' +
       '<div class="hint" style="margin:-4px 0 6px">Tap to insert:</div>' +
       '<div class="chips">' + TPL_VARS.map(function (v) { return '<button type="button" data-v="' + v + '">' + v + '</button>'; }).join('') + '</div>' +
       '</div>' +
@@ -2228,7 +2228,7 @@
       (all.length ? '<div class="f-lbl">Still missing</div><p>' + esc(all.join(', ')) + '</p>' : '') +
       '<div class="f-go"><button class="btn wa" id="fWa"' + (c.phone ? '' : ' disabled') + '>' + icon('wa') + 'WhatsApp</button>' +
       (L.canCall(c.phone) ? callLink(c, 'btn', icon('call') + 'Call') : '<button class="btn" disabled>' + icon('call') + 'Call</button>') + '</div></div>' +
-      '<div class="f-ask"><span>What happened?</span><input type="text" id="fNote" maxlength="500" placeholder="Add a note (optional)" value="' + esc(q.note) + '"></div>' +
+      '<label class="f f-ask"><span>What happened? (optional)</span><input type="text" placeholder=" " id="fNote" maxlength="500" value="' + esc(q.note) + '"></label>' +
       '<div class="f-outs">' + out('fNo', q.wa ? 'Sent, no reply yet' : 'No reply', whenText(d1)) + out('fTalk', 'Talked', whenText(d3)) +
       (miss.docs.length ? out('fDocs', 'Got documents', miss.docs.length + ' missing') : '') +
       out('fMore', 'Something else', 'Stage, other date') + '</div>' +
@@ -2474,7 +2474,7 @@
     var s = S.settings, f = S.filters;
     $app.innerHTML =
       '<div class="searchbar">' +
-      '<div class="row" style="flex-wrap:nowrap"><input type="search" id="q" placeholder="Search name, company, phone or code" value="' + esc(f.q) + '">' +
+      '<div class="row search-row"><label class="f"><span>Search</span><input type="search" id="q" placeholder="Name, company, phone or code" value="' + esc(f.q) + '"></label>' +
       '<button class="btn small-btn' + (S.picking ? ' primary' : '') + '" id="lPick">' + (S.picking ? 'Done' : 'Select') + '</button></div>' +
       '<div class="filters stages" id="lStages">' + stageTiles(s) + '</div>' +
       '<div class="filters">' +
@@ -2597,10 +2597,10 @@
       '<div class="unsaved" id="fmBack"' + (o.typed ? '' : ' hidden') + '><span>Not saved yet. Your changes are still here.</span><button type="button" class="btn small-btn" id="fmDrop">Discard</button></div>' +
       '<div class="card" id="fmCard">' +
       '<div class="f"><div class="f-head"><span>Phone or WhatsApp username</span><button type="button" class="kb-toggle" id="phKb"></button></div>' +
-      '<input type="text" data-k="phone" value="' + esc(c.phone ? (L.isUsername(c.phone) || /^65/.test(c.phone) ? L.formatPhone(c.phone) : L.normalizePhone(c.phone) ? '0' + L.normalizePhone(c.phone).slice(2) : c.phone) : '') + '" placeholder="012-345 6789, +65… or @username"><div class="hint" id="phHint"></div></div>' +
+      '<input type="text" data-k="phone" aria-label="Phone or WhatsApp username" value="' + esc(c.phone ? (L.isUsername(c.phone) || /^65/.test(c.phone) ? L.formatPhone(c.phone) : L.normalizePhone(c.phone) ? '0' + L.normalizePhone(c.phone).slice(2) : c.phone) : '') + '" placeholder="012-345 6789, +65… or @username"><div class="hint" id="phHint"></div></div>' +
       '<label class="f" id="coBox"><span>Company name</span><input type="text" data-k="company_name" value="' + esc(c.company_name) + '" placeholder="e.g. ABC Trading Sdn Bhd"></label>' +
-      '<label class="f"><span>Full name</span><input type="text" data-k="full_name" value="' + esc(c.full_name) + '"></label>' +
-      '<label class="f"><span>Nickname</span><input type="text" data-k="nickname" value="' + esc(c.nickname) + '"></label>' +
+      '<label class="f"><span>Full name</span><input type="text" placeholder=" " data-k="full_name" value="' + esc(c.full_name) + '"></label>' +
+      '<label class="f"><span>Nickname</span><input type="text" placeholder=" " data-k="nickname" value="' + esc(c.nickname) + '"></label>' +
       '<label class="f"><span>IC number</span><input type="text" data-k="ic_number" inputmode="numeric" value="' + esc(c.ic_number) + '" placeholder="YYMMDD-PB-####"><div class="hint" id="icHint"></div></label>' +
       '<div class="two">' +
       '<label class="f"><span>Product</span><select data-k="product">' + opts(s.products, c.product, '—') + '</select></label>' +
@@ -2610,9 +2610,9 @@
       '<label class="f" id="platBox"><span>Platform</span><select data-k="platform">' + opts(s.platforms, c.platform, '—') + '</select></label>' +
       '<label class="f" id="codeBox"><span>Telegram code</span><input type="text" data-k="lead_code" inputmode="numeric" value="' + esc(c.lead_code) + '" placeholder="Number only, e.g. 1234"></label>' +
       '<div id="refBox"></div>' +
-      '<label class="f"><span>Inquiry</span><textarea data-k="inquiry" rows="3">' + esc(c.inquiry) + '</textarea></label>' +
-      (o.isNew ? '<label class="f"><span>Note</span><textarea data-k="notes" rows="3"></textarea><div class="hint">Goes into the customer\'s timeline. Add more notes there later.</div></label>'
-        : c.notes ? '<label class="f"><span>Old notes</span><textarea data-k="notes" rows="3">' + esc(c.notes) + '</textarea><div class="hint">New notes go into the timeline on the customer page.</div></label>' : '') +
+      '<label class="f"><span>Inquiry</span><textarea placeholder=" " data-k="inquiry" rows="3">' + esc(c.inquiry) + '</textarea></label>' +
+      (o.isNew ? '<label class="f"><span>Note</span><textarea placeholder=" " data-k="notes" rows="3"></textarea><div class="hint">Goes into the customer\'s timeline. Add more notes there later.</div></label>'
+        : c.notes ? '<label class="f"><span>Old notes</span><textarea placeholder=" " data-k="notes" rows="3">' + esc(c.notes) + '</textarea><div class="hint">New notes go into the timeline on the customer page.</div></label>' : '') +
       (showStage ? '<label class="f"><span>Stage</span><select data-k="stage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages.filter(function (x) { return x !== s.closed_stage || c.stage === x; }), c.stage) + '</select>' +
         '<div class="hint" id="stHint"></div>' + (c.stage !== s.closed_stage ? '<div class="hint">To close a deal, use "Change stage → ' + esc(s.closed_stage) + '" on the customer page.</div>' : '') + '</label>' : '') +
       '<label class="f" id="fuBox"><span>Next follow-up</span><input type="date" data-workday data-k="next_followup_date" value="' + esc(c.next_followup_date) + '">' +
@@ -2859,7 +2859,7 @@
     if (S.addMode === 'quick') {
       document.getElementById('quickBox').innerHTML =
         '<div class="card">' +
-        '<label class="f"><span>Paste a Telegram lead, or type one line with "/"</span>' +
+        '<label class="f"><span>Paste a lead, or type one line</span>' +
         '<textarea class="big" id="qLine" autocapitalize="sentences" placeholder="0123456789 / Tan Ah Kow / Ah Kow / NL / FB / PL / wants to clear credit cards, salary 4k">' + esc(d.line) + '</textarea></label>' +
         '<div class="hint" style="margin:-4px 0 10px">phone / full name / nickname / lead source / platform / product / inquiry. Missing parts are fine. Lead source: Normal (NL), Marketing (ML). Referred by someone: add Ref:Name. Platform (Normal Lead only): FB, TT, XHS, DY. Products: ' + esc(S.settings.products.join(', ')) + ', AKPK.</div>' +
         '<button class="btn accent block" id="qParse">Fill in the form ↓</button>' +
@@ -2947,7 +2947,7 @@
     if (c.notes) items.push('<li class="tl-note"><div class="tl-date"><span class="tl-kind">Note</span> ' + esc(created ? fmtStamp(created) : '') +
       ' <span class="muted small">(change it in Edit)</span></div><div class="tl-text">' + esc(c.notes) + '</div></li>');
     if (created) items.push('<li class="tl-added"><div class="tl-date"><span class="tl-kind">Added</span> ' + esc(fmtStamp(created)) + '</div></li>');
-    return '<div class="card"><div class="note-add"><textarea id="noteText" rows="2" placeholder="Add a note…">' + esc(S.noteText[c.id] || '') + '</textarea>' +
+    return '<div class="card"><div class="note-add"><label class="f"><span>Add a note</span><textarea placeholder=" " id="noteText" rows="2">' + esc(S.noteText[c.id] || '') + '</textarea></label>' +
       '<button class="btn primary" id="noteAdd">Add</button></div>' +
       (items.length ? '<ol class="timeline" id="timeline">' + items.join('') + '</ol>' : '') + '</div>';
   }
@@ -3160,7 +3160,7 @@
         toast((noCo ? 'Copied, but there is no company name yet.' : 'Summary copied.') + (group ? ' Paste it in the group.' : ''));
         if (group) window.open(group, '_blank'); // WhatsApp has no way to fill in a group message from a link
       }, function () {
-        var m = sheet('<div class="sheet-title">Summary</div><label class="f"><span>Press and hold the text to copy it</span><textarea rows="7">' + esc(text) + '</textarea></label>' +
+        var m = sheet('<div class="sheet-title">Summary</div><label class="f"><span>Press and hold the text to copy it</span><textarea placeholder=" " rows="7">' + esc(text) + '</textarea></label>' +
           '<div class="btn-row"><button class="btn" data-close>Close</button>' + (group ? '<button class="btn wa" id="sumGo">Open group</button>' : '') + '</div>');
         if (group) m.el.querySelector('#sumGo').onclick = function () { window.open(group, '_blank'); m.close(); };
         m.el.querySelector('textarea').select();

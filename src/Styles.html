@@ -604,7 +604,6 @@
   .f-go { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 18px; }
   .f-go .btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
   .f-go svg { width: 20px; height: 20px; }
-  .f-ask span { display: block; margin: 0 2px 6px; font-size: 14px; color: #b3aa99; }
   .f-ask input { background: #2b2823; border-color: #45403a; color: #f6f1e7; }
   .f-ask input::placeholder { color: #a39a89; }
   .f-outs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
@@ -729,4 +728,35 @@
   .danger-zone button { min-height: 44px; padding: 0 18px; border: 0; background: none; color: var(--red); font-size: 14.5px; font-weight: 600; cursor: pointer; }
   @media (min-width: 760px) { .facts { grid-template-columns: repeat(3, 1fr); } }
   @media (prefers-reduced-motion: reduce) { .doc.pop i { animation: none; } }
+
+  /* Floating labels. The label sits in the box while it is empty; with the cursor or anything in it, it moves above the box
+     and stays there. Markup: label.f > span + input. A box needs a placeholder (at least " ") so :placeholder-shown works;
+     the example text only shows while typing. "up" = always above (the greyed text says what an empty box means). */
+  label.f, div.f:has(> .f-head + input) { position: relative; padding-top: 21px; margin-bottom: 7px; }
+  label.f > textarea { display: block; }
+  div.f > .f-head:has(+ input) { margin: 0; }
+  label.f > span:first-child, .f-head:has(+ input) > span {
+    position: absolute; left: 13px; top: 21px; z-index: 1; max-width: 123%; margin: 0; pointer-events: none;
+    font-size: 16px; line-height: 48px; font-weight: 600; letter-spacing: 0; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    transform-origin: 0 50%; transform: translate(-12px, -35px) scale(.8125); transition: transform .16s ease-out; }
+  label.f:not(.up):has(> :is(input, textarea):placeholder-shown:not(:focus)) > span:first-child,
+  label.f:has(> select:not(:focus) > option[data-none]:checked) > span:first-child,
+  .f-head:has(+ input:placeholder-shown:not(:focus)) > span { transform: none; font-weight: 400; max-width: calc(100% - 26px); }
+  .two > label.f:not(.up):has(> :is(input, textarea):placeholder-shown:not(:focus)) > span:first-child,
+  .two > label.f:has(> select:not(:focus) > option[data-none]:checked) > span:first-child { transform: scale(.86); max-width: calc(116% - 26px); }
+  @media (max-width: 350px) { .two { grid-template-columns: 1fr; gap: 0; } }
+  label.f:has(> :is(input, textarea, select):focus) > span:first-child, .f-head:has(+ input:focus) > span { color: #7a5716; }
+  label.f:not(.up) > :is(input, textarea):not(:focus)::placeholder, .f-head + input:not(:focus)::placeholder { color: transparent; }
+  label.f > select:not(:focus):has(> option[data-none]:checked) { color: transparent; }
+  label.f > select > option { color: var(--ink); }
+  .f-head:has(+ input) > .kb-toggle { position: absolute; right: 0; top: -7px; }
+  .note-add > label.f, .search-row > label.f { flex: 1; min-width: 0; margin: 0; }
+  .note-add { align-items: flex-end; }
+  .search-row { flex-wrap: nowrap; align-items: flex-end; }
+  .searchbar { padding-top: 0; }
+  .searchbar .btn { min-height: var(--tap); }
+  label.f-ask > span:first-child { color: #b3aa99; }
+  label.f-ask:has(> input:focus) > span:first-child { color: var(--gold); }
+  @media (prefers-reduced-motion: reduce) { label.f > span:first-child, .f-head > span { transition: none; } }
 </style>
