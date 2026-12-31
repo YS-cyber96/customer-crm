@@ -10,7 +10,8 @@ var SCHEMA_ = {
     'lead_source', 'platform', 'referrer_id', 'referrer_name', 'product', 'income_type', 'inquiry', 'notes',
     'stage', 'next_followup_date', 'last_contact_date', 'docs_status', 'updated_at',
     'company_name', // v2.1, new columns go at the end so older sheets only need a new header
-    'contact_again_date' // v2.5: for final stages (not Closed): when to contact this customer again
+    'contact_again_date', // v2.5: for final stages (not Closed): when to contact this customer again
+    'lead_code' // v2.10: the code of the lead in Telegram, e.g. #L-12
   ],
   FollowUps: ['id', 'customer_id', 'date', 'note', 'stage_before', 'stage_after', 'next_followup_date',
     'kind' // v2.2: '' = follow-up / stage change / deal, 'note' = a plain note (does not count as contact)

@@ -1301,6 +1301,24 @@
   function dealParty(d, c) { return d.product === 'SME' && c.company_name ? { full_name: c.company_name, nickname: '', stage: c.stage } : c; }
   function salesText(d) { return L.salesAmount(d.sales_amount) === null ? 'Not filled in' : esc(L.fmtRM(d.sales_amount)); }
   /** Adds or corrects the sales amount of a saved deal, then shows the deal again. */
+  /** Fill in a Telegram code later: the number is enough. */
+  function openLeadCode(c) {
+    var m = sheet('<div class="sheet-title">Telegram code</div><label class="f"><span>Number only</span><input type="text" id="lcNum" inputmode="numeric" autocomplete="off" placeholder="1234"><div class="hint ok" id="lcHint">&nbsp;</div></label>' + cancelRow('lcSave', 'Save'));
+    var box = m.el.querySelector('#lcNum'), hint = m.el.querySelector('#lcHint');
+    box.addEventListener('input', function () { hint.textContent = L.normalizeLeadCode(box.value) || '\u00a0'; });
+    box.focus();
+    m.el.querySelector('#lcSave').onclick = function () {
+      var code = L.normalizeLeadCode(box.value);
+      if (!code) { toast('Please enter the number.', true); return; }
+      busy(true);
+      call('saveCustomer', { id: c.id, lead_code: code }).then(function (res) {
+        busy(false);
+        if (!res.ok) { toast(res.error, true); return; }
+        upsertLocal(res.customer);
+        m.close(); toast('Saved ' + code); redrawDetail();
+      }).catch(fail);
+    };
+  }
   function openDealSales(d, o) {
     var m = sheet('<div class="sheet-title">Sales amount</div><label class="f"><span>Sales amount (RM)</span><input type="text" id="dsAmt" inputmode="decimal" value="' + esc(d.sales_amount || '') + '"></label>' + cancelRow('dsSave', 'Save'));
     var box = m.el.querySelector('#dsAmt');
@@ -2366,7 +2384,7 @@
     var stuck = f.group === 'stuck' ? L.stuckDays(S.customers, S.followups, S.settings, today()) : null;
     return S.customers.filter(function (c) {
       if (q) {
-        var hay = (c.full_name + ' ' + c.nickname + ' ' + (c.company_name || '') + (L.isUsername(c.phone) ? ' @' + c.phone : '')).toLowerCase();
+        var hay = (c.full_name + ' ' + c.nickname + ' ' + (c.company_name || '') + ' ' + (c.lead_code || '') + (L.isUsername(c.phone) ? ' @' + c.phone : '')).toLowerCase();
         var phoneHit = qDigits.length >= 3 && !L.isUsername(c.phone) && (c.phone.indexOf(qDigits) !== -1 || c.phone.indexOf(L.normalizePhone(qDigits) || '#') !== -1 ||
           (L.canCall(c.phone) && ('0' + c.phone.slice(2)).indexOf(qDigits) !== -1));
         if (hay.indexOf(q) === -1 && !phoneHit) return false;
@@ -2419,7 +2437,7 @@
     var s = S.settings, f = S.filters;
     $app.innerHTML =
       '<div class="searchbar">' +
-      '<div class="row" style="flex-wrap:nowrap"><input type="search" id="q" placeholder="Search name, company or phone" value="' + esc(f.q) + '">' +
+      '<div class="row" style="flex-wrap:nowrap"><input type="search" id="q" placeholder="Search name, company, phone or code" value="' + esc(f.q) + '">' +
       '<button class="btn small-btn' + (S.picking ? ' primary' : '') + '" id="lPick">' + (S.picking ? 'Done' : 'Select') + '</button></div>' +
       '<div class="filters stages" id="lStages">' + stageTiles(s) + '</div>' +
       '<div class="filters">' +
@@ -2525,7 +2543,7 @@
   function blankCustomer() {
     return {
       full_name: '', nickname: '', phone: '', ic_number: '', lead_source: '', platform: '', referrer_id: '', referrer_name: '',
-      product: '', income_type: '', inquiry: '', notes: '',
+      product: '', income_type: '', inquiry: '', notes: '', lead_code: '',
       next_followup_date: L.followUpDate(today(), Number(S.settings.first_followup_days) || 3)
     };
   }
@@ -2553,6 +2571,7 @@
       '</div>' +
       '<label class="f"><span>Lead source</span><select data-k="lead_source">' + opts(s.lead_sources, c.lead_source, '—') + '</select></label>' +
       '<label class="f" id="platBox"><span>Platform</span><select data-k="platform">' + opts(s.platforms, c.platform, '—') + '</select></label>' +
+      '<label class="f" id="codeBox"><span>Telegram code</span><input type="text" data-k="lead_code" inputmode="numeric" value="' + esc(c.lead_code) + '" placeholder="Number only, e.g. 1234"></label>' +
       '<div id="refBox"></div>' +
       '<label class="f"><span>Inquiry</span><textarea data-k="inquiry" rows="3">' + esc(c.inquiry) + '</textarea></label>' +
       (o.isNew ? '<label class="f"><span>Note</span><textarea data-k="notes" rows="3"></textarea><div class="hint">Goes into the customer\'s timeline. Add more notes there later.</div></label>'
@@ -2667,8 +2686,14 @@
       el.querySelector('#platBox').hidden = !show;
       if (!show) f('platform').value = '';
     }
-    f('lead_source').addEventListener('change', function () { drawRef(); drawPlatform(); });
-    drawPlatform();
+    // Telegram code: for marketing leads; a code that is already there always shows
+    function drawCode() {
+      var ml = L.marketingSource(s);
+      el.querySelector('#codeBox').hidden = !!ml && f('lead_source').value !== ml && !f('lead_code').value.trim();
+    }
+    f('lead_source').addEventListener('change', function () { drawRef(); drawPlatform(); drawCode(); });
+    drawPlatform(); drawCode();
+    f('lead_code').addEventListener('change', function () { this.value = L.normalizeLeadCode(this.value); }); // 1234 -> #L-1234
     // Company name only for business income types (Settings → company_income_types)
     function drawCompany(changed) {
       var show = L.hasCompany({ income_type: f('income_type').value }, s);
@@ -2722,7 +2747,7 @@
       if (ty.again != null) { var ai = again.box.querySelector('input'); ai.value = ty.again; ai.dispatchEvent(new Event('input')); }
       if (ty.dueAuto != null) dueAuto = ty.dueAuto;
       setPhoneKb(L.isUsername(L.normalizeContact(f('phone').value) || ''));
-      drawPlatform(); drawCompany(false); checkPhone(); checkIC(); drawRef(); checkStage();
+      drawPlatform(); drawCode(); drawCompany(false); checkPhone(); checkIC(); drawRef(); checkStage();
       el.querySelector('#fmDrop').onclick = function () {
         ask('Discard the unsaved changes?', 'Discard').then(function (yes) { if (yes) { o.keep(null); o.discard(); } });
       };
@@ -2735,6 +2760,7 @@
         full_name: f('full_name').value, nickname: f('nickname').value, phone: f('phone').value,
         ic_number: f('ic_number').value, product: f('product').value, income_type: f('income_type').value,
         lead_source: f('lead_source').value, platform: f('platform').value, referrer_id: ref.id, referrer_name: ref.name,
+        lead_code: f('lead_code').value,
         inquiry: f('inquiry').value, notes: f('notes') ? f('notes').value : (c.notes || ''),
         next_followup_date: f('next_followup_date').value
       };
@@ -2796,29 +2822,39 @@
     if (S.addMode === 'quick') {
       document.getElementById('quickBox').innerHTML =
         '<div class="card">' +
-        '<label class="f"><span>Type one line, parts separated by "/"</span>' +
+        '<label class="f"><span>Paste a Telegram lead, or type one line with "/"</span>' +
         '<textarea class="big" id="qLine" autocapitalize="sentences" placeholder="0123456789 / Tan Ah Kow / Ah Kow / NL / FB / PL / wants to clear credit cards, salary 4k">' + esc(d.line) + '</textarea></label>' +
         '<div class="hint" style="margin:-4px 0 10px">phone / full name / nickname / lead source / platform / product / inquiry. Missing parts are fine. Lead source: Normal (NL), Marketing (ML). Referred by someone: add Ref:Name. Platform (Normal Lead only): FB, TT, XHS, DY. Products: ' + esc(S.settings.products.join(', ')) + ', AKPK.</div>' +
         '<button class="btn accent block" id="qParse">Fill in the form ↓</button>' +
         '</div>';
       var qLine = document.getElementById('qLine');
-      qLine.addEventListener('input', function () { d.line = qLine.value; saveDrafts(); });
-      document.getElementById('qParse').onclick = function () {
+      var qOld = qLine.value;
+      qLine.addEventListener('input', function () {
+        d.line = qLine.value; saveDrafts();
+        // a lead that was just pasted (many letters at once) fills in the form by itself; typing never does
+        var now = qLine.value, max = Math.min(now.length, qOld.length), a = 0, z = 0;
+        while (a < max && now[a] === qOld[a]) a++;
+        while (z < max - a && now[now.length - 1 - z] === qOld[qOld.length - 1 - z]) z++;
+        qOld = now;
+        if (now.length - a - z > 20 && L.parseLeadMessage(qLine.value, S.settings)) { qLine.blur(); fill(); }
+      });
+      var fill = document.getElementById('qParse').onclick = function () {
         if (!qLine.value.trim()) { toast('Type something first.', true); return; }
-        var p = L.parseQuickAdd(qLine.value, S.settings);
+        var lead = L.parseLeadMessage(qLine.value, S.settings), p = lead || L.parseQuickAdd(qLine.value, S.settings);
         if (p.phone) {
           var dup = byPhone(p.phone);
-          if (dup) { toast('Customer already exists'); openPage('detail', { id: dup.id }); return; }
+          if (dup) { if (lead) { S.draft = null; saveDrafts(); } toast('Customer already exists'); openPage('detail', { id: dup.id }); return; }
         }
         var c = blankCustomer();
         c.phone = p.phone || p.phone_raw;
         c.full_name = p.full_name; c.nickname = p.nickname;
         c.lead_source = p.lead_source; c.platform = p.platform; c.referrer_name = p.referrer_name;
-        c.product = p.product; c.inquiry = p.inquiry;
+        c.product = p.product; c.inquiry = p.inquiry; c.lead_code = p.lead_code || '';
         d.parsed = c; d.typed = null;
         saveDrafts();
         showForm();
         if (p.phone_invalid) toast('Phone number looks invalid. Please check it.', true);
+        else if (p.more) toast('More than one lead in there. Only the first is filled in.', true);
         formBox.scrollIntoView({ behavior: 'smooth' });
       };
       if (d.parsed) showForm();
@@ -3050,6 +3086,8 @@
       fact('cake', 'Birthday', L.fmtDMY(c.birthday)) +
       fact('work', 'Income type', c.income_type) +
       fact('from', 'Lead source', [c.lead_source, c.lead_source === s.platform_for ? c.platform : ''].filter(Boolean).join(' · ')) +
+      (c.lead_code ? fact('chat', 'Telegram code', '<button class="copy-code" id="dCode" aria-label="Copy ' + esc(c.lead_code) + '">' + esc(c.lead_code) + '</button>', true)
+        : c.lead_source && c.lead_source === L.marketingSource(s) ? fact('chat', 'Telegram code', '<button class="copy-code" id="dCodeAdd">+ Add</button>', true) : '') +
       fact('clock', 'Last contact', L.fmtDMY(c.last_contact_date)) +
       fact('day', 'Created', L.fmtDMY((c.created_at || '').slice(0, 10))) +
       (c.referrer_id || c.referrer_name ? fact('who', 'Referred by', referrer ? custLink(referrer) : esc(c.referrer_name || '—'), true) : '') +
@@ -3072,6 +3110,12 @@
     setupPanes();
     S.docPop = '';
 
+    var code = document.getElementById('dCode');
+    var codeAdd = document.getElementById('dCodeAdd');
+    if (codeAdd) codeAdd.onclick = function () { openLeadCode(c); };
+    if (code) code.onclick = function () {
+      copyText(c.lead_code).then(function () { toast('Copied ' + c.lead_code); }, function () { toast('Could not copy. Please type it: ' + c.lead_code, true); });
+    };
     document.getElementById('dSum').onclick = function () {
       var text = L.summaryText(c, s), noCo = L.hasCompany(c, s) && !c.company_name, group = L.summaryGroup(c, s);
       copyText(text).then(function () {

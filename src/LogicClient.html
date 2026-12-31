@@ -281,6 +281,52 @@ var Logic = (function () {
     return out;
   }
 
+  /** "12", "l12", "#L-12" -> "#L-12"; other letters keep their form ("ab12" -> "#AB12"); anything else is kept as typed. */
+  function normalizeLeadCode(v) {
+    var s = trim(v), n = s.match(/^#?\s*(?:l\s*-?\s*)?(\d+)$/i), m = s.match(/^#?\s*([a-z]{1,6}-?\d+)$/i);
+    if (n) return '#L-' + n[1];
+    return m ? '#' + m[1].toUpperCase() : s;
+  }
+  /** The lead source for ads ("Marketing Lead"), or '' if there is none in the list. */
+  function marketingSource(settings) {
+    var all = settings.lead_sources || [], kw = settings.lead_source_keywords || {};
+    if (kw.ml && all.indexOf(kw.ml) !== -1) return kw.ml;
+    return all.filter(function (x) { return /marketing/i.test(x); })[0] || '';
+  }
+  /**
+   * A lead message copied from a Telegram bot: one "Label: value" per line (Name, Phone or WhatsApp ID, Post) and a code like #L-12.
+   * Everything else in it is ignored. Returns null when the text is not such a message, else the same shape as parseQuickAdd
+   * plus more = true when the text holds more than one lead (only the first is read).
+   */
+  function parseLeadMessage(text, settings) {
+    var plain = String(text || '')
+      .replace(/\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1') // copied links: [text](address) -> text
+      .replace(/[\u200b-\u200f\u2060\ufeff]/g, '').replace(/\*\*|__|`/g, '');
+    var got = {}, phones = 0;
+    plain.split(/\r?\n/).forEach(function (row) {
+      var m = row.match(/^[^a-z]*(name|phone|phone number|whatsapp|whatsapp id|whatsapp username|username|post)\s*[:：]\s*(.*)$/i);
+      if (!m) return;
+      var label = m[1].toLowerCase(), key = label === 'name' || label === 'post' ? label : 'phone';
+      var v = trim(m[2]);
+      if (/^[-–—]*$/.test(v)) v = '';
+      if (key === 'phone') {
+        v = trim(v.split(/\s*[·|]\s*/)[0]).replace(/\s+open$/i, '');
+        if (label.indexOf('phone') === 0) phones++;
+      }
+      if (!got[key]) got[key] = v;
+    });
+    var codes = [];
+    (plain.match(/#[a-z]{1,6}-?\d+/gi) || []).forEach(function (x) { x = x.toUpperCase(); if (codes.indexOf(x) === -1) codes.push(x); });
+    // a name and a phone line, or one of them with a code
+    if ((got.name === undefined) + (got.phone === undefined) + (codes.length ? 0 : 1) > 1) return null;
+    var phone = normalizeContact(got.phone);
+    return {
+      phone: phone, phone_raw: got.phone || '', phone_invalid: !!got.phone && !phone, full_name: '', nickname: got.name || '',
+      lead_source: marketingSource(settings), platform: '', referrer_name: '', product: '', inquiry: got.post || '',
+      lead_code: codes[0] || '', more: codes.length > 1 || phones > 1
+    };
+  }
+
   /**
    * Platform belongs to one lead source only (settings.platform_for).
    * A platform tag with no lead source sets that lead source; any other lead source clears it.
@@ -1193,6 +1239,9 @@ var Logic = (function () {
     dailyDigest: dailyDigest,
     addUnsuccessfulGroup: addUnsuccessfulGroup,
     missingInfo: missingInfo,
+    normalizeLeadCode: normalizeLeadCode,
+    marketingSource: marketingSource,
+    parseLeadMessage: parseLeadMessage,
     docsApply: docsApply,
     SG_KEY: SG_KEY,
     sgChecklist: sgChecklist,

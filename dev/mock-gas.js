@@ -45,6 +45,7 @@
       }
       var ic = Logic.parseIC(c.ic_number, today());
       c.ic_number = ic.ic; c.birthday = ic.birthday;
+      c.lead_code = Logic.normalizeLeadCode(c.lead_code);
       c.platform = Logic.cleanPlatform(c, s);
       if (!c.lead_source) { c.referrer_id = ''; c.referrer_name = ''; }
       if (isNew) { c.id = id(); c.created_at = today() + ' 00:00:00'; c.stage = s.stages[0]; c.docs_status = '{}'; c.last_contact_date = ''; }

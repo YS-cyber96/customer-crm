@@ -487,3 +487,32 @@ test('short amounts for charts', () => {
   assert.deepEqual([0, 950, 999.6, 1000, 6000, 12500.5, 27500, 999949, 999950, 1234567, -2500].map(L.fmtShort),
     ['RM0', 'RM950', 'RM1k', 'RM1k', 'RM6k', 'RM12.5k', 'RM27.5k', 'RM999.9k', 'RM1M', 'RM1.23M', '-RM2.5k']);
 });
+
+test('A lead message copied from a Telegram bot', () => {
+  const md = '🆕 New lead — [#L-12](https://t.me/some_bot?start=r_L-12)\nAgent: ME · Consultant: -\n\n🏢 Branch lead · Town\nName: tester\nPhone: +60120000001 · [open](https://wa.me/60120000001)\nChannel: WhatsApp\nPost: Loan2 — Loan\n\n✅ [#L-12](https://t.me/some_bot?start=r_L-12) — accepted.';
+  const want = { phone: '60120000001', phone_raw: '+60120000001', phone_invalid: false, full_name: '', nickname: 'tester', lead_source: 'Marketing Lead',
+    platform: '', referrer_name: '', product: '', inquiry: 'Loan2 — Loan', lead_code: '#L-12', more: false };
+  assert.deepEqual(L.parseLeadMessage(md, S), want);
+  // the same message copied without the link addresses, and with Windows line ends
+  const plain = md.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
+  assert.deepEqual(L.parseLeadMessage(plain, S), want);
+  assert.deepEqual(L.parseLeadMessage(plain.replace(/\n/g, '\r\n'), S), want);
+  // usernames, blanks, bad numbers
+  assert.equal(L.parseLeadMessage('Name: A\nWhatsApp ID: @Ali.Tan', S).phone, 'ali.tan');
+  assert.equal(L.parseLeadMessage('Name: A\nPhone: ali_tan · open', S).phone, 'ali_tan');
+  assert.equal(L.parseLeadMessage('Name: A\nPhone: -\nWhatsApp ID: ali_tan', S).phone, 'ali_tan');
+  let p = L.parseLeadMessage('#L-9\nName: A\nPhone: -\nPost: -', S);
+  assert.deepEqual([p.phone, p.phone_invalid, p.inquiry, p.lead_code], ['', false, '', '#L-9']);
+  assert.equal(L.parseLeadMessage('Name: A\nPhone: 12345', S).phone_invalid, true);
+  // two leads at once: the first one only
+  p = L.parseLeadMessage(plain + '\n' + plain.replace(/L-12/g, 'L-13').replace('tester', 'second'), S);
+  assert.deepEqual([p.nickname, p.lead_code, p.more], ['tester', '#L-12', true]);
+  // not a lead message
+  ['', '0123456789 / Tan / NL / FB / PL', '0123456789 / Tan / asked about #L-12', 'Hello, my name is Tan'].forEach(x => assert.equal(L.parseLeadMessage(x, S), null));
+  // the list has no marketing source: left blank
+  assert.equal(L.parseLeadMessage(md, Object.assign({}, S, { lead_sources: ['Walk-in'] })).lead_source, '');
+});
+
+test('Telegram code is tidied up', () => {
+  assert.deepEqual(['12', '#12', 'l-12', '#l-12', ' L12 ', 'L 12', 'ab-7', 'abc x', '', null].map(L.normalizeLeadCode), ['#L-12', '#L-12', '#L-12', '#L-12', '#L-12', '#L-12', '#AB-7', 'abc x', '', '']);
+});

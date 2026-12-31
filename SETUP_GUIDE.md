@@ -65,7 +65,10 @@ Without internet the app shows the last copy it loaded, but you can't save until
 - **+ Add → Quick Add:** type one line, for example
   `0123456789 / Tan Ah Kow / Ah Kow / NL / FB / PL / wants to clear credit cards`
   then tap **Fill in the form**. Check the form, add IC and income type if you have them, and tap **Save customer**.
-- **Customers:** search by name, nickname or phone. Filter by stage, product, income type, lead source, platform, or "Has missing info".
+- **+ Add → paste a Telegram lead:** paste the whole message of a lead bot (lines like `Name:`, `Phone:`, `Post:` and a code like `#L-12`).
+  The form fills in by itself as a Marketing Lead: name → nickname, phone or WhatsApp ID → phone, post → inquiry, code → Telegram code. Check it and save.
+  Older marketing leads: open the customer, tap **+ Add** under Telegram code and type only the number (`1234` becomes `#L-1234`).
+- **Customers:** search by name, nickname, phone or Telegram code. Filter by stage, product, income type, lead source, platform, or "Has missing info".
 - **Home:** who to follow up today (overdue in red), birthdays today and tomorrow, and this month's numbers.
   Tap **▶ Start Today's Follow-ups** to go through them one by one: message → WhatsApp → "Sent?" → next date → next customer.
 - **Customer page:** WhatsApp (pick a template, edit, send), Log Follow-up, Edit, change stage, document checklist,

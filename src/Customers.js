@@ -6,7 +6,7 @@
 
 var CUSTOMER_TEXT_FIELDS_ = [
   'full_name', 'nickname', 'phone', 'ic_number', 'lead_source', 'platform', 'referrer_id', 'referrer_name',
-  'product', 'income_type', 'inquiry', 'notes', 'stage', 'next_followup_date', 'company_name', 'contact_again_date'
+  'product', 'income_type', 'inquiry', 'notes', 'stage', 'next_followup_date', 'company_name', 'contact_again_date', 'lead_code'
 ];
 
 /**
@@ -35,6 +35,7 @@ function saveCustomer(input) {
       if (!docs || typeof docs !== 'object') return { ok: false, error: 'Invalid document checklist.' };
       c.docs_status = JSON.stringify(docs);
     }
+    c.lead_code = Logic.normalizeLeadCode(c.lead_code);
     var warnings = [];
 
     // Name
