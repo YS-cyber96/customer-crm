@@ -814,4 +814,14 @@
   .set-item + .set-item { border-top: 1px solid #e6e1d5; }
   .set-item:first-child, :not(.set-item) + .set-item { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
   .set-item:last-child, .set-item:has(+ :not(.set-item)) { border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); }
+
+  /* Customer page: the stage ring is open at the bottom and the nickname hangs in the opening like a name tag */
+  .ring-box.tagged { width: 98px; height: 98px; margin-bottom: 15px; }
+  .ring-box.tagged .s-ring { transform: rotate(140deg); }
+  .ring-box.tagged .avatar { inset: 13px; width: 72px; height: 72px; padding-bottom: 7px; font-size: 23px; }
+  .nick { position: absolute; left: 50%; top: 77px; transform: translateX(-50%); min-width: 66px; max-width: min(230px, 66vw); box-sizing: border-box; padding: 2px 13px 3px; border-radius: 15px; background: var(--gold); color: #2a1f08;
+    box-shadow: 0 0 0 3px var(--black); font-family: var(--font-display); font-size: 15.5px; font-weight: 700; line-height: 1.4; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hero-sub { display: flex; align-items: center; justify-content: center; gap: 7px; }
+  .hero-sub .sg { flex: none; width: 17px; height: 17px; border-radius: 50%; overflow: hidden; }
+  .hero-sub .sg svg { display: block; width: 100%; height: 100%; }
 </style>

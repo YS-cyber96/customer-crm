@@ -3102,13 +3102,14 @@
   }
 
   /** How far along: a ring around the initials, one piece per working stage. Closed = full; other final stages = empty. */
-  function stageRing(c) {
+  /** open = leave the bottom of the ring free: the nickname tag sits in that opening. */
+  function stageRing(c, open) {
     var list = S.settings.stages.filter(function (x) { return !isFinal(x); }), at = list.indexOf(c.stage), n = list.length;
-    var done = c.stage === S.settings.closed_stage ? n : at + 1, len = 2 * Math.PI * 47, gap = n > 1 ? 9 : 0, piece = len / n - gap;
+    var done = c.stage === S.settings.closed_stage ? n : at + 1, len = 2 * Math.PI * 47, step = len * (open ? 260 / 360 : 1) / n, gap = n > 1 ? 9 : 0, piece = step - gap;
     return '<svg class="s-ring" viewBox="0 0 100 100" role="img" aria-label="' + (at === -1 ? esc(c.stage) : 'Step ' + done + ' of ' + n) + '">' +
       list.map(function (x, i) {
         return '<circle cx="50" cy="50" r="47"' + (i < done ? ' class="on"' : '') + ' stroke-dasharray="' + piece.toFixed(2) + ' ' + (len - piece).toFixed(2) +
-          '" stroke-dashoffset="' + (-(i * len / n + gap / 2)).toFixed(2) + '"/>';
+          '" stroke-dashoffset="' + (-(i * step + gap / 2)).toFixed(2) + '"/>';
       }).join('') + '</svg>';
   }
 
@@ -3187,7 +3188,7 @@
     var lastFu = S.followups.filter(function (x) { return x.customer_id === c.id && x.note; })
       .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })[0];
 
-    var age = L.ageText(c.ic_number, t);
+    var age = L.ageText(c.ic_number, t), tag = c.full_name && c.nickname && c.nickname.trim().toLowerCase() !== c.full_name.trim().toLowerCase() ? c.nickname : '';
     function fact(ico, label, value, raw, wide) {
       return value ? '<div' + (wide ? ' class="wide"' : '') + '>' + line(ico) + '<dt>' + label + '</dt><dd>' + (raw ? value : esc(value)) + '</dd></div>' : '';
     }
@@ -3197,10 +3198,11 @@
 
     $app.innerHTML =
       '<div class="dark-head hero"><button class="act edit" id="dEdit"' + act('edit', c.id) + ' aria-label="Edit"><i>' + icon('edit') + '</i></button>' +
-      '<div class="ring-box">' + stageRing(c) + avatar(c) + '</div><div class="hero-id">' +
+      '<div class="ring-box' + (tag ? ' tagged' : '') + '">' + stageRing(c, !!tag) + avatar(c) + (tag ? '<span class="nick">' + esc(tag) + '</span>' : '') + '</div><div class="hero-id">' +
       (c.company_name ? '<div class="co">' + esc(c.company_name) + '</div>' : '') +
       '<div class="name">' + esc(c.full_name || c.nickname) + '</div>' +
-      '<div class="hero-sub">' + [c.full_name && c.nickname && c.nickname !== c.full_name ? '"' + c.nickname + '"' : '', c.product, c.income_type, inSg ? 'Singapore' : '', age].filter(Boolean).map(esc).join(' · ') + '</div>' +
+      '<div class="hero-sub"><span>' + [c.product ? esc(c.product) : '', age ? '<span aria-label="' + age + '">' + (c.product ? age.replace('age ', '') : age) + '</span>' : ''].filter(Boolean).join(' · ') + '</span>' +
+        (inSg ? '<i class="sg" role="img" aria-label="Works in Singapore">' + flagSvg(true) + '</i>' : '') + '</div>' +
       (c.phone && !L.canCall(c.phone) ? '<div class="phone">' + esc(L.formatPhone(c.phone)) + '</div>' : c.phone ? callLink(c, 'phone', esc(L.formatPhone(c.phone))) : '<div class="phone">No phone</div>') +
       '</div><div class="stage-line"><select id="dStage" aria-label="Change stage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select>' + moveBtn(c) + '</div>' +
       '<div class="acts">' +
@@ -3238,7 +3240,7 @@
       // Details
       '<dl class="card facts">' +
       fact('id', 'IC', c.ic_number) +
-      fact('cake', 'Birthday', L.fmtDMY(c.birthday)) +
+      fact('cake', 'Birthday', L.fmtDMY(c.birthday) + (c.birthday && age ? ' · ' + age : '')) +
       fact('work', 'Income type', c.income_type) +
       fact('from', 'Lead source', [c.lead_source, c.lead_source === s.platform_for ? c.platform : ''].filter(Boolean).join(' · ')) +
       (c.lead_code ? fact('chat', 'Telegram code', '<button class="copy-code" id="dCode" aria-label="Open ' + esc(c.lead_code) + ' in Telegram">' + esc(c.lead_code) + ' ↗</button>', true)

@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202701010826">
-  <link rel="icon" href="icon-192.png?v=202701010826">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202701010826">
+  <link rel="manifest" href="manifest.webmanifest?v=202701010938">
+  <link rel="icon" href="icon-192.png?v=202701010938">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202701010938">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -828,6 +828,16 @@
   .set-item + .set-item { border-top: 1px solid #e6e1d5; }
   .set-item:first-child, :not(.set-item) + .set-item { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
   .set-item:last-child, .set-item:has(+ :not(.set-item)) { border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); }
+
+  /* Customer page: the stage ring is open at the bottom and the nickname hangs in the opening like a name tag */
+  .ring-box.tagged { width: 98px; height: 98px; margin-bottom: 15px; }
+  .ring-box.tagged .s-ring { transform: rotate(140deg); }
+  .ring-box.tagged .avatar { inset: 13px; width: 72px; height: 72px; padding-bottom: 7px; font-size: 23px; }
+  .nick { position: absolute; left: 50%; top: 77px; transform: translateX(-50%); min-width: 66px; max-width: min(230px, 66vw); box-sizing: border-box; padding: 2px 13px 3px; border-radius: 15px; background: var(--gold); color: #2a1f08;
+    box-shadow: 0 0 0 3px var(--black); font-family: var(--font-display); font-size: 15.5px; font-weight: 700; line-height: 1.4; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hero-sub { display: flex; align-items: center; justify-content: center; gap: 7px; }
+  .hero-sub .sg { flex: none; width: 17px; height: 17px; border-radius: 50%; overflow: hidden; }
+  .hero-sub .sg svg { display: block; width: 100%; height: 100%; }
   /* standalone app only */
   #offlineBar { background: #fff3cd; color: #6b4e00; font-size: 13px; padding: 8px 14px; text-align: center; }
   #connectScreen { position: fixed; inset: 0; z-index: 60; background: var(--beige); overflow-y: auto; }
@@ -5474,13 +5484,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
   }
 
   /** How far along: a ring around the initials, one piece per working stage. Closed = full; other final stages = empty. */
-  function stageRing(c) {
+  /** open = leave the bottom of the ring free: the nickname tag sits in that opening. */
+  function stageRing(c, open) {
     var list = S.settings.stages.filter(function (x) { return !isFinal(x); }), at = list.indexOf(c.stage), n = list.length;
-    var done = c.stage === S.settings.closed_stage ? n : at + 1, len = 2 * Math.PI * 47, gap = n > 1 ? 9 : 0, piece = len / n - gap;
+    var done = c.stage === S.settings.closed_stage ? n : at + 1, len = 2 * Math.PI * 47, step = len * (open ? 260 / 360 : 1) / n, gap = n > 1 ? 9 : 0, piece = step - gap;
     return '<svg class="s-ring" viewBox="0 0 100 100" role="img" aria-label="' + (at === -1 ? esc(c.stage) : 'Step ' + done + ' of ' + n) + '">' +
       list.map(function (x, i) {
         return '<circle cx="50" cy="50" r="47"' + (i < done ? ' class="on"' : '') + ' stroke-dasharray="' + piece.toFixed(2) + ' ' + (len - piece).toFixed(2) +
-          '" stroke-dashoffset="' + (-(i * len / n + gap / 2)).toFixed(2) + '"/>';
+          '" stroke-dashoffset="' + (-(i * step + gap / 2)).toFixed(2) + '"/>';
       }).join('') + '</svg>';
   }
 
@@ -5559,7 +5570,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     var lastFu = S.followups.filter(function (x) { return x.customer_id === c.id && x.note; })
       .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })[0];
 
-    var age = L.ageText(c.ic_number, t);
+    var age = L.ageText(c.ic_number, t), tag = c.full_name && c.nickname && c.nickname.trim().toLowerCase() !== c.full_name.trim().toLowerCase() ? c.nickname : '';
     function fact(ico, label, value, raw, wide) {
       return value ? '<div' + (wide ? ' class="wide"' : '') + '>' + line(ico) + '<dt>' + label + '</dt><dd>' + (raw ? value : esc(value)) + '</dd></div>' : '';
     }
@@ -5569,10 +5580,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
 
     $app.innerHTML =
       '<div class="dark-head hero"><button class="act edit" id="dEdit"' + act('edit', c.id) + ' aria-label="Edit"><i>' + icon('edit') + '</i></button>' +
-      '<div class="ring-box">' + stageRing(c) + avatar(c) + '</div><div class="hero-id">' +
+      '<div class="ring-box' + (tag ? ' tagged' : '') + '">' + stageRing(c, !!tag) + avatar(c) + (tag ? '<span class="nick">' + esc(tag) + '</span>' : '') + '</div><div class="hero-id">' +
       (c.company_name ? '<div class="co">' + esc(c.company_name) + '</div>' : '') +
       '<div class="name">' + esc(c.full_name || c.nickname) + '</div>' +
-      '<div class="hero-sub">' + [c.full_name && c.nickname && c.nickname !== c.full_name ? '"' + c.nickname + '"' : '', c.product, c.income_type, inSg ? 'Singapore' : '', age].filter(Boolean).map(esc).join(' · ') + '</div>' +
+      '<div class="hero-sub"><span>' + [c.product ? esc(c.product) : '', age ? '<span aria-label="' + age + '">' + (c.product ? age.replace('age ', '') : age) + '</span>' : ''].filter(Boolean).join(' · ') + '</span>' +
+        (inSg ? '<i class="sg" role="img" aria-label="Works in Singapore">' + flagSvg(true) + '</i>' : '') + '</div>' +
       (c.phone && !L.canCall(c.phone) ? '<div class="phone">' + esc(L.formatPhone(c.phone)) + '</div>' : c.phone ? callLink(c, 'phone', esc(L.formatPhone(c.phone))) : '<div class="phone">No phone</div>') +
       '</div><div class="stage-line"><select id="dStage" aria-label="Change stage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select>' + moveBtn(c) + '</div>' +
       '<div class="acts">' +
@@ -5610,7 +5622,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       // Details
       '<dl class="card facts">' +
       fact('id', 'IC', c.ic_number) +
-      fact('cake', 'Birthday', L.fmtDMY(c.birthday)) +
+      fact('cake', 'Birthday', L.fmtDMY(c.birthday) + (c.birthday && age ? ' · ' + age : '')) +
       fact('work', 'Income type', c.income_type) +
       fact('from', 'Lead source', [c.lead_source, c.lead_source === s.platform_for ? c.platform : ''].filter(Boolean).join(' · ')) +
       (c.lead_code ? fact('chat', 'Telegram code', '<button class="copy-code" id="dCode" aria-label="Open ' + esc(c.lead_code) + ' in Telegram">' + esc(c.lead_code) + ' ↗</button>', true)
