@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612311013">
-  <link rel="icon" href="icon-192.png?v=202612311013">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612311013">
+  <link rel="manifest" href="manifest.webmanifest?v=202701010826">
+  <link rel="icon" href="icon-192.png?v=202701010826">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202701010826">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -21,11 +21,11 @@
     --gold: #d6b06a;        /* gold on black */
     --gold-2: #a37a2e;      /* gold text on cream (readable) */
     --gold-soft: #f3e7cc;   /* gold tint background */
-    --beige: #f6f1e7;       /* page: cream */
-    --card: #fffdf8;
+    --beige: #e6e2d9;       /* page: warm stone, a step darker than the cards so they stand out */
+    --card: #fffefb;
     --ink: #1f1d1a;
-    --muted: #726b5e;
-    --line: #e7dec9;
+    --muted: #635c4f;
+    --line: #d8d1c2;
     --orange: #c99a48;      /* accent: gold */
     --font-display: "Playfair Display", "Noto Serif", "Noto Serif SC", "Source Han Serif SC", Georgia, "Times New Roman", serif;
     --red: #c0392b;
@@ -286,15 +286,15 @@
   .page-head + main { padding-top: 10px; }
 
 
-  .card { border: 1px solid #efe7d6; box-shadow: 0 1px 2px rgba(60,45,20,.05); }
-  .section-title { font-size: 11.5px; letter-spacing: .14em; color: var(--gold-2); font-weight: 700; margin: 22px 4px 8px; }
+  .card { border: 1px solid #dcd6c9; box-shadow: 0 1px 2px rgba(60,45,20,.05); }
+  .section-title { font-size: 11.5px; letter-spacing: .14em; color: #75520f; font-weight: 700; margin: 22px 4px 8px; }
   .small { font-size: 13.5px; }
   .hint { font-size: 13px; }
 
   .btn { border-radius: 12px; font-size: 15.5px; }
   .btn.primary { background: var(--black); border-color: var(--black); color: #f6e7c6; }
   .btn.accent { background: var(--gold); border-color: var(--gold); color: var(--black); }
-  .seg { background: #ece4d2; }
+  .seg { background: #d5cfc2; }
   .seg button.on { color: var(--ink); }
   .quick-days button.on { background: var(--black); border-color: var(--black); color: var(--gold); }
   label.f > span { font-size: 13px; color: var(--muted); letter-spacing: .01em; }
@@ -315,7 +315,7 @@
   .hero .phone, a.phone { color: var(--ink); font-size: 16px; font-weight: 600; letter-spacing: .01em; }
   .act i { color: var(--ink); background: #fffdf8; border-color: var(--line); }
   .act span { font-size: 11px; }
-  .dtabs button { background: #ece4d2; }
+  .dtabs button { background: #d5cfc2; }
   .dtabs button.on { background: var(--black); color: var(--gold); }
   .dtabs button.on .cnt { background: rgba(214,176,106,.22); }
 
@@ -802,6 +802,32 @@
   body.filling .sticky-save { bottom: calc(8px + env(safe-area-inset-bottom)); }
   body.filling #toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
   @media (prefers-reduced-motion: reduce) { body.filling #tabbar { transition: none; } }
+
+  /* Fewer boxes: the page colour does the separating, so cards, boxes and small buttons have no outline.
+     A line is only kept between rows; the gold ring shows where you are typing. */
+  .card, .tile { border: 0; box-shadow: none; }
+  input[type=text], input[type=tel], input[type=date], input[type=search], input[type=number], input[type=month], select, textarea { border-color: transparent; background-color: #f2eee5; }
+  .btn:not(.primary, .accent, .wa, .danger), .quick-days button:not(.on), .chips button:not(.on), .kb-toggle { border-color: transparent; background: #ebe6da; }
+  .suggest { border: 0; background: #f2eee5; }
+  /* on the page itself (not in a card): white */
+  .search-row input, .search-row .btn:not(.primary), .filters select, #fmCard input, #fmCard select, #fmCard textarea, #fmCard .quick-days button:not(.on), #fmCard .kb-toggle, #fmCard .suggest { background-color: var(--card); }
+  .f-card { background: var(--card); }
+  #fmCard { background: none; padding: 4px 0 0; }
+  .hint.warn { color: #8a5208; }
+  .stage-line select { background-color: #2b2823; border-color: transparent; }
+  .f-ask input { background: #2b2823; border-color: transparent; }
+  /* customers: rows with a line between, like Home */
+  .cust-line .card.cust { background: none; border-radius: 0; margin: 0; padding: 13px 4px; }
+  .cust-line + .cust-line .card.cust { border-top: 1px solid #d0c9ba; }
+  .cust-line.has-move .card.cust { padding-right: 96px; } /* room for the Next button */
+  .cust-line .card.cust.pickable { padding-left: 46px; }
+  .cust-line .card.cust.picked { outline: 0; background: var(--gold-soft); border-radius: 12px; }
+  .cust-line .pill:not(.stage) { background: none; padding-left: 0; padding-right: 4px; }
+  /* settings: one panel per group */
+  .set-item { margin: 0; border-radius: 0; }
+  .set-item + .set-item { border-top: 1px solid #e6e1d5; }
+  .set-item:first-child, :not(.set-item) + .set-item { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
+  .set-item:last-child, .set-item:has(+ :not(.set-item)) { border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); }
   /* standalone app only */
   #offlineBar { background: #fff3cd; color: #6b4e00; font-size: 13px; padding: 8px 14px; text-align: center; }
   #connectScreen { position: fixed; inset: 0; z-index: 60; background: var(--beige); overflow-y: auto; }
