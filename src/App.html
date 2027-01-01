@@ -774,10 +774,13 @@
     var b = document.getElementById('dueBadge');
     b.hidden = !n; b.textContent = n > 99 ? '99+' : n;
   }
+  var FILLING = ['add', 'edit']; // typing in a customer: no bottom bar until you leave or save, Save sits in its place
   function updateChrome() {
     var v = S.view;
     $setBtn.hidden = v === 'wizard';
     $setBtn.classList.toggle('active', SETTINGS_VIEWS.indexOf(v) !== -1);
+    document.body.classList.toggle('filling', FILLING.indexOf(v) !== -1);
+    document.body.classList.toggle('no-bar', FILLING.indexOf(v) !== -1); // no room kept for it either (only once the page is drawn, so the old page does not jump)
     $fab.classList.toggle('open', v === 'add');
     $fab.setAttribute('aria-label', v === 'add' ? 'Close' : 'Add customer');
     if (S.settings && S.customers) dueBadge(L.dashboard(S.customers, S.deals, S.settings, today()).due.length);
@@ -885,6 +888,7 @@
     placePill(view, true);
     Array.prototype.forEach.call($tabbar.querySelectorAll('[data-view]'), function (x) { x.classList.toggle('active', x.getAttribute('data-view') === view); });
     $setBtn.classList.toggle('active', SETTINGS_VIEWS.indexOf(view) !== -1);
+    document.body.classList.toggle('filling', FILLING.indexOf(view) !== -1);
     $fab.classList.toggle('open', view === 'add');
     $fab.setAttribute('aria-label', view === 'add' ? 'Close' : 'Add customer');
   }

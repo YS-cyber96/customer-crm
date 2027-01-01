@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202612310932">
-  <link rel="icon" href="icon-192.png?v=202612310932">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202612310932">
+  <link rel="manifest" href="manifest.webmanifest?v=202612311013">
+  <link rel="icon" href="icon-192.png?v=202612311013">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202612311013">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -794,6 +794,14 @@
   .wheel-list > div.on { color: var(--ink); font-weight: 600; }
   .wheel-list span { font-size: 16px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   @media (prefers-reduced-motion: reduce) { .wheel, .wheel-lay { transition: none; } }
+
+  .sticky-save, .pick-bar { z-index: 4; } /* above the labels inside the boxes, which would show through */
+  /* New customer and Edit: the bottom bar slides off the screen, Save takes its place; it comes back on leaving or saving */
+  body.filling #tabbar { transform: translateY(calc(100% + 40px + env(safe-area-inset-bottom))); visibility: hidden; pointer-events: none; transition: transform .3s ease-in, visibility 0s .3s; }
+  body.no-bar { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  body.filling .sticky-save { bottom: calc(8px + env(safe-area-inset-bottom)); }
+  body.filling #toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  @media (prefers-reduced-motion: reduce) { body.filling #tabbar { transition: none; } }
   /* standalone app only */
   #offlineBar { background: #fff3cd; color: #6b4e00; font-size: 13px; padding: 8px 14px; text-align: center; }
   #connectScreen { position: fixed; inset: 0; z-index: 60; background: var(--beige); overflow-y: auto; }
@@ -3112,10 +3120,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     var b = document.getElementById('dueBadge');
     b.hidden = !n; b.textContent = n > 99 ? '99+' : n;
   }
+  var FILLING = ['add', 'edit']; // typing in a customer: no bottom bar until you leave or save, Save sits in its place
   function updateChrome() {
     var v = S.view;
     $setBtn.hidden = v === 'wizard';
     $setBtn.classList.toggle('active', SETTINGS_VIEWS.indexOf(v) !== -1);
+    document.body.classList.toggle('filling', FILLING.indexOf(v) !== -1);
+    document.body.classList.toggle('no-bar', FILLING.indexOf(v) !== -1); // no room kept for it either (only once the page is drawn, so the old page does not jump)
     $fab.classList.toggle('open', v === 'add');
     $fab.setAttribute('aria-label', v === 'add' ? 'Close' : 'Add customer');
     if (S.settings && S.customers) dueBadge(L.dashboard(S.customers, S.deals, S.settings, today()).due.length);
@@ -3223,6 +3234,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     placePill(view, true);
     Array.prototype.forEach.call($tabbar.querySelectorAll('[data-view]'), function (x) { x.classList.toggle('active', x.getAttribute('data-view') === view); });
     $setBtn.classList.toggle('active', SETTINGS_VIEWS.indexOf(view) !== -1);
+    document.body.classList.toggle('filling', FILLING.indexOf(view) !== -1);
     $fab.classList.toggle('open', view === 'add');
     $fab.setAttribute('aria-label', view === 'add' ? 'Close' : 'Add customer');
   }
