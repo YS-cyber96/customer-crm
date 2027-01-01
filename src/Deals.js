@@ -22,6 +22,11 @@ function saveDeal(input) {
     if (!Logic.isISODate(closed)) return { ok: false, error: 'Closed date is invalid.' };
     if (closed > todayIso_()) return { ok: false, error: 'Closed date cannot be in the future.' };
 
+    var again = String(input.contact_again_date || '').trim(); // check back on them later; blank = no reminder
+    if (again && !Logic.isISODate(again)) return { ok: false, error: '"Check back" date is invalid.' };
+    if (again && again < todayIso_()) return { ok: false, error: '"Check back" date is in the past.' };
+    again = Logic.workday(again);
+
     var sales = Logic.salesAmount(input.sales_amount); // stays empty when an app that is not updated yet does not send it
     var r = Logic.calcCommission(product, input, settings);
     if (!r.ok) return { ok: false, error: r.error };
@@ -45,13 +50,13 @@ function saveDeal(input) {
     var fu = {
       id: newId_(), customer_id: c.id, date: nowStamp_(),
       note: 'Deal closed: ' + product + (deal.sales_amount ? ', sales ' + Logic.fmtRM(deal.sales_amount) : '') + (deal.loan_amount ? ', loan ' + Logic.fmtRM(deal.loan_amount) : '') + ', commission ' + Logic.fmtRM(deal.commission_amount),
-      stage_before: c.stage, stage_after: settings.closed_stage, next_followup_date: ''
+      stage_before: c.stage, stage_after: settings.closed_stage, next_followup_date: again
     };
     appendRecord_('FollowUps', fu);
 
     c.stage = settings.closed_stage;
     c.next_followup_date = '';
-    c.contact_again_date = '';
+    c.contact_again_date = again;
     if (!c.product) c.product = product;
     c.updated_at = nowStamp_();
     writeRow_('Customers', row, c);

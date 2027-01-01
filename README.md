@@ -80,7 +80,7 @@ Phone / computer: standalone app (GitHub Pages, installable)  ──fetch + key�
 - Dates are stored as `YYYY-MM-DD` text in the Sheet and shown as DD/MM/YYYY in the app.
 - All cells are plain text, so Sheets never changes phone/IC numbers.
 - Final stages (Not Eligible, Customer Handling Themself, Rejected, Closed) clear the next follow-up date.
-- Final stages except Closed can have a `contact_again_date`: on that day the customer is on Home and in the daily email again.
+- Final stages can have a `contact_again_date` (after a closed deal it is called "Check back", 6 months by default): on that day the customer is on Home and in the daily email again.
 - Only the Closed Deal form can set the Closed stage, so every Closed customer has a deal row.
 - Commission rules live in Settings → Commission rules. The spec's test cases are in `tests/commission.test.js` and must pass.
 - You can read the Sheet freely. Avoid editing the `id` column or the header row by hand.

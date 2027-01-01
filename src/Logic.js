@@ -383,8 +383,10 @@ var Logic = (function () {
     return !!x.note || x.stage_before === x.stage_after;
   }
 
-  /** Final stages except Closed can have a "contact again" date (e.g. not eligible now, try again in 6 months). */
-  function canContactAgain(stage, settings) { return isFinalStage(stage, settings) && stage !== settings.closed_stage; }
+  /** Final stages can have a "contact again" date: not eligible now, try again in 6 months; closed, check back on them. */
+  function canContactAgain(stage, settings) { return isFinalStage(stage, settings); }
+  /** When to check back on a customer after a deal, unless another date is chosen: 6 months. */
+  function checkBackDate(todayIso) { return workday(addMonths(todayIso, 6)); }
 
   function isUnsuccessful(stage, settings) { return (settings.unsuccessful_stages || []).indexOf(stage) !== -1; }
 
@@ -1254,6 +1256,7 @@ var Logic = (function () {
     isFinalStage: isFinalStage,
     isUnsuccessful: isUnsuccessful,
     canContactAgain: canContactAgain,
+    checkBackDate: checkBackDate,
     canChangeNote: canChangeNote,
     stageDays: stageDays,
     nextDays: nextDays,

@@ -3,9 +3,9 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeadBook</title>
-  <link rel="manifest" href="manifest.webmanifest?v=202701010938">
-  <link rel="icon" href="icon-192.png?v=202701010938">
-  <link rel="apple-touch-icon" href="icon-192.png?v=202701010938">
+  <link rel="manifest" href="manifest.webmanifest?v=202701011615">
+  <link rel="icon" href="icon-192.png?v=202701011615">
+  <link rel="apple-touch-icon" href="icon-192.png?v=202701011615">
   <meta name="apple-mobile-web-app-title" content="LeadBook">
   <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
@@ -1482,8 +1482,10 @@ var Logic = (function () {
     return !!x.note || x.stage_before === x.stage_after;
   }
 
-  /** Final stages except Closed can have a "contact again" date (e.g. not eligible now, try again in 6 months). */
-  function canContactAgain(stage, settings) { return isFinalStage(stage, settings) && stage !== settings.closed_stage; }
+  /** Final stages can have a "contact again" date: not eligible now, try again in 6 months; closed, check back on them. */
+  function canContactAgain(stage, settings) { return isFinalStage(stage, settings); }
+  /** When to check back on a customer after a deal, unless another date is chosen: 6 months. */
+  function checkBackDate(todayIso) { return workday(addMonths(todayIso, 6)); }
 
   function isUnsuccessful(stage, settings) { return (settings.unsuccessful_stages || []).indexOf(stage) !== -1; }
 
@@ -2353,6 +2355,7 @@ var Logic = (function () {
     isFinalStage: isFinalStage,
     isUnsuccessful: isUnsuccessful,
     canContactAgain: canContactAgain,
+    checkBackDate: checkBackDate,
     canChangeNote: canChangeNote,
     stageDays: stageDays,
     nextDays: nextDays,
@@ -2675,9 +2678,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       else { if (x._changed) toWorkday(x); x._typing = x._changed = false; }
     });
   });
-  // "Contact again?" for final stages (not Closed): a date, or no reminder
-  function againHtml(date) {
-    return '<label class="f" data-again><span>Contact again?</span><input type="date" data-workday min="' + today() + '" value="' + esc(date && date >= today() ? date : '') + '">' +
+  function isClosed(c) { return c.stage === S.settings.closed_stage; }
+  /** The same date has two names: after a deal you check back on a customer. */
+  function againName(c) { return isClosed(c) ? 'Check back' : 'Contact again'; }
+  // "Contact again?" for final stages: a date, or no reminder
+  function againHtml(date, name) {
+    return '<label class="f" data-again><span>' + (name || 'Contact again') + '?</span><input type="date" data-workday min="' + today() + '" value="' + esc(date && date >= today() ? date : '') + '">' +
       '<div class="quick-days"><button type="button" data-months="0">No</button>' + [3, 6, 12].map(function (n) {
         return '<button type="button" data-months="' + n + '">' + n + ' months</button>';
       }).join('') + '</div><div class="hint">On that day they show up on Home again.</div></label>';
@@ -2868,7 +2874,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     return '<label class="f"><span>What happened?</span><textarea id="lfNote" rows="3" placeholder="e.g. Called, waiting for payslips">' + esc(note || '') + '</textarea></label>' +
       '<label class="f"><span>Stage</span><select id="lfStage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages, c.stage) + '</select><div class="hint" id="lfStHint"></div></label>' +
       '<label class="f" id="lfDateBox"><span>Next follow-up</span><input type="date" id="lfDate" data-workday min="' + today() + '">' + quickDays() +
-      '<div class="hint" id="lfDef"></div></label>' + againHtml(c.contact_again_date);
+      '<div class="hint" id="lfDef"></div></label>' +
+      // a check-back that has come: once it is logged, the next one is 6 months away
+      againHtml(isClosed(c) && c.contact_again_date && c.contact_again_date <= today() ? L.checkBackDate(today()) : c.contact_again_date, againName(c));
   }
   /** Wires the form inside el; saveBtn saves it. onSaved(customer) after a successful save. */
   function bindLogForm(el, c, saveBtn, onSaved) {
@@ -2882,7 +2890,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       var n = L.nextDays(st.value, s);
       el.querySelector('#lfDef').textContent = 'If you leave this empty: ' + n + ' day' + (n > 1 ? 's' : '') + ' from today (' + L.fmtDMY(L.followUpDate(today(), n)) + ').';
       h.className = 'hint';
-      h.textContent = fin ? 'Final stage: follow-up reminders will stop.' : '';
+      h.textContent = fin && st.value !== s.closed_stage ? 'Final stage: follow-up reminders will stop.' : '';
     }
     st.onchange = function () {
       if (st.value === s.closed_stage && c.stage !== s.closed_stage) {
@@ -2903,7 +2911,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
           S.followups.push(res.followup);
           toast(res.defaulted ? 'Next follow-up set to ' + L.fmtDMY(res.customer.next_followup_date)
             : res.customer.next_followup_date ? 'Saved. Next: ' + L.fmtDMY(res.customer.next_followup_date)
-            : res.customer.contact_again_date ? 'Saved. Contact again: ' + L.fmtDMY(res.customer.contact_again_date) : 'Saved');
+            : res.customer.contact_again_date ? 'Saved. ' + againName(res.customer) + ': ' + L.fmtDMY(res.customer.contact_again_date) : 'Saved');
           onSaved(res.customer);
         }).catch(fail);
     };
@@ -3594,7 +3602,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
 
     var dueHtml = day.items.length
       ? day.items.map(function (x) {
-          return row(x.customer, about(x.customer, (x.again ? ['Contact again'] : []).concat(x.overdue > 0 ? ['<b class="late">' + overdueText(x.overdue) + '</b>'] : [])));
+          return row(x.customer, about(x.customer, (x.again ? [againName(x.customer)] : []).concat(x.overdue > 0 ? ['<b class="late">' + overdueText(x.overdue) + '</b>'] : [])));
         }).join('')
       : isToday && picks.length ? picks.map(function (x) {
           return row(x.customer, about(x.customer, [x.why === 'close' ? 'close to closing' : x.why === 'stuck' ? x.days + ' days in this stage' : 'no follow-up date']), false, '', 's:');
@@ -3702,9 +3710,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       '<label class="f"><span>Sales amount (RM)</span><input type="text" placeholder=" " id="dfSales" inputmode="decimal"></label>' +
       '<label class="f" id="dfLoanBox"><span>Loan amount (RM)</span><input type="text" id="dfLoan" inputmode="decimal" placeholder="e.g. 80000"></label>' +
       '<div id="dfFields"></div>' +
-      '<div class="card deal-result" id="dfResult"></div>' +
+      '<div class="card deal-result" id="dfResult"></div>' + againHtml(L.checkBackDate(today()), 'Check back') +
       cancelRow('dfSave', 'Save deal'));
-    var el = m.el, prod = el.querySelector('#dfProd'), fields = el.querySelector('#dfFields'), out = el.querySelector('#dfResult');
+    var el = m.el, prod = el.querySelector('#dfProd'), fields = el.querySelector('#dfFields'), out = el.querySelector('#dfResult'), again = bindAgain(el);
     var v = function (id) { var x = el.querySelector('#' + id); return x ? x.value : ''; };
 
     function drawFields() {
@@ -3734,7 +3742,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       return {
         customer_id: c.id, product: prod.value, closed_date: v('dfDate'),
         sales_amount: amtIn(v('dfSales')), loan_amount: L.needsLoan(prod.value, s) ? amtIn(v('dfLoan')) : '', total_rate: pctIn(v('dfTotal')), base_rate: pctIn(v('dfBase')),
-        costing_rate: pctIn(v('dfCost')), fee_amount: amtIn(v('dfFee')), commission_amount: amtIn(v('dfCom'))
+        costing_rate: pctIn(v('dfCost')), fee_amount: amtIn(v('dfFee')), commission_amount: amtIn(v('dfCom')),
+        contact_again_date: again.value()
       };
     }
     function calc() {
@@ -3764,6 +3773,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
         sheet('<div style="text-align:center;font-size:40px">🎉</div><div class="sheet-title" style="text-align:center">Deal saved</div>' +
           '<div class="deal-sum" style="text-align:center">Sales <b>' + esc(L.fmtRM(res.deal.sales_amount)) + '</b><br>Fee <b>' + esc(L.fmtRM(res.result.fee)) + '</b> · Your commission <b>' + esc(L.fmtRM(res.result.commission)) + '</b></div>' +
           breakdownHtml(res.result.breakdown.lines, res.result.warnings) +
+          (res.customer.contact_again_date ? '<div class="muted small" style="text-align:center;margin-top:10px">Check back on ' + esc(L.fmtDMY(res.customer.contact_again_date)) + '</div>' : '') +
           '<button class="btn primary block" data-close style="margin-top:12px">OK</button>',
           function () { if (o.onSaved) o.onSaved(res.customer); });
       }).catch(fail);
@@ -4711,16 +4721,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       document.getElementById('fHome').onclick = function () { S.queue = null; go('home', {}, true); };
       return;
     }
-    var late = c[dateKey(c)] ? L.daysBetween(c[dateKey(c)], t) : 0, miss = L.missingInfo(c, S.settings), all = miss.fields.concat(miss.docs);
+    var closed = isClosed(c); // a past customer: nothing is missing any more, and after a talk it is 6 months again
+    var late = c[dateKey(c)] ? L.daysBetween(c[dateKey(c)], t) : 0, miss = closed ? { fields: [], docs: [] } : L.missingInfo(c, S.settings), all = miss.fields.concat(miss.docs);
     var last = S.followups.filter(function (x) { return x.customer_id === c.id && x.note; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; })[0];
-    var d1 = L.followUpDate(t, 1), d3 = L.followUpDate(t, 3);
+    var d1 = L.followUpDate(t, 1), d3 = closed ? L.checkBackDate(t) : L.followUpDate(t, 3);
     function out(id, label, sub) { return '<button id="' + id + '"><b>' + label + '</b><span>' + sub + '</span></button>'; }
 
     $app.innerHTML = '<div class="f-top"><span id="fPos">' + (q.i + 1) + ' of ' + n + '</span><button id="fSkip">Skip</button></div>' +
       '<div class="f-bar"><i style="width:' + Math.round((q.i + 1) / n * 100) + '%"></i></div>' +
       '<div class="f-card" id="fCard"><button class="f-who"' + act('open', c.id) + '>' + avatar(c) + '<span><b>' + esc(displayName(c)) + '</b><span>' +
       [c.product, c.stage].filter(Boolean).map(esc).join(' · ') + '</span></span><span aria-hidden="true">›</span></button>' +
-      '<div class="f-pills">' + (late > 0 ? '<span class="pill over">' + overdueText(late) + '</span>' : '') + (isFinal(c.stage) ? '<span class="pill">Contact again</span>' : '') +
+      '<div class="f-pills">' + (late > 0 ? '<span class="pill over">' + overdueText(late) + '</span>' : '') + (isFinal(c.stage) ? '<span class="pill">' + againName(c) + '</span>' : '') +
         (q.picked ? '<span class="pill">' + (c.next_followup_date ? 'Planned: ' + whenText(c.next_followup_date) : 'No follow-up date') + '</span>' : '') + '</div>' +
       (last ? '<div class="f-lbl">Last note · ' + esc(L.fmtDMY(last.date.slice(0, 10))) + '</div><p class="clamp">' + esc(last.note) + '</p>' : '') +
       (c.inquiry ? '<div class="f-lbl">Inquiry</div><p class="clamp">' + esc(c.inquiry) + '</p>' : '') +
@@ -4728,7 +4739,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       '<div class="f-go"><button class="btn wa" id="fWa"' + (c.phone ? '' : ' disabled') + '>' + icon('wa') + 'WhatsApp</button>' +
       (L.canCall(c.phone) ? callLink(c, 'btn', icon('call') + 'Call') : '<button class="btn" disabled>' + icon('call') + 'Call</button>') + '</div></div>' +
       '<label class="f f-ask"><span>What happened? (optional)</span><input type="text" placeholder=" " id="fNote" maxlength="500" value="' + esc(q.note) + '"></label>' +
-      '<div class="f-outs">' + out('fNo', q.wa ? 'Sent, no reply yet' : 'No reply', whenText(d1)) + out('fTalk', 'Talked', whenText(d3)) +
+      '<div class="f-outs">' + out('fNo', q.wa ? 'Sent, no reply yet' : 'No reply', whenText(d1)) + out('fTalk', 'Talked', closed ? 'Again in 6 months' : whenText(d3)) +
       (miss.docs.length ? out('fDocs', 'Got documents', miss.docs.length + ' missing') : '') +
       out('fMore', 'Something else', 'Stage, other date') + '</div>' +
       (q.last ? '<button class="f-last"' + act('open', q.last.id) + '>' + esc(q.last.name) + ' → ' + whenText(q.last.date) + ' <u>Change</u></button>' : '');
@@ -4751,7 +4762,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     function result(text, date) { if (!leaving) { focusSave(c, withNote(text), date); next('done'); } }
     document.getElementById('fSkip').onclick = function () { next('skipped'); };
     document.getElementById('fWa').onclick = function () {
-      openMessage(c, { template: 'Follow-up', title: 'WhatsApp', onOpen: function (name) { q.wa = 'WhatsApp' + (name ? ' (' + name + ')' : ''); viewFocus(); } });
+      openMessage(c, { template: closed ? '' : 'Follow-up', title: 'WhatsApp', onOpen: function (name) { q.wa = 'WhatsApp' + (name ? ' (' + name + ')' : ''); viewFocus(); } });
     };
     document.getElementById('fNo').onclick = function () { result(q.wa ? q.wa + ' sent, no reply yet' : 'No reply', d1); };
     document.getElementById('fTalk').onclick = function () { result('Talked', d3); };
@@ -5115,7 +5126,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       (showStage ? '<label class="f"><span>Stage</span><select data-k="stage" data-stages="' + esc(c.stage) + '">' + stageOpts(s.stages.filter(function (x) { return x !== s.closed_stage || c.stage === x; }), c.stage) + '</select>' +
         '<div class="hint" id="stHint"></div>' + (c.stage !== s.closed_stage ? '<div class="hint">To close a deal, use "Change stage → ' + esc(s.closed_stage) + '" on the customer page.</div>' : '') + '</label>' : '') +
       '<label class="f" id="fuBox"><span>Next follow-up</span><input type="date" data-workday data-k="next_followup_date" value="' + esc(c.next_followup_date) + '">' +
-      quickDays() + '</label>' + againHtml(c.contact_again_date) +
+      quickDays() + '</label>' + againHtml(c.contact_again_date, againName(c)) +
       '</div>' +
       '<div class="sticky-save"><button class="btn primary block" id="saveBtn">' + (o.isNew ? 'Save customer' : 'Save changes') + '</button></div>';
 
@@ -5202,6 +5213,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
       fu.hidden = fin;
       again.box.hidden = !(st && L.canContactAgain(st.value, s));
       if (!hint) return;
+      fin = fin && st.value !== s.closed_stage;
       hint.className = fin ? 'hint warn' : 'hint';
       hint.textContent = fin ? 'Final stage: follow-up reminders will stop.' : '';
     }
@@ -5559,12 +5571,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
     var referrer = c.referrer_id ? byId(c.referrer_id) : null;
 
     var fuText = 'No follow-up date', fuLabel = 'Next follow-up', fuDate = c.next_followup_date, fuTone = '';
-    if (L.canContactAgain(c.stage, s) && c.contact_again_date) { fuLabel = 'Contact again'; fuDate = c.contact_again_date; }
+    if (L.canContactAgain(c.stage, s) && c.contact_again_date) { fuLabel = againName(c); fuDate = c.contact_again_date; }
     else if (isFinal(c.stage)) { fuText = 'No more follow-ups'; fuDate = ''; }
     if (fuDate) {
       var od = L.daysBetween(fuDate, t);
       fuTone = od > 0 ? ' late' : od === 0 ? ' now' : '';
-      fuText = (fuLabel === 'Contact again' ? 'Contact again ' : '') + L.fmtDMY(fuDate) + ' · ' + (od > 0 ? overdueText(od) : od === 0 ? 'today' : od === -1 ? 'tomorrow' : 'in ' + -od + ' days');
+      fuText = (fuLabel === 'Next follow-up' ? '' : fuLabel + ' ') + L.fmtDMY(fuDate) + ' · ' + (od > 0 ? overdueText(od) : od === 0 ? 'today' : od === -1 ? 'tomorrow' : 'in ' + -od + ' days');
     }
 
     var lastFu = S.followups.filter(function (x) { return x.customer_id === c.id && x.note; })

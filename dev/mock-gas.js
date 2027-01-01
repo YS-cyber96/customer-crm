@@ -91,9 +91,9 @@
         breakdown: JSON.stringify({ mode: r.mode, lines: r.breakdown.lines, warnings: r.warnings }) };
       db.deals.push(deal);
       var fu = { id: id(), customer_id: c.id, date: stamp(), note: 'Deal closed: ' + input.product + (deal.sales_amount ? ', sales ' + Logic.fmtRM(deal.sales_amount) : '') + (deal.loan_amount ? ', loan ' + Logic.fmtRM(deal.loan_amount) : '') + ', commission ' + Logic.fmtRM(deal.commission_amount),
-        stage_before: c.stage, stage_after: s.closed_stage, next_followup_date: '' };
+        stage_before: c.stage, stage_after: s.closed_stage, next_followup_date: Logic.workday(input.contact_again_date || '') };
       db.followups.push(fu);
-      c.stage = s.closed_stage; c.next_followup_date = ''; c.contact_again_date = ''; if (!c.product) c.product = input.product;
+      c.stage = s.closed_stage; c.next_followup_date = ''; c.contact_again_date = Logic.workday(input.contact_again_date || ''); if (!c.product) c.product = input.product;
       save();
       return { ok: true, deal: deal, customer: c, followup: fu, result: r };
     },
